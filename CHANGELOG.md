@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.9.4
+- Butonul „Oprește” al serverului web e refuzat cât timp adresa publică e activă (ar fi făcut panoul inaccesibil). Site-ul se poate opri separat din „Site activ”.
+
 ## 1.9.3
 - Pictograma ARK Server Manager e acum în dosarul „Aplicații” de pe desktop; la clic se deschide panoul ARK direct într-un tab nou. Fereastra cu starea serverelor se deschide cu Alt+clic.
 

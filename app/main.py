@@ -981,6 +981,12 @@ async def api_site_control(request: Request, s=Depends(require_user)):
     d = await request.json()
     action = str(d.get("action", ""))
     try:
+        if action == "stop" and CONFIG.get("public", {}).get("active"):
+            # cu adresa publică activă, panoul ascultă doar intern, iar Caddy îl publică pe portul public:
+            # oprirea lui ar tăia accesul la panou (inclusiv la butonul de pornire)
+            raise website.SiteError("Serverul web publică și panoul pe adresa publică; oprirea lui ar face panoul "
+                                    "inaccesibil. Dezactivează întâi adresa publică din Setări → Acces, sau "
+                                    "oprește doar site-ul (Site web → Setări → „Site activ”).")
         website.control(action)
         audit(s["user"], "site web", action, s["ip_now"])
         return {"ok": True}
