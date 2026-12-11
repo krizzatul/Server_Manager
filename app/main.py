@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import database, files, runtime, security, settings, updater, website, winops
+from . import database, files, runtime, security, settings, updater, website, winops, winupdate
 from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
@@ -29,6 +29,7 @@ async def lifespan(_app):
         backups.start_scheduler()
         security.start_autoblock()
         database.start_scheduler()
+        winupdate.start_scheduler()
         updater.finish_pending()
         updater.start_auto_check()
     yield
@@ -597,6 +598,77 @@ def api_db_backup_dl(name: str, s=Depends(require_user)):
         _err(Exception("Fișier inexistent"))
     audit(s["user"], "MariaDB: backup descărcat", p.name, s["ip_now"])
     return FileResponse(p, filename=p.name)
+
+
+# ============================ WINDOWS UPDATE ============================
+def _wu(fn, *a, **k):
+    try:
+        return fn(*a, **k)
+    except winupdate.WUError as e:
+        _err(e)
+
+
+@app.get("/api/winupdate/status")
+def api_wu_status(s=Depends(require_user)):
+    return winupdate.status()
+
+
+@app.get("/api/winupdate/count")
+def api_wu_count(s=Depends(require_user)):
+    return {"count": winupdate.count_available()}
+
+
+@app.post("/api/winupdate/check")
+def api_wu_check(s=Depends(require_user)):
+    _wu(winupdate.check)
+    audit(s["user"], "Windows Update: verificare", "", s["ip_now"])
+    return {"ok": True}
+
+
+@app.post("/api/winupdate/install")
+async def api_wu_install(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    _need_code(s, d)
+    ids = "*" if d.get("all") else [str(x) for x in d.get("ids", [])]
+    _wu(winupdate.install, ids, s["user"], bool(d.get("reboot_after")))
+    audit(s["user"], "Windows Update: instalare pornită", "toate" if ids == "*" else f"{len(ids)} actualizări", s["ip_now"])
+    return {"ok": True}
+
+
+@app.post("/api/winupdate/hide")
+async def api_wu_hide(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    _wu(winupdate.hide, str(d.get("id", "")))
+    audit(s["user"], "Windows Update: actualizare ascunsă", str(d.get("title", d.get("id"))), s["ip_now"])
+    return {"ok": True}
+
+
+@app.get("/api/winupdate/history")
+def api_wu_history(s=Depends(require_user)):
+    return _wu(winupdate.history)
+
+
+@app.post("/api/winupdate/reboot")
+async def api_wu_reboot(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    if d.get("cancel"):
+        _wu(winupdate.cancel_reboot)
+        audit(s["user"], "repornire server anulată", "", s["ip_now"])
+        return {"ok": True, "reboot_at": None}
+    _need_code(s, d)
+    at = _wu(winupdate.reboot_at, str(d["at"]), s["user"]) if d.get("at") else _wu(winupdate.schedule_reboot, int(d.get("minutes", 1)), s["user"])
+    return {"ok": True, "reboot_at": at}
+
+
+@app.post("/api/winupdate/config")
+async def api_wu_cfg(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    if d.get("auto_install"):
+        _need_code(s, d)
+    c = _wu(winupdate.save_cfg, d)
+    audit(s["user"], "Windows Update: setări", f"verificare {'zilnic ' + c['check_time'] if c['auto_check'] else 'oprită'}; "
+          f"instalare automată {'da' if c['auto_install'] else 'nu'}", s["ip_now"])
+    return c
 
 
 # ============================ ACTUALIZĂRI ============================

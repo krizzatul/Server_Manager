@@ -1,5 +1,14 @@
 # Noutăți Server Manager
 
+## 1.7.0 — 11.12.2026
+- Aplicația nouă „Windows Update” (grupul Sistem):
+  - verifică actualizările disponibile: KB, mărime, importanță, dacă cer repornire
+  - instalează toate sau doar cele bifate (cu codul 2FA), cu stadiul afișat și rezultatul pe fiecare actualizare
+  - ascunde actualizările nedorite; istoricul instalărilor
+  - repornire acum, programată la o oră sau anulată
+  - opțional: verificare zilnică și instalare automată într-o zi/oră aleasă, cu repornire doar dacă e nevoie
+  - numărul de actualizări disponibile apare pe pictogramă
+
 ## 1.6.2 — 11.12.2026
 - Baze de date mutată în grupul Web, alături de Site web
 
