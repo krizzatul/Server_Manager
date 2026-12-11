@@ -11,7 +11,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import ark, database, files, runtime, security, settings, updater, website, winops, winupdate
+from . import ark, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
 from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
@@ -407,6 +407,26 @@ async def api_access_save(request: Request, s=Depends(require_user)):
         return r
     except settings.SettingsError as e:
         _err(e)
+
+
+@app.get("/api/settings/public")
+def api_public(s=Depends(require_user)):
+    return publicaccess.status()
+
+
+@app.post("/api/settings/public")
+async def api_public_set(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    _need_code(s, d)
+    try:
+        if d.get("enable"):
+            publicaccess.enable(str(d.get("domain", "")), s["user"])
+            audit(s["user"], "adresă publică: activare pornită", str(d.get("domain")), s["ip_now"])
+        else:
+            publicaccess.disable(s["user"])
+    except publicaccess.PublicError as e:
+        _err(e)
+    return {"ok": True}
 
 
 @app.get("/api/settings/roots")

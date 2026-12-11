@@ -167,8 +167,9 @@ def access() -> dict:
                          {"N": CONFIG["panel_firewall_rule"]}) or ""
         except WinOpsError:
             allowed = None
+    pub = CONFIG.get("public", {})
     return {
-        "port": CONFIG["port"], "allowed": allowed,
+        "port": pub["port"] if pub.get("active") else CONFIG["port"], "public_active": bool(pub.get("active")), "allowed": allowed,
         "session_minutes": CONFIG["session_minutes"], "session_max_hours": CONFIG.get("session_max_hours", 12),
         "max_login_failures": CONFIG["max_login_failures"], "lockout_minutes": CONFIG["lockout_minutes"],
         "account_max_failures": CONFIG.get("account_max_failures", 10),
@@ -221,6 +222,8 @@ def save_access(d: dict, client_ip: str) -> dict:
     }
     port = num("port", 1024, 65535)
     restart = False
+    if CONFIG.get("public", {}).get("active"):
+        port = CONFIG["port"]   # portul public se schimbă doar după dezactivarea adresei publice
 
     allowed = d.get("allowed")
     if allowed is not None and IS_WINDOWS:

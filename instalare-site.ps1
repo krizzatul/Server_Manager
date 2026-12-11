@@ -42,7 +42,7 @@ if (-not (Test-Path $exe)) {
 Write-Host "✔ Caddy instalat"
 
 # 3. Configurație (generată de Server Manager din data\config.json)
-& $vpy -m app.website --write-caddyfile
+& $vpy -m app.website --enable-site --write-caddyfile
 Push-Location $cdir
 & $exe validate --config Caddyfile --adapter caddyfile
 $ok = $LASTEXITCODE

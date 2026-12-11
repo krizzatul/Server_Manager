@@ -88,13 +88,18 @@ def read_audit(limit: int = 300) -> list[dict]:
 
 # ---------- limitare încercări ----------
 def client_ip(request: Request) -> str:
-    # Cloudflare Tunnel trimite IP-ul real în CF-Connecting-IP; îl folosim doar dacă
-    # panoul ascultă exclusiv local (adică sigur e în spatele tunelului).
-    if CONFIG["host"] in ("127.0.0.1", "localhost"):
+    direct = request.client.host if request.client else "?"
+    # Doar dacă panoul ascultă exclusiv local (deci e sigur în spatele unui proxy) avem încredere în antete:
+    # Caddy pune IP-ul real în X-Forwarded-For (ignorând ce trimite clientul), Cloudflare în CF-Connecting-IP.
+    if CONFIG["host"] in ("127.0.0.1", "localhost") and direct in ("127.0.0.1", "::1"):
+        if CONFIG.get("public", {}).get("active"):
+            xff = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+            if xff:
+                return xff
         cf = request.headers.get("cf-connecting-ip")
         if cf:
             return cf
-    return request.client.host if request.client else "?"
+    return direct
 
 
 def is_locked(ip: str) -> bool:

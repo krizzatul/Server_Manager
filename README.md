@@ -48,6 +48,10 @@ Site-ul stă în `site\www` și e servit de **Caddy**, un server web care obțin
 
 Formularul „Cere ofertă” de pe site trimite acum cererile direct în panou („Site web → Cereri de ofertă”), fără servicii externe. Paginile se pot edita direct din „Fișiere” (butonul *Editează* la fișierele .html/.css), iar o versiune nouă completă se publică din „Site web → Publicare” ca arhivă .zip.
 
+## Adresă publică cu certificat real (ex: esrv.go.ro)
+
+În **Setări → Acces și securitate → Adresă publică** scrii domeniul (ex: `esrv.go.ro`) și apeși **Activează**. Condiții: domeniul indică spre IP-ul public al serverului și **portul 80** e redirecționat în router spre server (Let's Encrypt verifică domeniul prin el), plus portul panoului (8443). Panoul instalează Caddy dacă lipsește, obține certificatul și trece în spatele lui; dacă nu reușește în 2 minute, revine singur.
+
 ## Acces din internet — recomandare
 
 Panoul poate opri servicii, șterge fișiere și modifica firewall-ul, deci **nu-l expune direct pe internet dacă poți evita**. Variante, de la cea mai sigură:

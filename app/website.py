@@ -35,6 +35,7 @@ DEFAULT_SITE = {
     "caddy_dir": "caddy",
     "task": "ServerManager-Web",
     "public_ip": "",                       # opțional; altfel se află automat
+    "enabled": False,                      # site-ul e servit doar după ce îl activezi (după schimbarea DNS)
 }
 OFFERS_FILE = DATA_DIR / "oferte.json"
 VERSIONS_DIR = BASE_DIR / "site" / "versiuni"
@@ -69,23 +70,23 @@ def caddy_exe() -> Path:
 
 
 # ================================================================ Caddyfile
-def caddyfile() -> str:
+def _panel_upstream() -> tuple[str, str]:
+    """Adresa internă a panoului și, dacă panoul folosește HTTPS cu certificat propriu, opțiunea de a-l accepta."""
+    panel = f"{'https' if CONFIG['tls'] else 'http'}://127.0.0.1:{CONFIG['port']}"
+    tls_skip = "\n\t\t\ttransport http {\n\t\t\t\ttls_insecure_skip_verify\n\t\t\t}" if CONFIG["tls"] else ""
+    return panel, tls_skip
+
+
+def _site_block() -> str:
     s = cfg()
     root = root_dir().as_posix()
     logs = (caddy_dir() / "logs" / "access.log").as_posix()
-    panel = f"{'https' if CONFIG['tls'] else 'http'}://127.0.0.1:{CONFIG['port']}"
-    tls_skip = "\n\t\t\ttransport http {\n\t\t\t\ttls_insecure_skip_verify\n\t\t\t}" if CONFIG["tls"] else ""
+    panel, tls_skip = _panel_upstream()
     aliases = [a for a in s["aliases"] if a and a != s["domain"]]
     redirect = ""
     if aliases:
         redirect = f"{', '.join(aliases)} {{\n\tredir https://{s['domain']}{{uri}} permanent\n}}\n\n"
-    return f"""# Generat automat de Server Manager — modificările manuale se pierd la salvarea setărilor din panou.
-{{
-\temail {s['email']}
-\tadmin localhost:2019
-}}
-
-{redirect}{s['domain']} {{
+    return f"""{redirect}{s['domain']} {{
 \troot * {root}
 \tencode zstd gzip
 
@@ -133,6 +134,44 @@ def caddyfile() -> str:
 """
 
 
+def _panel_block() -> str:
+    """Panoul Server Manager la adresa publică (ex: esrv.go.ro:8443), cu certificat Let's Encrypt."""
+    pub = CONFIG.get("public", {})
+    if not pub.get("active"):
+        return ""
+    panel, tls_skip = _panel_upstream()
+    port = int(pub["port"])
+    proxy = f"""\t@intern path /public/*
+\trespond @intern 404
+\treverse_proxy {panel} {{{tls_skip}
+\t}}
+"""
+    lan = [ip for ip in pub.get("lan_ips", []) if ip]
+    lan_block = ""
+    if lan:   # rezervă pentru rețeaua biroului (certificat local, cu avertizare în browser)
+        lan_block = f"""
+{", ".join(f"{ip}:{port}" for ip in lan)} {{
+\ttls internal
+{proxy}}}
+"""
+    return f"""
+{pub["domain"]}:{port} {{
+{proxy}}}
+{lan_block}"""
+
+
+def caddyfile() -> str:
+    s = cfg()
+    blocks = _site_block() if s.get("enabled") else ""
+    return f"""# Generat automat de Server Manager — modificările manuale se pierd la salvarea setărilor din panou.
+{{
+\temail {s['email']}
+\tadmin localhost:2019
+}}
+
+{blocks}{_panel_block()}"""
+
+
 def write_caddyfile() -> Path:
     d = caddy_dir()
     (d / "logs").mkdir(parents=True, exist_ok=True)
@@ -160,15 +199,88 @@ def save_settings(d: dict):
             raise SiteError("IP public invalid.")
     from .config import save_config
     site = cfg()
-    site.update(domain=domain, aliases=aliases, email=email, public_ip=pip)
+    site.update(domain=domain, aliases=aliases, email=email, public_ip=pip, enabled=bool(d.get("enabled", site.get("enabled"))))
     CONFIG["site"] = site
     save_config(CONFIG)
     write_caddyfile()
-    if IS_WINDOWS and caddy_exe().exists() and is_running():
-        reload()
+    if IS_WINDOWS and caddy_exe().exists():
+        ensure_running() if (site["enabled"] or CONFIG.get("public", {}).get("active")) else (reload() if is_running() else None)
 
 
 # ================================================================ control server web
+CADDY_VERSION = "2.8.4"
+_caddy_install = {"running": False, "step": "", "error": None}
+
+
+def caddy_install_state() -> dict:
+    return dict(_caddy_install, installed=caddy_exe().exists())
+
+
+def install_caddy(wait: bool = False):
+    """Descarcă și instalează Caddy (serverul web cu HTTPS automat) și sarcina Windows care îl pornește."""
+    if not IS_WINDOWS:
+        raise SiteError("Disponibil doar pe Windows.")
+    if _caddy_install["running"]:
+        raise SiteError("Instalarea serverului web rulează deja.")
+    _caddy_install.update(running=True, step="Descarc serverul web (Caddy)…", error=None)
+
+    def run():
+        import zipfile
+        from .winops import WinOpsError, ps
+        try:
+            d = caddy_dir()
+            (d / "logs").mkdir(parents=True, exist_ok=True)
+            if not caddy_exe().exists():
+                url = f"https://github.com/caddyserver/caddy/releases/download/v{CADDY_VERSION}/caddy_{CADDY_VERSION}_windows_amd64.zip"
+                req = urllib.request.Request(url, headers={"User-Agent": "ServerManager"})
+                with urllib.request.urlopen(req, timeout=300) as r:
+                    data = r.read(100 * 1024 * 1024)
+                with zipfile.ZipFile(io.BytesIO(data)) as z:
+                    with z.open("caddy.exe") as src, open(caddy_exe(), "wb") as out:
+                        shutil.copyfileobj(src, out)
+            _caddy_install["step"] = "Configurez serverul web…"
+            write_caddyfile()
+            _ensure_404()
+            _run([str(caddy_exe()), "validate", "--config", "Caddyfile", "--adapter", "caddyfile"])
+            ps(r"""
+$exe = $env:SM_EXE; $dir = $env:SM_DIR
+foreach ($r in @(@('ServerManager-Web-HTTP','TCP',80,'Site web (HTTP)'), @('ServerManager-Web-HTTPS','TCP',443,'Site web (HTTPS)'), @('ServerManager-Web-HTTP3','UDP',443,'Site web (HTTP/3)'))) {
+  Remove-NetFirewallRule -Name $r[0] -ErrorAction SilentlyContinue
+  New-NetFirewallRule -Name $r[0] -DisplayName $r[3] -Direction Inbound -Action Allow -Protocol $r[1] -LocalPort $r[2] -Profile Any | Out-Null
+}
+$a = New-ScheduledTaskAction -Execute $exe -Argument 'run --config Caddyfile --adapter caddyfile' -WorkingDirectory $dir
+$t = New-ScheduledTaskTrigger -AtStartup
+$p = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+$s = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+Register-ScheduledTask -TaskName $env:SM_T -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null
+""", {"EXE": str(caddy_exe()), "DIR": str(caddy_dir()), "T": cfg()["task"]}, timeout=120)
+            _caddy_install.update(step="Gata.")
+        except (WinOpsError, SiteError, OSError, zipfile.BadZipFile) as e:
+            _caddy_install["error"] = str(e)[:400]
+        except Exception as e:
+            _caddy_install["error"] = f"Eroare la instalarea serverului web: {e}"[:400]
+        finally:
+            _caddy_install["running"] = False
+
+    if wait:
+        run_thread = threading.Thread(target=run, daemon=True)
+        run_thread.start()
+        run_thread.join()
+        if _caddy_install["error"]:
+            raise SiteError(_caddy_install["error"])
+    else:
+        threading.Thread(target=run, daemon=True).start()
+
+
+def ensure_running():
+    """Pornește Caddy dacă nu rulează, altfel îi reîncarcă configurația."""
+    write_caddyfile()
+    if is_running():
+        reload()
+    else:
+        control("start")
+
+
 def is_running() -> bool:
     for p in psutil.process_iter(["name"]):
         if (p.info["name"] or "").lower() in ("caddy.exe", "caddy"):
@@ -521,6 +633,7 @@ def overview() -> dict:
         "running": is_running(),
         "windows": IS_WINDOWS,
         "domain": s["domain"], "aliases": s["aliases"], "email": s["email"], "public_ip_cfg": s.get("public_ip", ""),
+        "enabled": bool(s.get("enabled")),
         "root": str(root_dir()),
         "site": _site_files_summary(),
         "today": st["today"], "week": st["week"],
@@ -575,6 +688,12 @@ def update_offer(oid: str, action: str):
 
 
 if __name__ == "__main__":
+    if "--enable-site" in sys.argv:
+        from .config import save_config
+        site = cfg()
+        site["enabled"] = True
+        CONFIG["site"] = site
+        save_config(CONFIG)
     if "--write-caddyfile" in sys.argv:
         print("Caddyfile scris în", write_caddyfile())
         _ensure_404()

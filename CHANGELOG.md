@@ -1,5 +1,14 @@
 # Noutăți Server Manager
 
+## 1.9.0 — 11.12.2026
+- Nou: adresă publică pentru panou cu certificat real Let's Encrypt (ex: https://esrv.go.ro:8443), din Setări → Acces și securitate
+  - instalează singur serverul web Caddy dacă lipsește; certificatul se reînnoiește automat
+  - panoul trece în spatele lui Caddy (ascultă doar intern); IP-ul real al vizitatorilor se păstrează pentru blocări și jurnal
+  - verifică înainte că domeniul indică spre IP-ul serverului
+  - plasă de siguranță: dacă certificatul nu se obține în 2 minute, panoul revine automat la varianta anterioară
+  - rezervă pentru birou: panoul rămâne accesibil și la https://IP-local:8443
+- Site web: se servește doar după ce bifezi „Site activ” (după ce DNS-ul domeniului indică spre server)
+
 ## 1.8.3 — 11.12.2026
 - Reparat: „Failed to fetch” după deschiderea aplicației ARK. Cauza nu era o cădere a panoului: afișarea panoului ARK (cu alt certificat, pe aceeași adresă) făcea Chrome să retragă acceptul pentru certificatul Server Manager. Panoul ARK se deschide acum doar în tab nou
 - Mesaj clar când browserul nu poate ajunge la panou, în loc de „Failed to fetch”
