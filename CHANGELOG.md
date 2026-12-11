@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.10.1
+- Reparat: Site web → Setări apărea gol, fără comutatorul „Site activ” (lipsea din pagină, iar completarea câmpurilor se oprea cu eroare).
+
 ## 1.10.0
 - Adresa publică acceptă și alte domenii pe același port (ex: www.esurvey.ro:8443 pe lângă esrv.go.ro:8443): Setări → Acces → „Alte domenii pentru panou”. Doar Caddy se reîncarcă, panoul nu repornește; certificatul se cere automat, iar un domeniu fără certificat în 2 minute e scos singur din listă.
 

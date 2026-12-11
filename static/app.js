@@ -1199,9 +1199,10 @@ apps.site = {
   // ---------- setări
   init_set() {
     this.$("#body").innerHTML = `<div class="box" style="max-width:720px"><h2>Domeniu și certificat</h2>
+      <div class="form-row"><label>Site activ</label><label style="font-weight:normal"><input type="checkbox" id="s_en"> serverul web publică site-ul pe porturile 80 și 443</label></div>
       <div class="form-row"><label>Adresa principală</label><input id="s_dom"></div>
       <div class="form-row"><label>Redirecționate spre ea</label><input id="s_al"></div>
-      <div class="form-row"><span></span><div class="hint">Separate prin virgulă, ex: esurvey.ro</div></div>
+      <div class="form-row"><span></span><div class="hint">Separate prin virgulă, ex: esurvey.ro, esrv.go.ro — vizitatorii lor ajung la adresa principală</div></div>
       <div class="form-row"><label>Email pentru certificat</label><input id="s_em"></div>
       <div class="form-row"><span></span><div class="hint">Let's Encrypt trimite aici avertizări doar dacă reînnoirea automată eșuează.</div></div>
       <div class="form-row"><label>IP public (opțional)</label><input id="s_ip" placeholder="se detectează automat"></div>
