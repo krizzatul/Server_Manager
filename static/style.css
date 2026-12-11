@@ -196,7 +196,7 @@ td.actions button { margin-left: 4px; }
 .login-wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
 .login { position: relative; z-index: 2; background: rgba(255, 255, 255, .92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border-radius: 12px; box-shadow: var(--shadow); padding: 32px 34px 28px; width: 360px; text-align: center; }
-.login .logo svg { width: 64px; height: 64px; }
+.login .logo img { width: 84px; height: 84px; display: block; margin: 0 auto; filter: drop-shadow(0 4px 14px rgba(26, 115, 217, .45)); }
 .login h1 { font-size: 20px; margin: 10px 0 2px; font-weight: 600; }
 .login p { color: var(--muted); margin: 0 0 20px; }
 .login input { width: 100%; margin-bottom: 10px; padding: 9px 11px; border-radius: 5px; }

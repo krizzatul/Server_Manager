@@ -69,6 +69,11 @@ def login_page():
     return FileResponse(STATIC_DIR / "login.html")
 
 
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return FileResponse(STATIC_DIR / "favicon.ico")
+
+
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 

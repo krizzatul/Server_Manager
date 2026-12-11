@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.5.2 — 11.12.2026
+- Pictogramă nouă pentru manager: în fila browserului, pe pagina de autentificare și în Setări → Sistem
+- Managerul poate fi adăugat pe ecranul telefonului ca aplicație, cu pictograma lui
+
 ## 1.5.1 — 11.12.2026
 - Reparat: „Eroare PowerShell” la Erori de sistem când serverul nu are nicio eroare în ultimele 24 h
 - Reparat: aceeași eroare falsă la alte comenzi (ex. oprirea serverului web deja oprit)

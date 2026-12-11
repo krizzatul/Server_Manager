@@ -1604,7 +1604,8 @@ apps.setari = {
   },
   // ---------- sistem
   init_system() {
-    this.$("#body").innerHTML = `<div class="box"><h2>Despre</h2><div class="kv2" id="s_info"></div></div>
+    this.$("#body").innerHTML = `<div class="box"><div style="display:flex;gap:18px;align-items:flex-start"><img src="/static/icon-192.png" alt="" width="96" height="96" style="flex:none">
+        <div style="flex:1"><h2>Despre</h2><div class="kv2" id="s_info"></div></div></div></div>
       <div class="box" style="margin-top:12px"><h2>Acțiuni</h2>
         <div class="toolbar" style="margin:0"><button id="s_rs">Repornește panoul</button><button id="s_cert">Regenerează certificatul HTTPS</button></div>
         <p class="muted" style="margin:8px 0 0">Repornirea durează câteva secunde; pagina se reîncarcă singură. Certificatul nou e tot autosemnat, deci browserul va cere din nou confirmarea.</p></div>`;
