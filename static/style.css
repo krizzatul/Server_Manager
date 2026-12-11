@@ -297,3 +297,16 @@ pre.chlog { white-space: pre-wrap; font: 12.5px/1.5 var(--mono); background: var
 .upd-prog { display: flex; gap: 14px; align-items: center; }
 .spin { width: 34px; height: 34px; border-radius: 50%; border: 4px solid var(--accent2); border-top-color: var(--accent); animation: spin 0.9s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Baze de date */
+.sec-head .globe svg, .site-head .globe svg { width: 48px; height: 48px; display: block; }
+.exp { display: grid; grid-template-columns: 210px 1fr; gap: 12px; flex: 1; min-height: 0; }
+.exp-tables { border: 1px solid var(--line); border-radius: 6px; overflow: auto; background: var(--panel2); padding: 4px 0; }
+.exp-tables a { display: flex; justify-content: space-between; gap: 8px; padding: 6px 12px; cursor: pointer; color: var(--text); font-family: var(--mono); font-size: 12px; }
+.exp-tables a:hover { background: var(--hover); }
+.exp-tables a.active { background: var(--accent2); color: var(--accent); font-weight: 600; }
+.exp-tables small { color: var(--muted); font-family: inherit; }
+.exp-main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+td.null { color: var(--muted); font-style: italic; font-size: 11px; }
+a.small-x { color: var(--muted); text-decoration: none; font-size: 11px; margin-right: 6px; }
+a.small-x:hover { color: var(--bad); }

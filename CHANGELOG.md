@@ -1,5 +1,16 @@
 # Noutăți Server Manager
 
+## 1.6.0 — 11.12.2026
+- Aplicația nouă „Baze de date” (MariaDB):
+  - instalare din panou, cu verificarea semnăturii; serverul acceptă conexiuni doar de pe server
+  - sau conectare la o instalare MariaDB/MySQL existentă
+  - pornire, oprire, stare, spațiul ocupat de fiecare bază
+  - baze de date noi, cu utilizator dedicat și parolă generată
+  - utilizatori și drepturi: complet, citire și scriere, doar citire
+  - explorator de tabele și editor SQL (implicit doar citire; modificările se notează în Jurnal)
+  - backup automat câte un fișier pentru fiecare bază, cu restaurare și descărcare
+- Necesită pachetul Python „pymysql” (se instalează automat la actualizare)
+
 ## 1.5.2 — 11.12.2026
 - Pictogramă nouă pentru manager: în fila browserului, pe pagina de autentificare și în Setări → Sistem
 - Managerul poate fi adăugat pe ecranul telefonului ca aplicație, cu pictograma lui
