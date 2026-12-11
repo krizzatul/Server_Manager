@@ -52,7 +52,7 @@ New-NetFirewallRule -Name "ServerManager-Panel" -DisplayName "Server Manager (pa
 Write-Host "✔ Firewall: portul $Port deschis pentru: $PermiteDeLa"
 
 # 6. Pornire automată (ca SYSTEM, la boot)
-$action = New-ScheduledTaskAction -Execute $vpy -Argument "-m app.main" -WorkingDirectory $dir
+$action = New-ScheduledTaskAction -Execute $vpy -Argument "-m app.supervisor" -WorkingDirectory $dir
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
 $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `

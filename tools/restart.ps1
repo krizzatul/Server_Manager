@@ -8,7 +8,7 @@ function Log($m) { Add-Content -Path $log -Value ("{0}  {1}" -f (Get-Date -Forma
 function Stop-Panel {
     Stop-ScheduledTask -TaskName "ServerManager" -ErrorAction SilentlyContinue
     Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
-        Where-Object { $_.CommandLine -like "*app.main*" -and $_.ExecutablePath -like "$dir*" } |
+        Where-Object { ($_.CommandLine -like "*app.main*" -or $_.CommandLine -like "*app.supervisor*") -and $_.ExecutablePath -like "$dir*" } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 2
 }

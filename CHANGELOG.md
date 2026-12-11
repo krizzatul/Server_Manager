@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.8.1 — 11.12.2026
+- Reparat: deschiderea aplicației ARK Server Manager putea opri panoul. Acum citește detaliile doar pentru procesele node.exe și ArkAscendedServer.exe, nu pentru toate procesele de pe server
+- Nou: supraveghetor care repornește automat panoul în câteva secunde dacă procesul cade din orice motiv
+- Nou: cauza unei eventuale căderi se scrie în data\crash.log
+
 ## 1.8.0 — 11.12.2026
 - Pictogramă nouă pe desktop: „ARK Server Manager”
   - găsește singur managerul ARK (după proces, sarcina Windows sau dosarele obișnuite)

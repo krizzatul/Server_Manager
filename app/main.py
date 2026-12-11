@@ -1,6 +1,7 @@
 """Server Manager — panou web pentru administrarea unui server Windows."""
 import re
 import shutil
+import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -1063,10 +1064,27 @@ def api_run_job(job_id: str, s=Depends(require_user)):
 
 
 # ============================ PORNIRE ============================
+def _use_supervisor():
+    """Instalările vechi pornesc direct app.main; trecem sarcina pe app.supervisor (repornire automată la cădere)."""
+    try:
+        winops.ps("$t = Get-ScheduledTask -TaskName ServerManager -ErrorAction SilentlyContinue;"
+                  "if ($t -and $t.Actions[0].Arguments -eq '-m app.main') {"
+                  "  $a = New-ScheduledTaskAction -Execute $t.Actions[0].Execute -Argument '-m app.supervisor' -WorkingDirectory $t.Actions[0].WorkingDirectory;"
+                  "  Set-ScheduledTask -TaskName ServerManager -Action $a | Out-Null }", timeout=60)
+    except Exception:
+        pass
+
+
 def run():
     """Pornește serverul web; dacă din Setări se cere repornirea, îl pornește din nou (cu noul port/certificat)."""
+    import faulthandler
     import uvicorn
     from . import runtime
+    # dacă procesul cade din cauza unei erori grave (în afara Python), cauza ajunge în data/crash.log
+    _fh = open(resolve_path("data/crash.log"), "a", encoding="utf-8")
+    faulthandler.enable(file=_fh, all_threads=True)
+    if IS_WINDOWS:
+        threading.Thread(target=_use_supervisor, daemon=True).start()
     while True:
         cfg = load_config()
         CONFIG.update(cfg)

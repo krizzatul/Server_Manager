@@ -5,6 +5,7 @@ Aici doar citim configurația lui (fără parole sau webhook-uri) și starea pro
 """
 import json
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -36,14 +37,11 @@ def find_dir() -> str | None:
         return _detect_cache["dir"]
     found = None
     # 1) procesul Node care rulează src\index.js
-    for p in psutil.process_iter(["name", "cmdline", "cwd"]):
-        try:
-            if (p.info["name"] or "").lower().startswith("node") and any("index.js" in (a or "") for a in p.info["cmdline"] or []):
-                if _valid(p.info["cwd"]):
-                    found = p.info["cwd"]
-                    break
-        except (psutil.Error, TypeError):
-            continue
+    for p in _procs_named(("node",)):
+        info = _details(p, ("cmdline", "cwd"))
+        if info and any("index.js" in (a or "") for a in info.get("cmdline") or []) and _valid(info.get("cwd")):
+            found = info["cwd"]
+            break
     # 2) sarcina Windows a managerului ARK
     if not found and IS_WINDOWS:
         try:
@@ -61,6 +59,24 @@ def find_dir() -> str | None:
     return found
 
 
+def _procs_named(prefixes: tuple) -> list:
+    """Doar numele proceselor (sigur și rapid); detaliile le citim apoi numai pentru cele care ne interesează.
+    Citirea dosarului de lucru/liniei de comandă pentru TOATE procesele poate bloca sau prăbuși procesul pe Windows."""
+    out = []
+    for p in psutil.process_iter(["name"]):
+        n = (p.info.get("name") or "").lower()
+        if n.startswith(prefixes):
+            out.append(p)
+    return out
+
+
+def _details(p, attrs: tuple) -> dict | None:
+    try:
+        return p.as_dict(attrs=list(attrs))
+    except (psutil.Error, OSError):
+        return None
+
+
 def set_dir(d: str):
     d = (d or "").strip().strip('"')
     if d and not _valid(d):
@@ -68,6 +84,7 @@ def set_dir(d: str):
     CONFIG["ark"] = {"dir": d}
     save_config(CONFIG)
     _detect_cache["t"] = 0
+    _ov_cache["v"] = None
 
 
 def _version(d: Path) -> str:
@@ -81,7 +98,20 @@ def _version(d: Path) -> str:
         return ""
 
 
+_ov_lock = threading.Lock()
+_ov_cache = {"t": 0.0, "v": None}
+
+
 def overview(proc_stats: dict[int, dict]) -> dict:
+    with _ov_lock:
+        if _ov_cache["v"] is not None and time.time() - _ov_cache["t"] < 3:
+            return _ov_cache["v"]
+        v = _overview(proc_stats)
+        _ov_cache.update(t=time.time(), v=v)
+        return v
+
+
+def _overview(proc_stats: dict[int, dict]) -> dict:
     d = find_dir()
     if not d:
         return {"found": False}
@@ -96,16 +126,17 @@ def overview(proc_stats: dict[int, dict]) -> dict:
     # managerul (Node) rulează?
     manager = None
     exes = {}
-    for p in psutil.process_iter(["pid", "name", "cmdline", "cwd", "exe", "create_time"]):
-        try:
-            name = (p.info["name"] or "").lower()
-            if name.startswith("node") and any("index.js" in (a or "") for a in p.info["cmdline"] or []):
-                if p.info["cwd"] and os.path.normcase(p.info["cwd"]) == os.path.normcase(str(root)):
-                    manager = {"pid": p.info["pid"], "started": p.info["create_time"], "service": "--service" in (p.info["cmdline"] or [])}
-            elif p.info["exe"] and "arkascendedserver" in os.path.basename(p.info["exe"]).lower():
-                exes[os.path.normcase(p.info["exe"])] = p.info
-        except (psutil.Error, TypeError):
-            continue
+    for p in _procs_named(("node", "arkascendedserver", "arkascendedserv")):
+        name = (p.info.get("name") or "").lower()
+        if name.startswith("node"):
+            i = _details(p, ("pid", "cmdline", "cwd", "create_time"))
+            if i and any("index.js" in (a or "") for a in i.get("cmdline") or []) and i.get("cwd") \
+                    and os.path.normcase(i["cwd"]) == os.path.normcase(str(root)):
+                manager = {"pid": i["pid"], "started": i["create_time"], "service": "--service" in (i.get("cmdline") or [])}
+        else:
+            i = _details(p, ("pid", "exe", "create_time"))
+            if i and i.get("exe"):
+                exes[os.path.normcase(i["exe"])] = i
 
     servers = []
     for s in cfg.get("servers", []):
