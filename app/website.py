@@ -154,8 +154,9 @@ def _panel_block() -> str:
 \ttls internal
 {proxy}}}
 """
+    names = [pub["domain"]] + [d for d in pub.get("extra", []) if d and d != pub["domain"]]
     return f"""
-{pub["domain"]}:{port} {{
+{", ".join(f"{d}:{port}" for d in names)} {{
 {proxy}}}
 {lan_block}"""
 

@@ -156,7 +156,82 @@ def status() -> dict:
         pass
     if pub.get("active"):
         out["cert"] = cert_for(pub["domain"], int(pub["port"]))
+        out["extra"] = []
+        for d in pub.get("extra", []):
+            try:
+                dns = sorted({a[4][0] for a in socket.getaddrinfo(d, None, socket.AF_INET)})
+            except OSError:
+                dns = []
+            out["extra"].append({"domain": d, "dns": dns, "cert": cert_for(d, int(pub["port"]))})
     return out
+
+
+# ============================================================ domenii suplimentare (ex: www.esurvey.ro:8443)
+def _clean_domain(d: str) -> str:
+    return (d or "").strip().lower().removeprefix("https://").removeprefix("http://").split("/")[0].split(":")[0]
+
+
+def set_extra(text: str, user: str):
+    """Schimbă lista de domenii suplimentare pe care răspunde panoul, fără repornirea lui (doar Caddy se reîncarcă).
+    Pentru fiecare domeniu nou se cere certificat; dacă nu vine în 2 minute, domeniul e scos la loc."""
+    pub = CONFIG.get("public", {})
+    if not pub.get("active") or pub.get("pending"):
+        raise PublicError("Activează întâi adresa publică principală.")
+    if _state().get("running"):
+        raise PublicError("O schimbare este deja în curs.")
+    new = []
+    for d in re.split(r"[\s,;]+", text or ""):
+        d = _clean_domain(d)
+        if not d or d == pub["domain"] or d in new:
+            continue
+        if not DOMAIN_RE.match(d):
+            raise PublicError(f"Domeniu invalid: {d}")
+        new.append(d)
+    if len(new) > 10:
+        raise PublicError("Cel mult 10 domenii suplimentare.")
+    old = list(pub.get("extra", []))
+    added = [d for d in new if d not in old]
+    pub["extra"] = new
+    save_config(CONFIG)
+    try:
+        website.reload()
+    except Exception as e:
+        pub["extra"] = old
+        save_config(CONFIG)
+        website.reload()
+        raise PublicError(f"Serverul web nu a acceptat configurația: {e}")
+    _audit(user, "adresă publică: domenii suplimentare", ", ".join(new) or "(niciunul)")
+    if added:
+        _set_state(running=True, step=f"Cer certificat Let's Encrypt pentru {', '.join(added)}…", error=None)
+        threading.Thread(target=_check_extra, args=(added, int(pub["port"]), user), daemon=True).start()
+    else:
+        _set_state(running=False, step="", error=None)
+
+
+def _check_extra(added: list, port: int, user):
+    try:
+        deadline = time.time() + CERT_WAIT
+        pending = list(added)
+        while pending and time.time() < deadline:
+            time.sleep(5)
+            pending = [d for d in pending if not (cert_for(d, port).get("real"))]
+        if not pending:
+            _set_state(running=False, step="Gata.", error=None)
+            return
+        pub = CONFIG.get("public", {})
+        pub["extra"] = [d for d in pub.get("extra", []) if d not in pending]
+        save_config(CONFIG)
+        try:
+            website.reload()
+        except Exception:
+            pass
+        tail = _caddy_log_tail()
+        reason = (f"Nu am obținut certificat pentru {', '.join(pending)} și l-am scos din listă. Verifică să indice spre "
+                  f"IP-ul public al serverului (înregistrare A în DNS)." + (f" Mesaj Caddy: {tail}" if tail else ""))
+        _set_state(running=False, step="", error=reason[:900])
+        _audit(user, "adresă publică: domeniu scos automat", ", ".join(pending))
+    except Exception as e:
+        _set_state(running=False, step="", error=f"Eroare la domeniile suplimentare: {e}"[:500])
 
 
 # ============================================================ activare
@@ -222,6 +297,8 @@ def resume():
 def _resume_run(pub: dict):
     global _resuming
     port, domain = int(pub["port"]), pub["domain"]
+    if not pub.get("pending") and _state().get("running"):
+        _set_state(running=False, step="")   # o verificare de domenii suplimentare întreruptă de repornire
     try:
         # portul public trebuie eliberat de vechiul proces al panoului
         for _ in range(60):

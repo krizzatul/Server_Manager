@@ -422,7 +422,9 @@ async def api_public_set(request: Request, s=Depends(require_user)):
     d = await request.json()
     _need_code(s, d)
     try:
-        if d.get("enable"):
+        if "extra" in d:
+            publicaccess.set_extra(str(d.get("extra") or ""), s["user"])
+        elif d.get("enable"):
             publicaccess.enable(str(d.get("domain", "")), s["user"])
             audit(s["user"], "adresă publică: activare pornită", str(d.get("domain")), s["ip_now"])
         else:
