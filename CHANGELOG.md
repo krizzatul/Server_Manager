@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.5.1 — 11.12.2026
+- Reparat: „Eroare PowerShell” la Erori de sistem când serverul nu are nicio eroare în ultimele 24 h
+- Reparat: aceeași eroare falsă la alte comenzi (ex. oprirea serverului web deja oprit)
+- Mesajele de eroare venite de la Windows sunt acum afișate clar, nu generic
+
 ## 1.5.0 — 11.12.2026
 - Actualizare cu un clic din panou (Setări → Actualizări), din GitHub sau dintr-o arhivă .zip
 - Revenire automată la versiunea anterioară dacă versiunea nouă nu pornește

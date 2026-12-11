@@ -29,7 +29,10 @@ def ps(script: str, args: dict | None = None, timeout: int = 60):
         "$ErrorActionPreference='Stop';"
         "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;"
         "$ProgressPreference='SilentlyContinue';"
-        "try {\n" + script + "\n} catch { [Console]::Out.Write((@{__error=$_.Exception.Message} | ConvertTo-Json -Compress)); exit 1 }"
+        "try {\n" + script + "\n} catch { [Console]::Out.Write((@{__error=$_.Exception.Message} | ConvertTo-Json -Compress)); exit 1 }\n"
+        # fără „exit 0” explicit, PowerShell iese cu 1 dacă ultima comandă a avut o eroare ne-fatală
+        # (ex: „nu există evenimente”), deși scriptul a reușit
+        "exit 0"
     )
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     # -EncodedCommand evită orice problemă de ghilimele pe linia de comandă
@@ -43,14 +46,25 @@ def ps(script: str, args: dict | None = None, timeout: int = 60):
         try:
             msg = json.loads(out)["__error"]
         except Exception:
-            msg = r.stderr.decode("utf-8", errors="replace").strip() or out
-        raise WinOpsError(_clean_error(msg))
+            msg = _decode_stderr(r.stderr.decode("utf-8", errors="replace")) or out
+        raise WinOpsError(_clean_error(msg) if msg else f"PowerShell a ieșit cu codul {r.returncode} fără mesaj")
     if not out:
         return None
     try:
         return json.loads(out)
     except json.JSONDecodeError:
         return out
+
+
+def _decode_stderr(err: str) -> str:
+    """PowerShell pornit cu -EncodedCommand scrie erorile în format CLIXML; extragem textul din el."""
+    err = err.strip()
+    if "#< CLIXML" not in err:
+        return err
+    import html
+    parts = re.findall(r'<S S="Error">(.*?)</S>', err, re.S)
+    text = "".join(parts).replace("_x000D_", "").replace("_x000A_", "\n")
+    return html.unescape(text).strip()
 
 
 def _clean_error(err: str) -> str:
