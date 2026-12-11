@@ -7,8 +7,10 @@ function Log($m) { Add-Content -Path $log -Value ("{0}  {1}" -f (Get-Date -Forma
 
 function Stop-Panel {
     Stop-ScheduledTask -TaskName "ServerManager" -ErrorAction SilentlyContinue
-    Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
-        Where-Object { ($_.CommandLine -like "*app.main*" -or $_.CommandLine -like "*app.supervisor*") -and $_.ExecutablePath -like "$dir*" } |
+    # Atenție: python.exe din .venv e doar un lansator care pornește interpretorul de bază (alt folder) cu aceeași
+    # linie de comandă, deci căutăm după comandă, nu după folderul executabilului (altfel procesul real rămâne pornit).
+    Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" |
+        Where-Object { $_.CommandLine -match '-m\s+app\.(main|supervisor)\b' } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 2
 }

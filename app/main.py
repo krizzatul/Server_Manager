@@ -1,4 +1,5 @@
 """Server Manager — panou web pentru administrarea unui server Windows."""
+import os
 import re
 import shutil
 import sys
@@ -1093,7 +1094,8 @@ def run():
         cfg = load_config()
         CONFIG.update(cfg)
         publicaccess.preflight()      # adresă publică activă, dar portul intern e ocupat → revenim înainte de pornire
-        kwargs = {"host": CONFIG["host"], "port": CONFIG["port"], "log_level": "warning", "proxy_headers": False}
+        kwargs = {"host": CONFIG["host"], "port": CONFIG["port"], "log_level": "warning", "proxy_headers": False,
+                  "timeout_graceful_shutdown": 3}
         if CONFIG["tls"]:
             cert, key = resolve_path(CONFIG["cert_file"]), resolve_path(CONFIG["key_file"])
             if not (cert.exists() and key.exists()):
@@ -1115,7 +1117,8 @@ def run():
         if not runtime.restart_requested:
             break
         if runtime.full_restart:
-            sys.exit(3)               # supraveghetorul pornește imediat un proces nou
+            sys.stdout.flush()
+            os._exit(3)               # supraveghetorul pornește imediat un proces nou (fără să mai aștepte fire rămase)
         time.sleep(1)
 
 

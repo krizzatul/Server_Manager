@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.9.2
+- Repornirea panoului nu mai poate rămâne blocată: dacă serverul web nu se oprește în 5 s e oprit forțat, iar după încă 5 s procesul iese și supraveghetorul îl pornește din nou. Locul blocajului se scrie în data/crash.log.
+- Actualizarea oprește acum corect procesul real al panoului (python.exe din .venv e doar un lansator, iar procesul pornit de el rămânea activ cu codul vechi).
+- Panoul își dă seama că rulează sub supraveghetor și când acesta e dintr-o versiune mai veche.
+
 ## 1.9.1
 - Adresa publică (esrv.go.ro:8443) refăcută ca să nu mai poată lăsa panoul inaccesibil:
   - portul intern se alege testând efectiv ocuparea lui (Windows/Hyper-V rezervă blocuri de porturi în care nimic nu poate porni — cauza erorii 502);
