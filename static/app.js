@@ -1536,7 +1536,7 @@ apps.setari = {
     let p;
     try { p = await api("/api/settings/public"); } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
     if (!p.windows) { el.innerHTML = `<p class="muted">Disponibil doar pe Windows.</p>`; return; }
-    if (p.state.running) { el.innerHTML = `<div class="upd-prog"><div class="spin"></div><div><b>Se configurează adresa publică…</b><div class="muted">${esc(p.state.step)}</div></div></div>`; return; }
+    if (p.state.running || p.pending) { el.innerHTML = `<div class="upd-prog"><div class="spin"></div><div><b>Se configurează adresa publică…</b><div class="muted">${esc(p.state.step || "")}</div></div></div>`; setTimeout(() => this.publicBox(), 4000); return; }
     const err = p.state.error ? `<div class="notice" style="margin:0 0 10px"><b>Ultima încercare a eșuat și s-a revenit automat:</b> ${esc(p.state.error)}</div>` : "";
     if (p.active) {
       const c = p.cert || {};
@@ -1553,7 +1553,7 @@ apps.setari = {
     }
     const dnsOk = p.dns && p.public_ip && p.dns.includes(p.public_ip);
     el.innerHTML = `${err}<p class="muted" style="margin:0 0 10px">Panoul va fi la <b>https://domeniu:${p.port}</b> cu certificat gratuit Let's Encrypt, recunoscut de orice browser, fără avertizări. Certificatul se reînnoiește automat.</p>
-      <div class="form-row"><label>Domeniu</label><input id="pub_dom" placeholder="ex: esrv.go.ro" value="${esc(p.domain || "")}"></div>
+      <div class="form-row"><label>Domeniu</label><input id="pub_dom" placeholder="ex: esrv.go.ro" value="${esc(p.domain || p.last_domain || "")}"></div>
       <div class="form-row"><label>Înainte de activare</label><div style="font-size:12.5px;line-height:1.7">
         <div>• Domeniul trebuie să indice spre IP-ul public al serverului (<b class="mono">${esc(p.public_ip || "?")}</b>)${p.domain ? (dnsOk ? ' <span class="pill ok">corect</span>' : ` <span class="pill warn">acum: ${esc((p.dns || []).join(", ") || "negăsit")}</span>`) : ""}</div>
         <div>• În router: <b>portul 80</b> redirecționat spre acest server (Let's Encrypt verifică domeniul prin el) și portul <b>${p.port}</b> (îl ai deja)</div>
@@ -1581,7 +1581,7 @@ apps.setari = {
         const p = await r.json();
         fails = 0;
         $("#pf_s", m).textContent = p.state.step || "";
-        if (!p.state.running) {
+        if (!p.state.running && !p.pending) {
           clearInterval(t); m.remove();
           if (p.state.error) { toast("Adresa publică nu a putut fi activată — vezi detaliile în Setări → Acces.", true); this.publicBox(); }
           else if (domain && p.active) { toast("Gata! Te mut pe adresa nouă…"); setTimeout(() => (location.href = target), 1500); }

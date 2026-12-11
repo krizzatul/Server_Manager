@@ -1,5 +1,13 @@
 # Noutăți Server Manager
 
+## 1.9.1
+- Adresa publică (esrv.go.ro:8443) refăcută ca să nu mai poată lăsa panoul inaccesibil:
+  - portul intern se alege testând efectiv ocuparea lui (Windows/Hyper-V rezervă blocuri de porturi în care nimic nu poate porni — cauza erorii 502);
+  - dacă panoul nu poate porni pe portul intern, revine automat pe 8443 direct, oprește Caddy și afișează motivul în Setări → Acces;
+  - trecerea continuă și după repornire (stare salvată în data/public_state.json); dacă certificatul nu vine în 2 minute, revine singur;
+  - jurnalul Caddy se scrie în caddy/logs/caddy.log, iar ultimele linii apar în mesajul de eroare.
+- Site-ul web nu mai pornește implicit pe 80/443 dacă nu e activat (comutator „Site activ” în Site web → Setări).
+
 ## 1.9.0 — 11.12.2026
 - Nou: adresă publică pentru panou cu certificat real Let's Encrypt (ex: https://esrv.go.ro:8443), din Setări → Acces și securitate
   - instalează singur serverul web Caddy dacă lipsește; certificatul se reînnoiește automat

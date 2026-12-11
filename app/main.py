@@ -1,6 +1,7 @@
 """Server Manager — panou web pentru administrarea unui server Windows."""
 import re
 import shutil
+import sys
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -34,6 +35,7 @@ async def lifespan(_app):
         winupdate.start_scheduler()
         updater.finish_pending()
         updater.start_auto_check()
+    publicaccess.resume()         # la fiecare pornire: termină/verifică trecerea pe adresa publică
     yield
 
 
@@ -1090,6 +1092,7 @@ def run():
     while True:
         cfg = load_config()
         CONFIG.update(cfg)
+        publicaccess.preflight()      # adresă publică activă, dar portul intern e ocupat → revenim înainte de pornire
         kwargs = {"host": CONFIG["host"], "port": CONFIG["port"], "log_level": "warning", "proxy_headers": False}
         if CONFIG["tls"]:
             cert, key = resolve_path(CONFIG["cert_file"]), resolve_path(CONFIG["key_file"])
@@ -1100,9 +1103,19 @@ def run():
         print(f"Server Manager pornit pe {scheme}://{CONFIG['host']}:{CONFIG['port']}")
         runtime.restart_requested = False
         runtime.server = uvicorn.Server(uvicorn.Config(app, **kwargs))
-        runtime.server.run()
+        try:
+            runtime.server.run()
+        except SystemExit:
+            # serverul web nu a putut ocupa portul; dacă e din cauza adresei publice, revenim la varianta anterioară
+            if CONFIG.get("public", {}).get("active"):
+                publicaccess.revert_config(f"Panoul nu a putut porni pe portul intern {CONFIG['port']}.")
+                time.sleep(2)
+                continue
+            raise
         if not runtime.restart_requested:
             break
+        if runtime.full_restart:
+            sys.exit(3)               # supraveghetorul pornește imediat un proces nou
         time.sleep(1)
 
 

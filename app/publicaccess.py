@@ -1,10 +1,17 @@
 """Adresa publică a panoului (ex: https://esrv.go.ro:8443) cu certificat Let's Encrypt.
 
-Caddy preia portul public (8443) și obține certificatul; panoul ascultă doar intern pe 127.0.0.1:8444.
-Trecerea are plasă de siguranță: dacă în 150 de secunde Caddy nu servește certificatul real, revenim automat.
+Caddy preia portul public (ex: 8443) și obține certificatul; panoul ascultă doar intern (127.0.0.1:8444+).
+
+Trecerea e făcută ca o mică „mașină de stări” salvată în configurație, ca să supraviețuiască repornirii panoului:
+  1. enable(): verifică, instalează Caddy, salvează configurația nouă cu public.pending=True, repornește panoul
+  2. resume() (la pornirea noului proces): pornește Caddy, așteaptă certificatul real până la 150 s
+     → reușit: pending=False   → eșuat: revert_config() + repornire pe configurația veche
+Plase de siguranță suplimentare: preflight() și main.run() revin dacă panoul nu poate porni pe portul intern;
+la fiecare pornire cu adresa publică activă se verifică că serverul web rulează (altfel îl pornește sau revine).
 """
 import ipaddress
 import re
+import os
 import socket
 import ssl
 import threading
@@ -14,20 +21,42 @@ from datetime import datetime
 import psutil
 
 from . import runtime, website
-from .config import CONFIG, IS_WINDOWS, save_config
+from .config import CONFIG, DATA_DIR, IS_WINDOWS, read_json, save_config, write_json
 
-INTERNAL_PORT = 8444
 DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
-_state = {"running": False, "step": "", "error": None, "result": None}
+STATE_FILE = DATA_DIR / "public_state.json"
+CERT_WAIT = 150
+_lock = threading.Lock()
+_resuming = False
 
 
 class PublicError(Exception):
     pass
 
 
+# ============================================================ stare (păstrată pe disc, peste reporniri)
+def _state() -> dict:
+    return read_json(STATE_FILE, {"running": False, "step": "", "error": None, "time": None})
+
+
+def _set_state(**kw):
+    st = _state()
+    st.update(kw, time=datetime.now().isoformat(timespec="seconds"))
+    write_json(STATE_FILE, st)
+
+
+def _audit(user, action, detail):
+    try:
+        from .auth import audit
+        audit(user or "sistem", action, detail, "")
+    except Exception:
+        pass
+
+
+# ============================================================ utilitare
 def lan_ips() -> list[str]:
     out = []
-    for nic, addrs in psutil.net_if_addrs().items():
+    for addrs in psutil.net_if_addrs().values():
         for a in addrs:
             if a.family == socket.AF_INET:
                 try:
@@ -39,23 +68,40 @@ def lan_ips() -> list[str]:
     return sorted(set(out))
 
 
-def status() -> dict:
-    pub = CONFIG.get("public", {})
-    out = {"active": bool(pub.get("active")), "domain": pub.get("domain", ""), "port": pub.get("port", CONFIG["port"]),
-           "state": dict(_state), "caddy": website.caddy_install_state(), "windows": IS_WINDOWS,
-           "lan_ips": lan_ips(), "public_ip": None, "dns": None, "cert": None}
-    if pub.get("domain"):
-        try:
-            out["dns"] = sorted({a[4][0] for a in socket.getaddrinfo(pub["domain"], None, socket.AF_INET)})
-        except OSError:
-            out["dns"] = []
+def _port_owner(port: int) -> str | None:
     try:
-        out["public_ip"] = website.public_ip()
-    except Exception:
-        pass
-    if pub.get("active"):
-        out["cert"] = cert_for(pub["domain"], int(pub["port"]))
-    return out
+        conns = psutil.net_connections(kind="tcp")
+    except psutil.Error:
+        return None
+    for c in conns:
+        if c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == port:
+            try:
+                return psutil.Process(c.pid).name() if c.pid else "Sistem"
+            except psutil.Error:
+                return "?"
+    return None
+
+
+def _can_bind(port: int) -> bool:
+    """Încercăm efectiv să ocupăm portul: pe Windows, Hyper-V/WSL/Docker rezervă blocuri de porturi
+    (netsh int ipv4 show excludedportrange) în care nimic nu ascultă, dar nici nu se poate porni ceva."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if os.name != "nt":   # pe Linux, TIME_WAIT ar da fals negativ; pe Windows opțiunea are alt sens
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        s.bind(("127.0.0.1", port))
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
+def _free_internal_port() -> int:
+    for p in list(range(8444, 8500)) + list(range(18444, 18500)) + list(range(28444, 28500)):
+        if _port_owner(p) is None and _can_bind(p):
+            return p
+    raise PublicError("Nu am găsit un port intern liber pentru panou.")
 
 
 def cert_for(domain: str, port: int) -> dict:
@@ -76,18 +122,45 @@ def cert_for(domain: str, port: int) -> dict:
         return {"ok": False, "error": str(e)[:160]}
 
 
-def _port_owner(port: int) -> str | None:
-    for c in psutil.net_connections(kind="tcp"):
-        if c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == port:
-            try:
-                return psutil.Process(c.pid).name() if c.pid else "Sistem"
-            except psutil.Error:
-                return "?"
-    return None
+def _caddy_log_tail(n=6) -> str:
+    p = website.caddy_dir() / "logs" / "caddy.log"
+    try:
+        lines = p.read_text(encoding="utf-8", errors="replace").splitlines()[-200:]
+    except OSError:
+        return ""
+    errs = [l for l in lines if '"error"' in l or "challenge" in l.lower()]
+    out = []
+    for l in errs[-n:]:
+        m = re.search(r'"(?:error|msg)":"([^"]{0,300})', l)
+        out.append(m.group(1) if m else l[:300])
+    return " | ".join(out)
 
 
+# ============================================================ starea pentru interfață
+def status() -> dict:
+    pub = CONFIG.get("public", {})
+    st = _state()
+    out = {"active": bool(pub.get("active")), "pending": bool(pub.get("pending")), "domain": pub.get("domain", ""),
+           "port": pub.get("port", CONFIG["port"]), "state": st, "caddy": website.caddy_install_state(),
+           "windows": IS_WINDOWS, "lan_ips": lan_ips(), "public_ip": None, "dns": None, "cert": None,
+           "last_domain": st.get("domain", "")}
+    dom = pub.get("domain") or st.get("domain")
+    if dom:
+        try:
+            out["dns"] = sorted({a[4][0] for a in socket.getaddrinfo(dom, None, socket.AF_INET)})
+        except OSError:
+            out["dns"] = []
+    try:
+        out["public_ip"] = website.public_ip()
+    except Exception:
+        pass
+    if pub.get("active"):
+        out["cert"] = cert_for(pub["domain"], int(pub["port"]))
+    return out
+
+
+# ============================================================ activare
 def enable(domain: str, user: str):
-    """Pornește trecerea în fundal; starea se citește din status()."""
     if not IS_WINDOWS:
         raise PublicError("Disponibil doar pe Windows.")
     domain = (domain or "").strip().lower().removeprefix("https://").split("/")[0].split(":")[0]
@@ -95,98 +168,153 @@ def enable(domain: str, user: str):
         raise PublicError("Domeniu invalid (ex: esrv.go.ro).")
     if CONFIG.get("public", {}).get("active"):
         raise PublicError("Adresa publică este deja activă. Dezactiveaz-o întâi ca s-o schimbi.")
-    if _state["running"]:
+    if _state().get("running"):
         raise PublicError("O schimbare este deja în curs.")
-    for port in (80,):
-        owner = _port_owner(port)
-        if owner and owner.lower() not in ("caddy.exe", "caddy"):
-            raise PublicError(f"Portul {port} e folosit de „{owner}”. Let's Encrypt are nevoie de el ca să verifice domeniul.")
-    _state.update(running=True, step="Pregătesc…", error=None, result=None)
-    threading.Thread(target=_enable_run, args=(domain, user), daemon=True).start()
+    owner = _port_owner(80)
+    if owner and owner.lower() not in ("caddy.exe", "caddy"):
+        raise PublicError(f"Portul 80 e folosit de „{owner}”. Let's Encrypt are nevoie de el ca să verifice domeniul.")
+    _set_state(running=True, step="Pregătesc…", error=None, domain=domain)
+    threading.Thread(target=_enable_prepare, args=(domain, user), daemon=True).start()
 
 
-def _audit(user, action, detail):
-    try:
-        from .auth import audit
-        audit(user, action, detail, "")
-    except Exception:
-        pass
-
-
-def _enable_run(domain: str, user: str):
-    st = _state
-    prev = {"host": CONFIG["host"], "port": CONFIG["port"], "tls": CONFIG["tls"]}
-    public_port = int(CONFIG["port"])
-    switched = False
+def _enable_prepare(domain: str, user: str):
     try:
         if not website.caddy_exe().exists():
-            st["step"] = "Instalez serverul web (Caddy)…"
+            _set_state(step="Instalez serverul web (Caddy)…")
             website.install_caddy(wait=True)
-        st["step"] = "Mut panoul în spatele serverului web…"
-        CONFIG["public"] = {"active": True, "domain": domain, "port": public_port, "lan_ips": lan_ips(), "prev": prev,
+        internal = _free_internal_port()
+        prev = {"host": CONFIG["host"], "port": CONFIG["port"], "tls": CONFIG["tls"]}
+        CONFIG["public"] = {"active": True, "pending": True, "domain": domain, "port": int(CONFIG["port"]),
+                            "internal_port": internal, "lan_ips": lan_ips(), "prev": prev, "user": user,
                             "since": datetime.now().isoformat(timespec="seconds")}
-        CONFIG.update(host="127.0.0.1", port=INTERNAL_PORT, tls=False)
+        CONFIG.update(host="127.0.0.1", port=internal, tls=False)
+        try:
+            website.write_caddyfile()
+            website._run([str(website.caddy_exe()), "validate", "--config", "Caddyfile", "--adapter", "caddyfile"])
+        except Exception:
+            CONFIG.pop("public", None)
+            CONFIG.update(prev)
+            website.write_caddyfile()
+            raise
         save_config(CONFIG)
-        website.write_caddyfile()
-        website._run([str(website.caddy_exe()), "validate", "--config", "Caddyfile", "--adapter", "caddyfile"])
-        switched = True
-        runtime.request_restart(1.0)          # panoul repornește pe 127.0.0.1:8444 și eliberează portul public
+        _set_state(step="Repornesc panoul pe portul intern…")
+        _audit(user, "adresă publică: trecere pornită", f"https://{domain}:{prev['port']} (intern {internal})")
+        runtime.request_restart(1.0, full=True)
+    except Exception as e:
+        _set_state(running=False, step="", error=str(e)[:500])
+
+
+def resume():
+    """Rulează la fiecare pornire a panoului."""
+    global _resuming
+    pub = CONFIG.get("public", {})
+    if not pub.get("active") or not IS_WINDOWS:
+        if _state().get("running") and not pub.get("active"):
+            _set_state(running=False, step="")
+        return
+    with _lock:
+        if _resuming:
+            return
+        _resuming = True
+    threading.Thread(target=_resume_run, args=(dict(pub),), daemon=True).start()
+
+
+def _resume_run(pub: dict):
+    global _resuming
+    port, domain = int(pub["port"]), pub["domain"]
+    try:
+        # portul public trebuie eliberat de vechiul proces al panoului
         for _ in range(60):
-            time.sleep(1)
-            if _port_owner(public_port) is None:
+            owner = _port_owner(port)
+            if owner is None or owner.lower() in ("caddy.exe", "caddy"):
                 break
-        st["step"] = "Pornesc serverul web și cer certificatul de la Let's Encrypt…"
+            time.sleep(1)
+        if pub.get("pending"):
+            _set_state(running=True, step="Pornesc serverul web și cer certificatul de la Let's Encrypt…")
         website.ensure_running()
-        deadline = time.time() + 150
+        deadline = time.time() + (CERT_WAIT if pub.get("pending") else 90)
         last = None
         while time.time() < deadline:
             time.sleep(5)
-            last = cert_for(domain, public_port)
-            if last.get("ok") and last.get("real"):
-                st.update(step="Gata.", result={"cert": last})
-                _audit(user, "adresă publică activată", f"https://{domain}:{public_port} ({last['issuer']})")
+            last = cert_for(domain, port)
+            if last.get("ok") and (last.get("real") or not pub.get("pending")):
+                if pub.get("pending"):
+                    cur = CONFIG.get("public", {})
+                    cur["pending"] = False
+                    save_config(CONFIG)
+                    _set_state(running=False, step="Gata.", error=None)
+                    _audit(pub.get("user"), "adresă publică activată", f"https://{domain}:{port} ({last['issuer']})")
                 return
-        raise PublicError("Certificatul nu a putut fi obținut în 2 minute. Verifică: portul 80 redirecționat în router spre "
-                          "acest server și domeniul să indice spre IP-ul public al serverului." +
-                          (f" Ultimul răspuns: {last.get('error') or last.get('issuer')}" if last else ""))
+        if not pub.get("pending") and website.is_running():
+            return   # pornire obișnuită: Caddy rulează, certificatul se reînnoiește singur
+        reason = ("Certificatul nu a putut fi obținut în 2 minute." if pub.get("pending") else
+                  "Serverul web (Caddy) nu răspunde pe portul public după pornire.")
+        tail = _caddy_log_tail()
+        if pub.get("pending"):
+            reason += (" Verifică: portul 80 redirecționat în router spre acest server și domeniul să indice spre IP-ul "
+                       "public al serverului.")
+        if tail:
+            reason += f" Mesaj Caddy: {tail}"
+        elif last and not last.get("ok"):
+            reason += f" ({last.get('error')})"
+        revert_config(reason)
+        runtime.request_restart(1.0, full=True)
     except Exception as e:
-        st["error"] = str(e)[:500]
-        if switched:
-            st["step"] = "Revin la configurația anterioară…"
-            _revert(prev)
-        else:
-            CONFIG.pop("public", None)
-            save_config(CONFIG)
-        _audit(user, "adresă publică: eșuat, revenit automat", str(e)[:300])
+        revert_config(f"Eroare la trecerea pe adresa publică: {e}")
+        runtime.request_restart(1.0, full=True)
     finally:
-        st["running"] = False
+        _resuming = False
 
 
-def _revert(prev: dict):
+# ============================================================ revenire / dezactivare
+def revert_config(reason: str | None):
+    """Readuce panoul pe configurația de dinainte și eliberează portul public (fără repornire)."""
+    pub = CONFIG.get("public", {})
+    prev = pub.get("prev") or {"host": "0.0.0.0", "port": int(pub.get("port", 8443)), "tls": True}
     CONFIG.pop("public", None)
-    CONFIG.update(host=prev["host"], port=prev["port"], tls=prev["tls"])
+    CONFIG.update(host=prev["host"], port=int(prev["port"]), tls=prev["tls"])
     save_config(CONFIG)
     try:
         website.write_caddyfile()
         if website.is_running():
             if website.cfg().get("enabled"):
-                website.reload()          # eliberează portul public
+                website.reload()
             else:
                 website.control("stop")
     except Exception:
         pass
-    for _ in range(30):
-        if _port_owner(prev["port"]) in (None, "python.exe", "python"):
+    for _ in range(20):          # așteptăm să se elibereze portul public
+        owner = _port_owner(int(prev["port"]))
+        if owner is None or owner.lower().startswith("python"):
             break
         time.sleep(1)
-    runtime.request_restart(1.0)
+    if reason:
+        _set_state(running=False, step="", error=reason[:900])
+        _audit(pub.get("user"), "adresă publică: revenit automat", reason[:300])
+    else:
+        _set_state(running=False, step="", error=None)
 
 
 def disable(user: str):
+    if not CONFIG.get("public", {}).get("active"):
+        raise PublicError("Adresa publică nu este activă.")
+    _audit(user, "adresă publică dezactivată", CONFIG["public"].get("domain", ""))
+    _set_state(running=True, step="Revin la adresa internă…", error=None)
+
+    def run():
+        revert_config(None)
+        runtime.request_restart(1.0, full=True)
+    threading.Thread(target=run, daemon=True).start()
+
+
+def preflight():
+    """Înainte de pornirea serverului web: dacă portul intern e ocupat de alt program, revenim imediat."""
     pub = CONFIG.get("public", {})
     if not pub.get("active"):
-        raise PublicError("Adresa publică nu este activă.")
-    prev = pub.get("prev") or {"host": "0.0.0.0", "port": pub.get("port", 8443), "tls": True}
-    prev["port"] = int(pub.get("port", prev["port"]))
-    _audit(user, "adresă publică dezactivată", pub.get("domain", ""))
-    threading.Thread(target=_revert, args=(prev,), daemon=True).start()
+        return
+    port = int(CONFIG["port"])
+    owner = _port_owner(port)
+    if owner and not owner.lower().startswith("python"):
+        revert_config(f"Portul intern {port} e folosit de „{owner}”.")
+    elif not owner and not _can_bind(port):
+        revert_config(f"Portul intern {port} nu poate fi folosit (e rezervat de Windows, de ex. pentru Hyper-V).")

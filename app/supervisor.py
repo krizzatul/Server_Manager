@@ -66,8 +66,9 @@ def main():
     fast_crashes = deque(maxlen=5)
     while True:
         started = time.time()
+        env = dict(os.environ, SM_SUPERVISED="1")
         p = subprocess.Popen([sys.executable, "-m", "app.main"], cwd=str(BASE), stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, creationflags=flags)
+                             stderr=subprocess.STDOUT, creationflags=flags, env=env)
         try:
             job = _kill_with_me(p)
         except Exception:
@@ -79,6 +80,9 @@ def main():
         job = None
         if code == 0:
             return   # oprire normală
+        if code == 3:
+            time.sleep(1)
+            continue  # repornire cerută de panou (ex: schimbarea adresei publice), nu e o cădere
         ran = time.time() - started
         log(f"===== {datetime.now():%Y-%m-%d %H:%M:%S} — panoul s-a oprit neașteptat (cod {code}) după {ran:.0f} s; îl repornesc =====")
         log("\n".join(tail))

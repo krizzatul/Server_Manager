@@ -163,10 +163,17 @@ def _panel_block() -> str:
 def caddyfile() -> str:
     s = cfg()
     blocks = _site_block() if s.get("enabled") else ""
+    clog = (caddy_dir() / "logs" / "caddy.log").as_posix()
     return f"""# Generat automat de Server Manager — modificările manuale se pierd la salvarea setărilor din panou.
 {{
 \temail {s['email']}
 \tadmin localhost:2019
+\tlog {{
+\t\toutput file {clog} {{
+\t\t\troll_size 5MiB
+\t\t\troll_keep 3
+\t\t}}
+\t}}
 }}
 
 {blocks}{_panel_block()}"""
