@@ -88,6 +88,7 @@ const ICONS = {
   trafic: ["#2ec3d1", "#118a9c", `<path d="M23 50 V18 M14 27 L23 16 L32 27" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M41 14 V46 M32 37 L41 48 L50 37" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>`],
   fisiere: ["#ffd24d", "#f0a400", `<path d="M11 20 a3 3 0 0 1 3 -3 h12 l4 5 h20 a3 3 0 0 1 3 3 v22 a3 3 0 0 1 -3 3 h-36 a3 3 0 0 1 -3 -3z" fill="#fff"/><rect x="11" y="27" width="42" height="3" fill="#f6c22a" opacity=".6"/>`],
   backup: ["#4b9bf0", "#1a5fbf", `<path d="M47 32 A15 15 0 1 1 41 20" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M36 13 L44 19 L36 25" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M32 25 V33 L37 37" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`],
+  ark: ["#8bc34a", "#33691e", `<ellipse cx="32" cy="42" rx="10" ry="9" fill="#fff"/><ellipse cx="18.5" cy="27" rx="4.6" ry="8" transform="rotate(-28 18.5 27)" fill="#fff"/><ellipse cx="32" cy="19.5" rx="4.6" ry="8.5" fill="#fff"/><ellipse cx="45.5" cy="27" rx="4.6" ry="8" transform="rotate(28 45.5 27)" fill="#fff"/>`],
   wu: ["#5b8def", "#2c4fb8", `<path d="M45 22 A15 15 0 0 0 19 25" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/><path d="M46 13 V23 H36" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 42 A15 15 0 0 0 45 39" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" opacity=".85"/><path d="M32 26 V40 M26 34 L32 40 L38 34" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`],
   bd: ["#5aa8a0", "#23706c", `<ellipse cx="32" cy="18" rx="15" ry="6" fill="#fff"/><path d="M17 18 V46 c0 3.3 6.7 6 15 6 s15-2.7 15-6 V18" fill="none" stroke="#fff" stroke-width="4"/><path d="M17 27.5 c0 3.3 6.7 6 15 6 s15-2.7 15-6 M17 37 c0 3.3 6.7 6 15 6 s15-2.7 15-6" fill="none" stroke="#fff" stroke-width="4"/>`],
   setari: ["#7d8aa0", "#4b5669", `<path d="M18 20 H46 M18 32 H46 M18 44 H46" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="26" cy="20" r="5" fill="#5e6a80" stroke="#fff" stroke-width="3.5"/><circle cx="39" cy="32" r="5" fill="#5e6a80" stroke="#fff" stroke-width="3.5"/><circle cx="29" cy="44" r="5" fill="#5e6a80" stroke="#fff" stroke-width="3.5"/>`],
@@ -312,6 +313,7 @@ const GROUPS = [
   { id: "secur", title: "Securitate și rețea", apps: ["securitate", "firewall", "trafic"] },
   { id: "date", title: "Date", apps: ["fisiere", "backup"] },
   { id: "web", title: "Web", apps: ["site", "bd"] },
+  { id: "jocuri", title: "Jocuri", apps: ["ark"] },
   { id: "panou", title: "Panou", apps: ["setari"] },
 ];
 // pe desktop: grupurile cu mai multe aplicații devin „dosare”, cele cu una singură rămân pictograme
@@ -2059,7 +2061,9 @@ apps.wu = {
     if (kind === "cancel") { await act(() => post("/api/winupdate/reboot", { cancel: true }), "Repornirea a fost anulată.").catch(() => {}); return this.refresh(); }
     let at = null;
     if (kind === "at") { at = await promptBox("Programează repornirea", "Ora (HH:MM)", "03:00"); if (!at) return; }
-    const code = await askCode(kind === "now" ? "Repornesc serverul <b>în 1 minut</b>. Site-ul, bazele de date și panoul vor fi indisponibile câteva minute." : `Programez repornirea serverului la <b>${esc(at)}</b>.`);
+    const arkRun = await api("/api/ark/overview").then((o) => (o.found ? o.running : 0)).catch(() => 0);
+    const arkWarn = arkRun ? `<div class="notice" style="margin:10px 0 0"><b>Atenție: ${arkRun} servere ARK sunt pornite.</b> Repornirea Windows le oprește brusc, fără salvare. Oprește-le întâi din ARK Manager (salvează lumea), sau programează repornirea după restartul lor zilnic.</div>` : "";
+    const code = await askCode((kind === "now" ? "Repornesc serverul <b>în 1 minut</b>. Site-ul, bazele de date și panoul vor fi indisponibile câteva minute." : `Programez repornirea serverului la <b>${esc(at)}</b>.`) + arkWarn);
     if (!code) return;
     try {
       const r = await act(() => post("/api/winupdate/reboot", at ? { at, code } : { minutes: 1, code }));
@@ -2151,6 +2155,77 @@ apps.wu = {
     this.$("#wa_rbx").innerHTML = d.reboot_at ? `<span>Repornire programată la <b>${fmtTime(d.reboot_at)}</b></span><button data-rb="cancel">Anulează</button>`
       : `<button data-rb="at">Programează repornirea…</button><button class="danger" data-rb="now">Repornește acum</button>`;
     this.$("#wa_rbx").querySelectorAll("[data-rb]").forEach((b) => b.addEventListener("click", () => this.reboot(b.dataset.rb)));
+  },
+};
+
+// ============================================================ APLICAȚIE: ARK Server Manager
+apps.ark = {
+  title: "ARK Server Manager", icon: "ark", w: 1180, h: 760, tab: "srv", every: 5000,
+  tabs: [["srv", "Servere"], ["panel", "Panoul ARK Manager"]],
+  tick() { if (this.tab === "srv") return this.refresh(); },
+  init() {
+    this.root.classList.add("split");
+    this.root.innerHTML = `<div class="side"><div class="sh">ARK</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}<div style="padding:12px 16px"><button id="ark_open" class="primary" style="width:100%">Deschide în tab nou ↗</button></div></div><div class="content" id="body"></div>`;
+    this.root.addEventListener("click", (e) => { const tb = e.target.closest("[data-tab]"); if (tb) this.switchTab(tb.dataset.tab); });
+    this.$("#ark_open").addEventListener("click", () => this.url() && window.open(this.url(), "_blank", "noopener"));
+    this.switchTab(this.tab);
+  },
+  url() {
+    const o = this.ov;
+    return o?.found ? `${o.panel.https ? "https" : "http"}://${location.hostname}:${o.panel.port}/` : null;
+  },
+  switchTab(k) {
+    this.tab = k;
+    this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
+    this.$("#body").style.padding = k === "panel" ? "0" : "";
+    this.$("#body").innerHTML = "";
+    this.refresh();
+  },
+  async refresh() {
+    this.ov = await api("/api/ark/overview");
+    this.$("#ark_open").disabled = !this.ov.found;
+    if (!this.ov.found) return this.showSetup();
+    return this["refresh_" + this.tab]();
+  },
+  showSetup() {
+    if (this.$("#ark_dir")) return;
+    this.$("#body").style.padding = "";
+    this.$("#body").innerHTML = `<div class="sec-head"><div class="globe">${icon("ark")}</div><div style="flex:1"><b>Nu am găsit ARK Server Manager</b>
+      <div class="muted">L-am căutat după procesul care rulează, după sarcina Windows „ARK Ascended Manager” și în dosarele obișnuite.</div></div></div>
+      <div class="box" style="margin-top:12px"><h2>Unde e instalat?</h2>
+      <div class="form-row"><label>Dosarul managerului ARK</label><input id="ark_dir" placeholder="ex: C:\\ArkManager\\panel (dosarul cu start.bat)"></div>
+      <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="ark_save">Salvează</button></div></div>`;
+    this.$("#ark_save").addEventListener("click", async () => {
+      try { await act(() => post("/api/ark/dir", { dir: this.$("#ark_dir").value }), "Salvat."); this.$("#body").innerHTML = ""; this.refresh(); } catch {}
+    });
+  },
+  refresh_srv() {
+    const o = this.ov, m = o.manager;
+    const cards = o.servers.map((s) => `<div class="ark-card ${s.running ? "on" : ""}">
+        <div class="ac-top"><b>${esc(s.name)}</b><span class="pill ${s.running ? "ok" : "muted"}">${s.running ? "Pornit" : "Oprit"}</span></div>
+        <div class="muted">${esc(s.map || "")}${s.cluster ? ` · cluster <b>${esc(s.cluster)}</b>` : ""}</div>
+        <div class="kv" style="margin-top:8px"><span>Port joc</span><span class="mono">${esc(s.port)} UDP</span><span>Jucători max</span><span>${esc(s.max_players ?? "—")}</span>
+          <span>Mod-uri</span><span>${s.mods}</span>${s.running ? `<span>Pornit de</span><span>${duration(Date.now() / 1000 - s.started)}</span>` : ""}</div>
+        ${s.running ? `<div class="meter" style="margin-top:8px"><span>CPU</span>${pct(s.cpu)}<span class="v">${s.cpu.toFixed(0)}%</span></div>
+          <div class="meter"><span>RAM</span><div class="bar"><div style="width:${Math.min(100, s.mem / 2.5e8)}%"></div></div><span class="v" style="width:auto">${bytes(s.mem)}</span></div>` : ""}</div>`).join("");
+    this.$("#body").innerHTML = `<div class="site-head"><div class="globe">${icon("ark")}</div>
+        <div class="sh-main"><b style="font-size:16px">ARK Server Manager</b>${o.version ? ` <span class="muted">${esc(o.version)}</span>` : ""}
+          <div class="muted">Managerul: ${m ? `<span class="pill ok">rulează</span> ${m.service ? "în fundal (sarcină Windows)" : "în fereastră"} · de ${duration(Date.now() / 1000 - m.started)}` : '<span class="pill bad">nu rulează</span>'}
+          · ${o.running} din ${o.servers.length} servere pornite · panou pe portul ${o.panel.port}${o.panel.https ? " (HTTPS)" : ""}</div></div></div>
+      ${!m ? `<div class="notice" style="margin-top:10px">Managerul ARK nu rulează, deci restarturile programate, backup-urile automate și repornirea după crash nu funcționează. Pornește-l din dosarul <span class="mono">${esc(o.dir)}</span> sau din sarcina Windows „ARK Ascended Manager”.</div>` : ""}
+      <div class="ark-grid">${cards || '<div class="empty">Niciun server ARK configurat.</div>'}</div>
+      <p class="muted" style="margin-top:14px">Pornirea, oprirea și setările serverelor se fac din ARK Manager, care salvează lumea înainte de oprire. Aici vezi doar starea. Dosar: <span class="mono">${esc(o.dir)}</span></p>`;
+  },
+  refresh_panel() {
+    if (this.$("#ark_frame")) return;
+    const u = this.url();
+    if (location.protocol === "https:" && !this.ov.panel.https) {
+      this.$("#body").style.padding = "";
+      this.$("#body").innerHTML = `<div class="notice info" style="margin:0">Panoul ARK Manager folosește <b>HTTP</b>, iar Server Manager <b>HTTPS</b>. Browserul nu permite afișarea unei pagini HTTP într-una HTTPS (ar slăbi protecția conexiunii).<br><br>
+        Variante: apasă <b>Deschide în tab nou ↗</b>, sau activează HTTPS în ARK Manager (<i>Panel settings → Web panel → Use HTTPS</i>) și instalează certificatul lui pe acest dispozitiv. După aceea panoul apare direct aici.</div>`;
+      return;
+    }
+    this.$("#body").innerHTML = `<iframe id="ark_frame" src="${esc(u)}" title="ARK Server Manager" referrerpolicy="no-referrer"></iframe>`;
   },
 };
 

@@ -1,4 +1,5 @@
 """Server Manager — panou web pentru administrarea unui server Windows."""
+import re
 import shutil
 import time
 from contextlib import asynccontextmanager
@@ -9,7 +10,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import database, files, runtime, security, settings, updater, website, winops, winupdate
+from . import ark, database, files, runtime, security, settings, updater, website, winops, winupdate
 from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
@@ -44,8 +45,13 @@ async def security_headers(request: Request, call_next):
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
+    frame = "'self'"
+    if request.url.path == "/":   # pagina principală poate afișa panoul ARK Manager într-o fereastră
+        port = ark.panel_port()
+        if port and request.url.hostname and re.match(r"^[A-Za-z0-9.\-]+$", request.url.hostname):
+            frame += f" https://{request.url.hostname}:{port} http://{request.url.hostname}:{port}"
     resp.headers["Content-Security-Policy"] = (
-        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'"
+        f"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src {frame}; frame-ancestors 'none'"
     )
     if CONFIG["secure_cookies"]:
         resp.headers["Strict-Transport-Security"] = "max-age=31536000"
@@ -598,6 +604,24 @@ def api_db_backup_dl(name: str, s=Depends(require_user)):
         _err(Exception("Fișier inexistent"))
     audit(s["user"], "MariaDB: backup descărcat", p.name, s["ip_now"])
     return FileResponse(p, filename=p.name)
+
+
+# ============================ ARK SERVER MANAGER ============================
+@app.get("/api/ark/overview")
+def api_ark(s=Depends(require_user)):
+    stats = {p["pid"]: p for p in monitor.get_processes()}
+    return ark.overview(stats)
+
+
+@app.post("/api/ark/dir")
+async def api_ark_dir(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        ark.set_dir(str(d.get("dir", "")))
+    except ark.ArkError as e:
+        _err(e)
+    audit(s["user"], "ARK: dosarul managerului", str(d.get("dir")), s["ip_now"])
+    return {"ok": True}
 
 
 # ============================ WINDOWS UPDATE ============================

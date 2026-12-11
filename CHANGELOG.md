@@ -1,5 +1,13 @@
 # Noutăți Server Manager
 
+## 1.8.0 — 11.12.2026
+- Pictogramă nouă pe desktop: „ARK Server Manager”
+  - găsește singur managerul ARK (după proces, sarcina Windows sau dosarele obișnuite)
+  - arată dacă managerul rulează, ce servere sunt pornite, harta, clusterul, portul, CPU și RAM pentru fiecare
+  - deschide panoul ARK Manager în tab nou sau direct într-o fereastră (dacă ARK Manager folosește HTTPS)
+  - nu citește și nu afișează parolele de admin sau webhook-urile din configurația ARK
+- Windows Update: la repornirea serverului avertizează dacă sunt servere ARK pornite
+
 ## 1.7.0 — 11.12.2026
 - Aplicația nouă „Windows Update” (grupul Sistem):
   - verifică actualizările disponibile: KB, mărime, importanță, dacă cer repornire
