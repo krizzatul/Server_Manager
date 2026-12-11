@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.8.2 — 11.12.2026
+- Reparat: după actualizarea la 1.8.1 panoul se putea opri la câteva secunde după pornire (își modifica propria sarcină Windows în timp ce rula). Trecerea pe supraveghetor o face acum scriptul de repornire, cu panoul oprit
+
 ## 1.8.1 — 11.12.2026
 - Reparat: deschiderea aplicației ARK Server Manager putea opri panoul. Acum citește detaliile doar pentru procesele node.exe și ArkAscendedServer.exe, nu pentru toate procesele de pe server
 - Nou: supraveghetor care repornește automat panoul în câteva secunde dacă procesul cade din orice motiv

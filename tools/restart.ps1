@@ -25,6 +25,14 @@ function Wait-Panel {
 Start-Sleep -Seconds 2   # lasă panoul să trimită răspunsul către browser
 Log "Repornesc managerul"
 Stop-Panel
+# Instalările vechi pornesc direct app.main: trecem sarcina pe supraveghetor (repornire automată la cădere).
+# Se face aici, cu panoul oprit — modificarea unei sarcini în timp ce rulează o oprește.
+$t = Get-ScheduledTask -TaskName "ServerManager" -ErrorAction SilentlyContinue
+if ($t -and $t.Actions[0].Arguments -eq "-m app.main") {
+    $a = New-ScheduledTaskAction -Execute $t.Actions[0].Execute -Argument "-m app.supervisor" -WorkingDirectory $t.Actions[0].WorkingDirectory
+    Set-ScheduledTask -TaskName "ServerManager" -Action $a | Out-Null
+    Log "Sarcina ServerManager trecută pe supraveghetor"
+}
 Start-ScheduledTask -TaskName "ServerManager"
 
 $pendingFile = Join-Path $dir "data\update_pending.json"
