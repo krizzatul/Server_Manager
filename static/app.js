@@ -305,13 +305,56 @@ $("#tasks").addEventListener("click", (e) => {
 });
 
 // ============================================================ desktop, meniu, bară
-const DESKTOP_APPS = ["monitor", "fisiere", "site", "bd", "securitate", "servicii", "procese", "firewall", "trafic", "backup", "jurnal", "setari"];
+// Grupuri de aplicații (desktop și meniul principal)
+const GROUPS = [
+  { id: "sistem", title: "Sistem", apps: ["monitor", "procese", "servicii", "jurnal"] },
+  { id: "secur", title: "Securitate și rețea", apps: ["securitate", "firewall", "trafic"] },
+  { id: "date", title: "Date", apps: ["fisiere", "bd", "backup"] },
+  { id: "web", title: "Web", apps: ["site"] },
+  { id: "panou", title: "Panou", apps: ["setari"] },
+];
+// pe desktop: grupurile cu mai multe aplicații devin „dosare”, cele cu una singură rămân pictograme
+const BADGES = {};
+function appTile(id) {
+  return `<div class="dicon" data-open="${id}"><div class="ibox">${icon(apps[id].icon)}<b class="badge" data-badge="${id}" hidden></b></div><span>${esc(apps[id].title)}</span></div>`;
+}
 function renderDesktop() {
-  $("#icons").innerHTML = DESKTOP_APPS.map((id) => `<div class="dicon" data-open="${id}"><div class="ibox">${icon(apps[id].icon)}<b class="badge" id="badge_${id}" hidden></b></div><span>${esc(apps[id].title)}</span></div>`).join("");
+  const grouped = UI.group_icons !== false;
+  const items = grouped
+    ? GROUPS.map((g) => g.apps.length === 1 ? appTile(g.apps[0]) :
+        `<div class="dicon" data-group="${g.id}"><div class="ibox"><div class="gtile">${g.apps.slice(0, 4).map((a) => icon(apps[a].icon)).join("")}</div><b class="badge" data-badge="g:${g.id}" hidden></b></div><span>${esc(g.title)}</span></div>`)
+    : GROUPS.flatMap((g) => g.apps).map(appTile);
+  $("#icons").innerHTML = items.join("");
+  paintBadges();
+}
+function setBadge(id, n) { BADGES[id] = n || 0; paintBadges(); }
+function paintBadges() {
+  document.querySelectorAll("[data-badge]").forEach((b) => {
+    const k = b.dataset.badge;
+    const n = k.startsWith("g:") ? GROUPS.find((g) => g.id === k.slice(2)).apps.reduce((s, a) => s + (BADGES[a] || 0), 0) : BADGES[k] || 0;
+    b.hidden = !n; b.textContent = n;
+  });
+}
+let groupEl = null;
+function closeGroup() { groupEl?.remove(); groupEl = null; }
+function openGroup(tile) {
+  const g = GROUPS.find((x) => x.id === tile.dataset.group);
+  closeGroup();
+  groupEl = document.createElement("div");
+  groupEl.className = "group-pop";
+  groupEl.innerHTML = `<div class="gp-title">${esc(g.title)}</div><div class="gp-apps">${g.apps.map(appTile).join("")}</div>`;
+  document.body.appendChild(groupEl);
+  const r = tile.getBoundingClientRect(), pw = groupEl.offsetWidth, ph = groupEl.offsetHeight;
+  groupEl.style.left = Math.max(8, Math.min(r.right + 10, window.innerWidth - pw - 8)) + "px";
+  groupEl.style.top = Math.max(BAR + 8, Math.min(r.top - 10, window.innerHeight - ph - 8)) + "px";
+  paintBadges();
 }
 document.addEventListener("click", (e) => {
+  const gt = e.target.closest("[data-group]");
+  if (gt && gt.closest("#icons")) { groupEl && groupEl.dataset.for === gt.dataset.group ? closeGroup() : (openGroup(gt), (groupEl.dataset.for = gt.dataset.group)); return; }
   const o = e.target.closest("[data-open]");
-  if (o && (o.closest("#icons") || o.closest(".menu"))) { closeMenu(); openApp(o.dataset.open); }
+  if (o && (o.closest("#icons") || o.closest(".menu") || o.closest(".group-pop"))) { closeMenu(); closeGroup(); openApp(o.dataset.open); return; }
+  if (groupEl && !e.target.closest(".group-pop")) closeGroup();
 });
 $("#menuBtn").innerHTML = `<svg class="ic" viewBox="0 0 24 24">${[4, 11, 18].flatMap((y) => [4, 11, 18].map((x) => `<rect x="${x - 2.5}" y="${y - 2.5}" width="5" height="5" rx="1.3" fill="#1a73d9"/>`)).join("")}</svg>`;
 $("#userBtn").innerHTML = `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4.2" fill="#5d6878"/><path d="M3.8 20.5 c1-4.3 4.4-6.3 8.2-6.3 s7.2 2 8.2 6.3z" fill="#5d6878"/></svg><span id="username"></span>`;
@@ -321,9 +364,10 @@ $("#menuBtn").addEventListener("click", () => {
   if (menuEl) return closeMenu();
   menuEl = document.createElement("div");
   menuEl.className = "menu-bg";
-  menuEl.innerHTML = `<div class="menu">${Object.keys(apps).map((id) => `<div class="dicon" data-open="${id}">${icon(apps[id].icon)}<span>${esc(apps[id].title)}</span></div>`).join("")}</div>`;
+  menuEl.innerHTML = `<div class="menu menu-groups">${GROUPS.map((g) => `<div class="mg"><div class="mg-title">${esc(g.title)}</div><div class="mg-apps">${g.apps.map(appTile).join("")}</div></div>`).join("")}</div>`;
   menuEl.addEventListener("click", (e) => { if (e.target === menuEl) closeMenu(); });
   document.body.appendChild(menuEl);
+  paintBadges();
   $("#menuBtn").classList.add("on");
 });
 $("#userBtn").addEventListener("click", async () => {
@@ -372,8 +416,7 @@ const widgets = {
       $("#w_site").innerHTML = `<div class="kv" style="margin-top:0"><span>Server web</span><span>${!o.installed ? "neinstalat" : o.running ? '<span class="pill ok">pornit</span>' : '<span class="pill bad">oprit</span>'}</span>
         <span>Vizitatori azi</span><span><b>${o.today.visitors}</b> (${o.today.views} pagini)</span>
         <span>Cereri noi</span><span style="${o.offers_new ? "color:var(--accent);font-weight:600" : ""}">${o.offers_new}</span></div>`;
-      const b = $("#badge_site");
-      if (b) { b.hidden = !o.offers_new; b.textContent = o.offers_new; }
+      setBadge("site", o.offers_new);
     } catch (e) { $("#w_site").textContent = e.message; }
   },
   init() {
@@ -1313,7 +1356,9 @@ function uaShort(ua) {
 // ============================================================ aspect (fundal, titlu, widget-uri)
 let UI = { wallpaper: "albastru", title: "", widgets: true };
 function applyUI(u) {
+  const regroup = (UI.group_icons !== false) !== (u.group_icons !== false);
   UI = u;
+  if (regroup) { closeGroup(); renderDesktop(); }
   const d = $("#desktop");
   d.className = "desktop" + (u.wallpaper && u.wallpaper !== "albastru" ? " wp-" + u.wallpaper : "");
   d.style.backgroundImage = u.wallpaper === "custom" ? `url("/ui/wallpaper?v=${Date.now()}")` : "";
@@ -1358,11 +1403,13 @@ apps.setari = {
         <div class="form-row"><label>Numele panoului</label><input id="g_title" maxlength="40" placeholder="Server Manager"></div>
         <div class="form-row"><span></span><div class="hint">Apare în bara de sus, în titlul ferestrei browserului și pe pagina de autentificare (ex: „eSurvey Server”).</div></div>
         <div class="form-row"><label>Widget-uri în dreapta</label><label class="sw"><input type="checkbox" id="g_w"> afișează</label></div>
+        <div class="form-row"><label>Pictograme desktop</label><label class="sw"><input type="checkbox" id="g_grp"> grupate (Sistem, Securitate și rețea, Date)</label></div>
         <h2 style="margin-top:14px">Fundal desktop</h2><div class="wp-grid" id="g_wp"></div>
         <div class="toolbar" style="margin:0"><input type="file" id="g_file" accept="image/jpeg,image/png,image/webp" hidden><button id="g_up">Folosește o imagine proprie…</button>
           <span class="muted">JPG, PNG sau WEBP, max 8 MB. Apare și pe pagina de autentificare.</span></div></div>`;
     this.$("#g_title").addEventListener("change", () => this.saveUI({ title: this.$("#g_title").value }));
     this.$("#g_w").addEventListener("change", () => this.saveUI({ widgets: this.$("#g_w").checked }));
+    this.$("#g_grp").addEventListener("change", () => this.saveUI({ group_icons: this.$("#g_grp").checked }));
     this.$("#g_wp").addEventListener("click", (e) => { const w = e.target.closest("[data-wp]"); if (w) this.saveUI({ wallpaper: w.dataset.wp }); });
     this.$("#g_up").addEventListener("click", () => this.$("#g_file").click());
     this.$("#g_file").addEventListener("change", async (e) => {
@@ -1377,7 +1424,7 @@ apps.setari = {
   },
   async refresh_general() {
     const u = await api("/api/settings/ui");
-    this.$("#g_title").value = u.title; this.$("#g_w").checked = u.widgets !== false;
+    this.$("#g_title").value = u.title; this.$("#g_w").checked = u.widgets !== false; this.$("#g_grp").checked = u.group_icons !== false;
     const items = Object.keys(WP_NAMES).map((k) => `<div class="wp-item desktop ${k === "albastru" ? "" : "wp-" + k} ${u.wallpaper === k ? "sel" : ""}" data-wp="${k}"><span>${WP_NAMES[k]}</span></div>`);
     if (u.custom) items.push(`<div class="wp-item desktop wp-custom ${u.wallpaper === "custom" ? "sel" : ""}" data-wp="custom" style="background-image:url('/ui/wallpaper?v=${Date.now()}')"><span>Imaginea mea</span></div>`);
     this.$("#g_wp").innerHTML = items.join("");
@@ -1630,10 +1677,6 @@ apps.setari = {
       <span>Dosar</span><span class="mono">${esc(s.folder)}</span><span>Configurație</span><span class="mono">${esc(s.config)}</span>`;
   },
 };
-function setBadge(id, n) {
-  const b = $("#badge_" + id);
-  if (b) { b.hidden = !n; b.textContent = n; }
-}
 function waitBack() {
   toast("Panoul repornește…");
   let tries = 0;
@@ -1978,7 +2021,7 @@ api("/api/me").then((me) => {
   IS_WIN = me.windows;
   $("#username").textContent = me.user;
   renderDesktop();
-  api("/api/settings/ui").then((u) => { applyUI(u); setTitle(); }).catch(() => {});
+  api("/api/settings/ui").then((u) => { applyUI(u); renderDesktop(); setTitle(); }).catch(() => {});
   const updBadge = () => api("/api/update/status").then((d) => setBadge("setari", d.update ? 1 : 0)).catch(() => {});
   updBadge(); setInterval(updBadge, 30 * 60 * 1000);
   widgets.init();
@@ -1990,4 +2033,4 @@ api("/api/me").then((me) => {
   for (const id of store.get("open", [])) if (apps[id]) openApp(id);
 });
 window.addEventListener("beforeunload", () => store.set("open", Object.keys(WM.wins)));
-window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
+window.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeMenu(); closeGroup(); } });

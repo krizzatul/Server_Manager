@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.6.1 — 11.12.2026
+- Pictogramele de pe desktop sunt grupate: Sistem, Securitate și rețea, Date (plus Site web și Setări separat)
+- Un clic pe un grup deschide un panou cu aplicațiile lui; notificările apar și pe grup
+- Meniul principal arată aplicațiile pe grupe
+- Setări → General: poți reveni la pictogramele individuale
+
 ## 1.6.0 — 11.12.2026
 - Aplicația nouă „Baze de date” (MariaDB):
   - instalare din panou, cu verificarea semnăturii; serverul acceptă conexiuni doar de pe server
