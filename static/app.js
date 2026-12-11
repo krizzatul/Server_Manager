@@ -1201,14 +1201,16 @@ apps.site = {
     this.$("#body").innerHTML = `<div class="box" style="max-width:720px"><h2>Domeniu și certificat</h2>
       <div class="form-row"><label>Site activ</label><label style="font-weight:normal"><input type="checkbox" id="s_en"> serverul web publică site-ul pe porturile 80 și 443</label></div>
       <div class="form-row"><label>Adresa principală</label><input id="s_dom"></div>
+      <div class="form-row"><label>Afișează site-ul și la</label><input id="s_dir"></div>
+      <div class="form-row"><span></span><div class="hint">Separate prin virgulă, ex: esrv.go.ro — site-ul apare direct, adresa din bară rămâne aceasta</div></div>
       <div class="form-row"><label>Redirecționate spre ea</label><input id="s_al"></div>
-      <div class="form-row"><span></span><div class="hint">Separate prin virgulă, ex: esurvey.ro, esrv.go.ro — vizitatorii lor ajung la adresa principală</div></div>
+      <div class="form-row"><span></span><div class="hint">Separate prin virgulă, ex: esurvey.ro — vizitatorii ajung la adresa principală</div></div>
       <div class="form-row"><label>Email pentru certificat</label><input id="s_em"></div>
       <div class="form-row"><span></span><div class="hint">Let's Encrypt trimite aici avertizări doar dacă reînnoirea automată eșuează.</div></div>
       <div class="form-row"><label>IP public (opțional)</label><input id="s_ip" placeholder="se detectează automat"></div>
       <div class="toolbar" style="justify-content:flex-end;margin:6px 0 0"><button id="s_cf">Vezi configurația Caddy</button><button class="primary" id="s_save">Salvează și aplică</button></div></div>`;
     this.$("#s_save").addEventListener("click", async () => {
-      const body = { enabled: this.$("#s_en").checked, domain: this.$("#s_dom").value, aliases: this.$("#s_al").value.split(",").map((x) => x.trim()).filter(Boolean), email: this.$("#s_em").value, public_ip: this.$("#s_ip").value };
+      const body = { enabled: this.$("#s_en").checked, domain: this.$("#s_dom").value, aliases: this.$("#s_al").value.split(",").map((x) => x.trim()).filter(Boolean), direct: this.$("#s_dir").value.split(",").map((x) => x.trim()).filter(Boolean), email: this.$("#s_em").value, public_ip: this.$("#s_ip").value };
       await act(() => post("/api/site/settings", body), "Setări salvate și aplicate.").catch(() => {});
     });
     this.$("#s_cf").addEventListener("click", async () => {
@@ -1220,7 +1222,7 @@ apps.site = {
   refresh_set() {
     const o = this.ov;
     if (document.activeElement?.closest?.(".box") && this.$("#s_dom").value) return; // nu suprascrie ce scrii
-    this.$("#s_en").checked = !!o.enabled; this.$("#s_dom").value = o.domain; this.$("#s_al").value = o.aliases.join(", "); this.$("#s_em").value = o.email; this.$("#s_ip").value = o.public_ip_cfg;
+    this.$("#s_en").checked = !!o.enabled; this.$("#s_dom").value = o.domain; this.$("#s_al").value = o.aliases.join(", "); this.$("#s_dir").value = (o.direct || []).join(", "); this.$("#s_em").value = o.email; this.$("#s_ip").value = o.public_ip_cfg;
   },
 };
 

@@ -30,6 +30,7 @@ from .config import BASE_DIR, CONFIG, DATA_DIR, IS_WINDOWS, read_json, write_jso
 DEFAULT_SITE = {
     "domain": "www.esurvey.ro",          # adresa principală
     "aliases": ["esurvey.ro"],            # redirecționate spre cea principală
+    "direct": [],                         # afișează site-ul direct (fără redirecționare), ex: esrv.go.ro
     "email": "igm@esurvey.ro",           # pentru certificatele Let's Encrypt
     "root": "site/www",
     "caddy_dir": "caddy",
@@ -82,11 +83,12 @@ def _site_block() -> str:
     root = root_dir().as_posix()
     logs = (caddy_dir() / "logs" / "access.log").as_posix()
     panel, tls_skip = _panel_upstream()
-    aliases = [a for a in s["aliases"] if a and a != s["domain"]]
+    direct = [d for d in s.get("direct", []) if d and d != s["domain"]]
+    aliases = [a for a in s["aliases"] if a and a != s["domain"] and a not in direct]
     redirect = ""
     if aliases:
         redirect = f"{', '.join(aliases)} {{\n\tredir https://{s['domain']}{{uri}} permanent\n}}\n\n"
-    return f"""{redirect}{s['domain']} {{
+    return f"""{redirect}{", ".join([s['domain']] + direct)} {{
 \troot * {root}
 \tencode zstd gzip
 
@@ -193,8 +195,10 @@ def save_settings(d: dict):
     dom_re = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
     domain = (d.get("domain") or "").strip().lower()
     aliases = [a.strip().lower() for a in (d.get("aliases") or []) if a.strip()]
+    direct = [a.strip().lower() for a in (d.get("direct") or []) if a.strip()]
+    aliases = [a for a in aliases if a not in direct]
     email = (d.get("email") or "").strip()
-    if not dom_re.match(domain) or any(not dom_re.match(a) for a in aliases):
+    if not dom_re.match(domain) or any(not dom_re.match(a) for a in aliases + direct):
         raise SiteError("Domeniu invalid (ex: www.esurvey.ro).")
     if not re.match(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$", email, re.I):
         raise SiteError("Email invalid.")
@@ -207,7 +211,7 @@ def save_settings(d: dict):
             raise SiteError("IP public invalid.")
     from .config import save_config
     site = cfg()
-    site.update(domain=domain, aliases=aliases, email=email, public_ip=pip, enabled=bool(d.get("enabled", site.get("enabled"))))
+    site.update(domain=domain, aliases=aliases, direct=direct, email=email, public_ip=pip, enabled=bool(d.get("enabled", site.get("enabled"))))
     CONFIG["site"] = site
     save_config(CONFIG)
     write_caddyfile()
@@ -391,7 +395,7 @@ def dns_check() -> dict:
         s = cfg()
         me = public_ip()
         out = []
-        for d in [s["domain"]] + s["aliases"]:
+        for d in [s["domain"]] + s.get("direct", []) + s["aliases"]:
             try:
                 ips = sorted({a[4][0] for a in socket.getaddrinfo(d, 443, proto=socket.IPPROTO_TCP)})
             except socket.gaierror:
@@ -438,7 +442,7 @@ def _source(ref: str, own: set[str]) -> str:
 def stats(days: int = 30) -> dict:
     def load():
         s = cfg()
-        own = {s["domain"], *s["aliases"]}
+        own = {s["domain"], *s.get("direct", []), *s["aliases"]}
         since = time.time() - days * 86400
         per_day_views = Counter()
         per_day_visitors = defaultdict(set)
@@ -640,7 +644,7 @@ def overview() -> dict:
         "installed": caddy_exe().exists(),
         "running": is_running(),
         "windows": IS_WINDOWS,
-        "domain": s["domain"], "aliases": s["aliases"], "email": s["email"], "public_ip_cfg": s.get("public_ip", ""),
+        "domain": s["domain"], "aliases": s["aliases"], "direct": s.get("direct", []), "email": s["email"], "public_ip_cfg": s.get("public_ip", ""),
         "enabled": bool(s.get("enabled")),
         "root": str(root_dir()),
         "site": _site_files_summary(),

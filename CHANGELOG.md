@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.10.2
+- Site web → Setări: câmp nou „Afișează site-ul și la” — domenii pe care site-ul apare direct, fără redirecționare (ex: esrv.go.ro). Panoul rămâne pe portul lui (esrv.go.ro:8443).
+
 ## 1.10.1
 - Reparat: Site web → Setări apărea gol, fără comutatorul „Site activ” (lipsea din pagină, iar completarea câmpurilor se oprea cu eroare).
 
