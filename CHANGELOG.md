@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.8.3 — 11.12.2026
+- Reparat: „Failed to fetch” după deschiderea aplicației ARK. Cauza nu era o cădere a panoului: afișarea panoului ARK (cu alt certificat, pe aceeași adresă) făcea Chrome să retragă acceptul pentru certificatul Server Manager. Panoul ARK se deschide acum doar în tab nou
+- Mesaj clar când browserul nu poate ajunge la panou, în loc de „Failed to fetch”
+
 ## 1.8.2 — 11.12.2026
 - Reparat: după actualizarea la 1.8.1 panoul se putea opri la câteva secunde după pornire (își modifica propria sarcină Windows în timp ce rula). Trecerea pe supraveghetor o face acum scriptul de repornire, cu panoul oprit
 

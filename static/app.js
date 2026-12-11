@@ -32,7 +32,9 @@ async function api(path, opts = {}) {
     o.headers["Content-Type"] = "application/json";
     o.body = JSON.stringify(o.json);
   }
-  const r = await fetch(path, o);
+  let r;
+  try { r = await fetch(path, o); }
+  catch { throw new Error("Panoul nu răspunde sau browserul a respins certificatul. Reîncarcă pagina (F5)."); }
   if (r.status === 401) { location.href = "/login"; throw new Error("Sesiune expirată"); }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.detail || `Eroare ${r.status}`);
@@ -2161,14 +2163,16 @@ apps.wu = {
 // ============================================================ APLICAȚIE: ARK Server Manager
 apps.ark = {
   title: "ARK Server Manager", icon: "ark", w: 1180, h: 760, tab: "srv", every: 5000,
-  tabs: [["srv", "Servere"], ["panel", "Panoul ARK Manager"]],
+  // Panoul ARK nu se afișează în fereastră: are alt certificat pe aceeași adresă, iar Chrome ar retrage
+  // atunci acceptul dat certificatului acestui panou (toate cererile ar eșua cu „Failed to fetch”).
+  tabs: [["srv", "Servere"]],
   tick() { if (this.tab === "srv") return this.refresh(); },
   init() {
     this.root.classList.add("split");
     this.root.innerHTML = `<div class="side"><div class="sh">ARK</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}<div style="padding:12px 16px"><button id="ark_open" class="primary" style="width:100%">Deschide în tab nou ↗</button></div></div><div class="content" id="body"></div>`;
     this.root.addEventListener("click", (e) => { const tb = e.target.closest("[data-tab]"); if (tb) this.switchTab(tb.dataset.tab); });
     this.$("#ark_open").addEventListener("click", () => this.url() && window.open(this.url(), "_blank", "noopener"));
-    this.switchTab(this.tab);
+    this.switchTab("srv");
   },
   url() {
     const o = this.ov;
@@ -2177,7 +2181,6 @@ apps.ark = {
   switchTab(k) {
     this.tab = k;
     this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
-    this.$("#body").style.padding = k === "panel" ? "0" : "";
     this.$("#body").innerHTML = "";
     this.refresh();
   },
@@ -2215,17 +2218,6 @@ apps.ark = {
       ${!m ? `<div class="notice" style="margin-top:10px">Managerul ARK nu rulează, deci restarturile programate, backup-urile automate și repornirea după crash nu funcționează. Pornește-l din dosarul <span class="mono">${esc(o.dir)}</span> sau din sarcina Windows „ARK Ascended Manager”.</div>` : ""}
       <div class="ark-grid">${cards || '<div class="empty">Niciun server ARK configurat.</div>'}</div>
       <p class="muted" style="margin-top:14px">Pornirea, oprirea și setările serverelor se fac din ARK Manager, care salvează lumea înainte de oprire. Aici vezi doar starea. Dosar: <span class="mono">${esc(o.dir)}</span></p>`;
-  },
-  refresh_panel() {
-    if (this.$("#ark_frame")) return;
-    const u = this.url();
-    if (location.protocol === "https:" && !this.ov.panel.https) {
-      this.$("#body").style.padding = "";
-      this.$("#body").innerHTML = `<div class="notice info" style="margin:0">Panoul ARK Manager folosește <b>HTTP</b>, iar Server Manager <b>HTTPS</b>. Browserul nu permite afișarea unei pagini HTTP într-una HTTPS (ar slăbi protecția conexiunii).<br><br>
-        Variante: apasă <b>Deschide în tab nou ↗</b>, sau activează HTTPS în ARK Manager (<i>Panel settings → Web panel → Use HTTPS</i>) și instalează certificatul lui pe acest dispozitiv. După aceea panoul apare direct aici.</div>`;
-      return;
-    }
-    this.$("#body").innerHTML = `<iframe id="ark_frame" src="${esc(u)}" title="ARK Server Manager" referrerpolicy="no-referrer"></iframe>`;
   },
 };
 

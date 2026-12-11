@@ -46,13 +46,8 @@ async def security_headers(request: Request, call_next):
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
-    frame = "'self'"
-    if request.url.path == "/":   # pagina principală poate afișa panoul ARK Manager într-o fereastră
-        port = ark.panel_port()
-        if port and request.url.hostname and re.match(r"^[A-Za-z0-9.\-]+$", request.url.hostname):
-            frame += f" https://{request.url.hostname}:{port} http://{request.url.hostname}:{port}"
     resp.headers["Content-Security-Policy"] = (
-        f"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src {frame}; frame-ancestors 'none'"
+        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'"
     )
     if CONFIG["secure_cookies"]:
         resp.headers["Strict-Transport-Security"] = "max-age=31536000"
