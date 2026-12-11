@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.9.3
+- Pictograma ARK Server Manager e acum în dosarul „Aplicații” de pe desktop; la clic se deschide panoul ARK direct într-un tab nou. Fereastra cu starea serverelor se deschide cu Alt+clic.
+
 ## 1.9.2
 - Repornirea panoului nu mai poate rămâne blocată: dacă serverul web nu se oprește în 5 s e oprit forțat, iar după încă 5 s procesul iese și supraveghetorul îl pornește din nou. Locul blocajului se scrie în data/crash.log.
 - Actualizarea oprește acum corect procesul real al panoului (python.exe din .venv e doar un lansator, iar procesul pornit de el rămânea activ cu codul vechi).

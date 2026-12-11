@@ -315,10 +315,10 @@ const GROUPS = [
   { id: "secur", title: "Securitate și rețea", apps: ["securitate", "firewall", "trafic"] },
   { id: "date", title: "Date", apps: ["fisiere", "backup"] },
   { id: "web", title: "Web", apps: ["site", "bd"] },
-  { id: "jocuri", title: "Jocuri", apps: ["ark"] },
+  { id: "aplicatii", title: "Aplicații", apps: ["ark"], folder: true },
   { id: "panou", title: "Panou", apps: ["setari"] },
 ];
-// pe desktop: grupurile cu mai multe aplicații devin „dosare”, cele cu una singură rămân pictograme
+// pe desktop: grupurile cu mai multe aplicații (sau marcate folder) devin „dosare”, celelalte rămân pictograme
 const BADGES = {};
 function appTile(id) {
   return `<div class="dicon" data-open="${id}"><div class="ibox">${icon(apps[id].icon)}<b class="badge" data-badge="${id}" hidden></b></div><span>${esc(apps[id].title)}</span></div>`;
@@ -326,7 +326,7 @@ function appTile(id) {
 function renderDesktop() {
   const grouped = UI.group_icons !== false;
   const items = grouped
-    ? GROUPS.map((g) => g.apps.length === 1 ? appTile(g.apps[0]) :
+    ? GROUPS.map((g) => g.apps.length === 1 && !g.folder ? appTile(g.apps[0]) :
         `<div class="dicon" data-group="${g.id}"><div class="ibox"><div class="gtile">${g.apps.slice(0, 4).map((a) => icon(apps[a].icon)).join("")}</div><b class="badge" data-badge="g:${g.id}" hidden></b></div><span>${esc(g.title)}</span></div>`)
     : GROUPS.flatMap((g) => g.apps).map(appTile);
   $("#icons").innerHTML = items.join("");
@@ -339,6 +339,20 @@ function paintBadges() {
     const n = k.startsWith("g:") ? GROUPS.find((g) => g.id === k.slice(2)).apps.reduce((s, a) => s + (BADGES[a] || 0), 0) : BADGES[k] || 0;
     b.hidden = !n; b.textContent = n;
   });
+}
+// Tabul se deschide imediat (în timpul clicului, altfel browserul îl blochează ca pop-up),
+// apoi primește adresa panoului ARK după ce aflăm portul de la server.
+async function openArkTab() {
+  const w = window.open("", "_blank");
+  try {
+    const o = await api("/api/ark/overview");
+    if (!o.found) throw new Error("Nu am găsit ARK Server Manager.");
+    const url = `${o.panel.https ? "https" : "http"}://${location.hostname}:${o.panel.port}/`;
+    if (w) { w.opener = null; w.location.replace(url); } else window.open(url, "_blank", "noopener");
+  } catch {
+    w?.close();
+    openApp("ark");   // nu știm adresa: deschidem fereastra ARK, unde se poate alege dosarul managerului
+  }
 }
 let groupEl = null;
 function closeGroup() { groupEl?.remove(); groupEl = null; }
@@ -358,7 +372,12 @@ document.addEventListener("click", (e) => {
   const gt = e.target.closest("[data-group]");
   if (gt && gt.closest("#icons")) { groupEl && groupEl.dataset.for === gt.dataset.group ? closeGroup() : (openGroup(gt), (groupEl.dataset.for = gt.dataset.group)); return; }
   const o = e.target.closest("[data-open]");
-  if (o && (o.closest("#icons") || o.closest(".menu") || o.closest(".group-pop"))) { closeMenu(); closeGroup(); openApp(o.dataset.open); return; }
+  if (o && (o.closest("#icons") || o.closest(".menu") || o.closest(".group-pop"))) {
+    closeMenu(); closeGroup();
+    // pictograma ARK deschide direct panoul ARK într-un tab nou (fereastra cu starea rămâne în ARK → „Servere”)
+    if (o.dataset.open === "ark" && !e.altKey) openArkTab(); else openApp(o.dataset.open);
+    return;
+  }
   if (groupEl && !e.target.closest(".group-pop")) closeGroup();
 });
 $("#menuBtn").innerHTML = `<svg class="ic" viewBox="0 0 24 24">${[4, 11, 18].flatMap((y) => [4, 11, 18].map((x) => `<rect x="${x - 2.5}" y="${y - 2.5}" width="5" height="5" rx="1.3" fill="#1a73d9"/>`)).join("")}</svg>`;
