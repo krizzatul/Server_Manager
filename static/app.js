@@ -309,8 +309,8 @@ $("#tasks").addEventListener("click", (e) => {
 const GROUPS = [
   { id: "sistem", title: "Sistem", apps: ["monitor", "procese", "servicii", "jurnal"] },
   { id: "secur", title: "Securitate și rețea", apps: ["securitate", "firewall", "trafic"] },
-  { id: "date", title: "Date", apps: ["fisiere", "bd", "backup"] },
-  { id: "web", title: "Web", apps: ["site"] },
+  { id: "date", title: "Date", apps: ["fisiere", "backup"] },
+  { id: "web", title: "Web", apps: ["site", "bd"] },
   { id: "panou", title: "Panou", apps: ["setari"] },
 ];
 // pe desktop: grupurile cu mai multe aplicații devin „dosare”, cele cu una singură rămân pictograme
@@ -1403,7 +1403,7 @@ apps.setari = {
         <div class="form-row"><label>Numele panoului</label><input id="g_title" maxlength="40" placeholder="Server Manager"></div>
         <div class="form-row"><span></span><div class="hint">Apare în bara de sus, în titlul ferestrei browserului și pe pagina de autentificare (ex: „eSurvey Server”).</div></div>
         <div class="form-row"><label>Widget-uri în dreapta</label><label class="sw"><input type="checkbox" id="g_w"> afișează</label></div>
-        <div class="form-row"><label>Pictograme desktop</label><label class="sw"><input type="checkbox" id="g_grp"> grupate (Sistem, Securitate și rețea, Date)</label></div>
+        <div class="form-row"><label>Pictograme desktop</label><label class="sw"><input type="checkbox" id="g_grp"> grupate (Sistem, Securitate și rețea, Date, Web)</label></div>
         <h2 style="margin-top:14px">Fundal desktop</h2><div class="wp-grid" id="g_wp"></div>
         <div class="toolbar" style="margin:0"><input type="file" id="g_file" accept="image/jpeg,image/png,image/webp" hidden><button id="g_up">Folosește o imagine proprie…</button>
           <span class="muted">JPG, PNG sau WEBP, max 8 MB. Apare și pe pagina de autentificare.</span></div></div>`;

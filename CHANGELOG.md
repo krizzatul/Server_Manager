@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.6.2 — 11.12.2026
+- Baze de date mutată în grupul Web, alături de Site web
+
 ## 1.6.1 — 11.12.2026
 - Pictogramele de pe desktop sunt grupate: Sistem, Securitate și rețea, Date (plus Site web și Setări separat)
 - Un clic pe un grup deschide un panou cu aplicațiile lui; notificările apar și pe grup
