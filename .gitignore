@@ -1,0 +1,8 @@
+# date locale ale fiecărui server — nu se urcă niciodată
+data/
+.venv/
+caddy/
+updates/
+site/versiuni/
+__pycache__/
+*.pyc

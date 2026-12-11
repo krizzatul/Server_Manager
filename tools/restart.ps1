@@ -1,0 +1,49 @@
+﻿# Repornește Server Manager (rulat de sarcina „ServerManager-Restart”, separată de panou).
+# Dacă tocmai s-a instalat o actualizare și panoul nu pornește în 60 de secunde, revine automat la versiunea anterioară.
+$ErrorActionPreference = "Continue"
+$dir = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$log = Join-Path $dir "data\restart.log"
+function Log($m) { Add-Content -Path $log -Value ("{0}  {1}" -f (Get-Date -Format s), $m) -Encoding UTF8 }
+
+function Stop-Panel {
+    Stop-ScheduledTask -TaskName "ServerManager" -ErrorAction SilentlyContinue
+    Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
+        Where-Object { $_.CommandLine -like "*app.main*" -and $_.ExecutablePath -like "$dir*" } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 2
+}
+function Wait-Panel {
+    $port = 8443
+    try { $port = [int]((Get-Content (Join-Path $dir "data\config.json") -Raw | ConvertFrom-Json).port) } catch {}
+    for ($i = 0; $i -lt 30; $i++) {
+        Start-Sleep -Seconds 2
+        try { $c = New-Object Net.Sockets.TcpClient; $c.Connect("127.0.0.1", $port); $c.Close(); return $true } catch {}
+    }
+    return $false
+}
+
+Start-Sleep -Seconds 2   # lasă panoul să trimită răspunsul către browser
+Log "Repornesc managerul"
+Stop-Panel
+Start-ScheduledTask -TaskName "ServerManager"
+
+$pendingFile = Join-Path $dir "data\update_pending.json"
+if (Test-Path $pendingFile) {
+    $p = Get-Content $pendingFile -Raw | ConvertFrom-Json
+    if (Wait-Panel) {
+        Log ("Actualizare reușită: {0} -> {1}" -f $p.from, $p.to)
+        Remove-Item $pendingFile -Force
+    } else {
+        Log ("Versiunea {0} nu a pornit. Revin la {1}." -f $p.to, $p.from)
+        Stop-Panel
+        foreach ($d in @("app", "static", "tools")) {
+            if (Test-Path (Join-Path $dir $d)) { Remove-Item (Join-Path $dir $d) -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+        Expand-Archive -Path $p.backup -DestinationPath $dir -Force
+        Remove-Item $pendingFile -Force
+        $r = @{ status = "rolled_back"; from = $p.from; to = $p.to; time = (Get-Date -Format s); error = "Versiunea nouă nu a pornit în 60 de secunde; s-a revenit automat la cea anterioară." }
+        [IO.File]::WriteAllText((Join-Path $dir "data\update_result.json"), ($r | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))
+        Start-ScheduledTask -TaskName "ServerManager"
+        if (Wait-Panel) { Log "Revenire reușită" } else { Log "ATENȚIE: nici versiunea anterioară nu pornește" }
+    }
+}

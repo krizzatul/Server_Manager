@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server Manager — Autentificare</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="desktop"></div>
+<div class="login-wrap">
+  <form class="login" id="f" autocomplete="on">
+    <div class="logo"><svg viewBox="0 0 64 64"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b9bf0"/><stop offset="1" stop-color="#1a5fbf"/></linearGradient></defs>
+      <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#lg)"/><rect x="16" y="14" width="32" height="10" rx="2.5" fill="#fff"/><rect x="16" y="27" width="32" height="10" rx="2.5" fill="#fff" opacity=".85"/><rect x="16" y="40" width="32" height="10" rx="2.5" fill="#fff" opacity=".7"/>
+      <circle cx="42" cy="19" r="2" fill="#2fbf78"/><circle cx="42" cy="32" r="2" fill="#2fbf78"/><circle cx="42" cy="45" r="2" fill="#2fbf78"/></svg></div>
+    <h1>Server Manager</h1>
+    <p id="host">Autentificare cu parolă și cod 2FA</p>
+    <input name="username" placeholder="Utilizator" autocomplete="username" required autofocus>
+    <input name="password" type="password" placeholder="Parolă" autocomplete="current-password" required>
+    <input name="code" placeholder="Cod 2FA (6 cifre)" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
+    <div class="err" id="err"></div>
+    <button class="primary" type="submit">Conectare</button>
+  </form>
+</div>
+<script src="/static/login.js"></script>
+</body>
+</html>

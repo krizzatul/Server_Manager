@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eSurvey GeoControl – Cadastru, Carte Funciară, Topografie, Scanare Laser și Modelare 3D</title>
+<meta name="description" content="eSurvey GeoControl, Tuzla, jud. Constanța – cadastru și carte funciară, topografie pentru construcții, infrastructură și rețele, monitorizare, geodezie, scanare laser, modelare 3D, consultanță și expertiză.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/site.css">
+<link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
+<link rel="apple-touch-icon" href="img/favicon-180.png">
+</head>
+<body>
+
+<header>
+  <div class="nav">
+    <a href="#acasa" class="logo"><img src="img/logo-mic.png" alt="" width="60" height="40">eSurvey GeoControl</a>
+    <button class="burger" aria-label="Meniu" onclick="document.querySelector('.menu').classList.toggle('open')">☰</button>
+    <nav class="menu" onclick="if(event.target.tagName==='A')this.classList.remove('open')">
+      <a href="#acasa" class="active">Acasă</a>
+      <a href="#despre">Despre noi</a>
+      <div class="dd">
+        <a href="#servicii">Servicii</a>
+        <div class="sub"><div>
+          <a href="cadastru.html">Cadastru și Carte Funciară</a>
+          <a href="topografie.html">Topografie pentru Construcții și Urbanism</a>
+          <a href="infrastructura.html">Infrastructură și Rețele</a>
+          <a href="agricultura-mediu.html">Agricultură, Mediu și Administrație</a>
+          <a href="monitorizare.html">Monitorizarea Construcțiilor și a Terenului</a>
+          <a href="tehnologii-avansate.html">Tehnologii Avansate</a>
+          <a href="geodezie.html">Geodezie</a>
+          <a href="consultanta.html">Consultanță și Expertiză</a>
+        </div></div>
+      </div>
+      <a href="#recenzii">Recenzii</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<section class="hero textured" id="acasa">
+  <div class="wrap">
+    <h1 style="margin-bottom:70px">Soluții de Încredere pentru Proiectele Tale</h1>
+  </div>
+  <div class="arch"><img class="bw" src="img/hero-gnss.jpg" alt="Receptor GNSS pe malul mării"></div>
+</section>
+
+<section id="despre">
+  <div class="wrap about">
+    <div class="collage">
+      <div class="c1"><img class="bw" src="img/despre-plan.jpg" alt="Plan digital pe tabletă" loading="lazy"></div>
+      <div class="c2"><img class="bw" src="img/port-istoric.jpg" alt="Fotografie istorică de șantier în port" loading="lazy"></div>
+    </div>
+    <div>
+      <h2>Despre noi</h2>
+      <h3>Partenerul tău de încredere în topografie</h3>
+      <p>Înființată în 2019, eSurvey GeoControl este o firmă de topografie dedicată excelenței și preciziei în domeniul măsurătorilor și cartografierii. Oferim o gamă completă de servicii topografice, de la documentații de cadastru și carte funciară la măsurători terestre și determinări subacvatice, până la colectarea datelor cu ajutorul dronelor.</p>
+      <p>Echipa noastră de experți utilizează cele mai noi tehnologii pentru a vă oferi soluții de încredere și precise pentru proiectele dumneavoastră. Indiferent de complexitatea terenului, suntem aici pentru a vă asigura că fiecare detaliu este măsurat cu exactitate.</p>
+      <a href="#servicii" class="btn">Află mai multe</a>
+    </div>
+  </div>
+</section>
+
+<section class="services" id="servicii">
+  <div class="wrap">
+    <div class="eyebrow">Servicii</div>
+    <h2>Ce facem</h2>
+    <p class="lead">Lucrăm îndeaproape cu clienții noștri pentru a înțelege cerințele lor specifice și pentru a oferi soluții adaptate, care să le satisfacă nevoile și bugetul.</p>
+    <div class="grid">
+      <div class="card" id="cadastru">
+        <div class="ph"><img src="img/cadastru.jpg" alt="Cadastru și Carte Funciară" loading="lazy"></div>
+        <div class="bd"><h3>Cadastru și Carte Funciară</h3><p>Intabulări, dezmembrări, alipiri, apartamentări și toate documentațiile pentru cartea funciară.</p>
+          <ul><li>Prima înregistrare / intabulare</li><li>Dezmembrări și alipiri</li><li>Intabulare construcții și apartamentări</li></ul>
+          <a class="more" href="cadastru.html">Află mai multe →</a></div>
+      </div>
+      <div class="card" id="topografie">
+        <div class="ph"><img src="img/topografie.jpg" alt="Topografie pentru Construcții și Urbanism" loading="lazy"></div>
+        <div class="bd"><h3>Topografie pentru Construcții și Urbanism</h3><p>Planuri pentru autorizația de construire, PUZ și PUD, trasări și urmărirea lucrărilor pe șantier.</p>
+          <ul><li>Ridicări topografice și planuri de situație</li><li>Trasări de construcții, limite și rețele</li><li>Urmărirea execuției pe șantier</li></ul>
+          <a class="more" href="topografie.html">Află mai multe →</a></div>
+      </div>
+      <div class="card" id="infrastructura">
+        <div class="ph"><img src="img/infrastructura.jpg" alt="Infrastructură și Rețele" loading="lazy"></div>
+        <div class="bd"><h3>Infrastructură și Rețele</h3><p>Topografie pentru drumuri, căi ferate și poduri, trasee de rețele, avize și exproprieri.</p>
+          <ul><li>Drumuri, căi ferate și poduri</li><li>Trasee de rețele și utilități</li><li>Exproprieri și culoare de servitute</li></ul>
+          <a class="more" href="infrastructura.html">Află mai multe →</a></div>
+      </div>
+      <div class="card" id="agricultura-mediu">
+        <div class="ph"><img src="img/agricultura-mediu.jpg" alt="Agricultură, Mediu și Administrație" loading="lazy"></div>
+        <div class="bd"><h3>Agricultură, Mediu și Administrație</h3><p>Scoatere din circuitul agricol, măsurători pentru APIA, inventarierea terenurilor și monitorizarea falezei.</p>
+          <ul><li>Scoaterea din circuitul agricol</li><li>Măsurători pentru APIA</li><li>Inventarierea terenurilor primăriilor</li></ul>
+          <a class="more" href="agricultura-mediu.html">Află mai multe →</a></div>
+      </div>
+      <div class="card" id="monitorizare">
+        <div class="ph"><img src="img/monitorizare.jpg" alt="Monitorizarea Construcțiilor și a Terenului" loading="lazy"></div>
+        <div class="bd"><h3>Monitorizarea Construcțiilor și a Terenului</h3><p>Urmărirea tasărilor și deplasărilor la construcții, alunecări de teren, cariere și exploatări miniere.</p>
+          <ul><li>Tasări și deplasări ale construcțiilor</li><li>Alunecări de teren</li><li>Cariere și exploatări miniere</li></ul>
+          <a class="more" href="monitorizare.html">Află mai multe →</a></div>
+      </div>
+      <div class="card" id="tehnologii-avansate">
+        <div class="ph"><img src="img/scanare-laser.jpg" alt="Tehnologii Avansate" loading="lazy"></div>
+        <div class="bd"><h3>Tehnologii Avansate</h3><p>Scanare laser 3D, modelare 3D și Scan to BIM, reverse engineering, drone, batimetrie și relevee.</p>
+          <ul><li>Scanare laser 3D (LiDAR)</li><li>Modelare 3D, Scan to BIM și reverse engineering</li><li>Fotogrammetrie cu drona și batimetrie</li></ul>
+          <a class="more" href="tehnologii-avansate.html">Află mai multe →</a></div>
+      </div>
+      <div class="card" id="geodezie">
+        <div class="ph"><img src="img/geodezie.jpg" alt="Geodezie" loading="lazy" style="object-position:center 85%"></div>
+        <div class="bd"><h3>Geodezie</h3><p>Determinări GNSS, rețele geodezice, transformări de coordonate și nivelment de precizie.</p>
+          <ul><li>Determinări GNSS</li><li>Rețele geodezice de sprijin</li><li>Nivelment de precizie</li></ul>
+          <a class="more" href="geodezie.html">Află mai multe →</a></div>
+      </div>
+      <div class="card" id="consultanta">
+        <div class="ph"><img src="img/consultanta.jpg" alt="Consultanță și Expertiză" loading="lazy"></div>
+        <div class="bd"><h3>Consultanță și Expertiză</h3><p>Consultanță tehnică și cadastrală, verificări înainte de cumpărare, expertize și respingeri OCPI.</p>
+          <ul><li>Consultanță tehnică și cadastrală</li><li>Verificări înainte de cumpărare</li><li>Expertize și respingeri OCPI</li></ul>
+          <a class="more" href="consultanta.html">Află mai multe →</a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="recenzii">
+  <div class="wrap">
+    <div class="t-head">
+      <div>
+        <h2>Ce spun clienții</h2>
+        <div class="g-score"><b>5,0</b><span class="stars" aria-label="5 din 5 stele">★★★★★</span><span>26 de recenzii pe Google</span></div>
+      </div>
+      <a class="btn outline g-btn" href="https://share.google/3o8FyRES9ARdpOmlY" target="_blank" rel="noopener">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 7l7.5 5.8c4.4-4 6.8-10 6.8-17.3z"/><path fill="#FBBC05" d="M10.4 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.4 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>
+        Vezi recenziile pe Google
+      </a>
+    </div>
+    <div class="t-list">
+      <div class="t-row"><div><h3>Alex Mihaila</h3><div class="t-meta"><span class="stars" aria-label="5 din 5 stele">★★★★★</span><span class="g-src"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 7l7.5 5.8c4.4-4 6.8-10 6.8-17.3z"/><path fill="#FBBC05" d="M10.4 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.4 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>Recenzie Google</span></div></div><p>„Am fost extrem de mulțumit de colaborarea avută cu dl. Gabi. Profesionist desăvârșit, a înțeles urgența și a rezolvat totul într-un timp foarte scurt, de la măsurători până la documentație. Recomand cu încredere!”</p></div>
+      <div class="t-row"><div><h3>Rody Vinersar</h3><div class="t-meta"><span class="stars" aria-label="5 din 5 stele">★★★★★</span><span class="g-src"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 7l7.5 5.8c4.4-4 6.8-10 6.8-17.3z"/><path fill="#FBBC05" d="M10.4 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.4 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>Recenzie Google</span></div></div><p>„Super profesionalism, seriozitate și promptitudine! Mulțumesc mult!”</p></div>
+      <div class="t-row"><div><h3>Cătălin Harabagiu</h3><div class="t-meta"><span class="stars" aria-label="5 din 5 stele">★★★★★</span><span class="g-src"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 7l7.5 5.8c4.4-4 6.8-10 6.8-17.3z"/><path fill="#FBBC05" d="M10.4 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.4 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>Recenzie Google</span></div></div><p>„Serviciile au fost oferite cu promptitudine și flexibilitate! Recomand!”</p></div>
+      <div class="t-row"><div><h3>Sorin Toma</h3><div class="t-meta"><span class="stars" aria-label="5 din 5 stele">★★★★★</span><span class="g-src"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 7l7.5 5.8c4.4-4 6.8-10 6.8-17.3z"/><path fill="#FBBC05" d="M10.4 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.4 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>Recenzie Google</span></div></div><p>„Am avut onoarea de a colabora și vreau să spun că serviciile prestate sunt ireproșabile, de la promptitudine până la calitate. Recomand cu plăcere.”</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="textured" id="contact">
+  <div class="wrap contact">
+    <div>
+      <h2>Hai să vorbim despre proiectul tău</h2>
+      <p class="lead" style="color:rgba(255,255,255,.85)">Sunați-ne sau lăsați-ne un mesaj și revenim cu o ofertă.</p>
+      <div class="info">
+        <div><small>Telefon</small><a href="tel:+40736387900">+40 736 387 900</a></div>
+        <div><small>Email</small><a href="mailto:igm@esurvey.ro">igm@esurvey.ro</a></div>
+        <div><small>Adresă</small><a href="https://www.google.com/maps/search/?api=1&query=Strada+Constantei+54+Tuzla+Constanta" target="_blank" rel="noopener">Str. Constanței nr. 54, Tuzla, jud. Constanța, CP 907295</a></div>
+        <div><small>Program</small><span>Luni – Vineri: 09:00 – 17:00</span></div>
+      </div>
+    </div>
+    <form id="oferta" novalidate>
+      <input type="checkbox" name="botcheck" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <div class="row">
+        <div><label for="n">Nume</label><input id="n" name="Nume" autocomplete="name" required></div>
+        <div><label for="t">Telefon</label><input id="t" name="Telefon" type="tel" autocomplete="tel" required></div>
+      </div>
+      <div><label for="e">Email</label><input id="e" name="email" type="email" autocomplete="email"></div>
+      <div><label for="s">Serviciu dorit</label>
+        <select id="s" name="Serviciu">
+          <option>Cadastru și Carte Funciară</option>
+          <option>Topografie pentru Construcții și Urbanism</option>
+          <option>Infrastructură și Rețele</option>
+          <option>Agricultură, Mediu și Administrație</option>
+          <option>Monitorizarea Construcțiilor și a Terenului</option>
+          <option>Tehnologii Avansate</option>
+          <option>Geodezie</option>
+          <option>Consultanță și Expertiză</option>
+          <option>Altceva</option>
+        </select></div>
+      <div><label for="m">Mesaj</label><textarea id="m" name="Mesaj" placeholder="Localitatea, suprafața aproximativă, ce acte aveți..."></textarea></div>
+      <button class="btn" type="submit">Trimite cererea</button>
+      <p class="status" role="status" aria-live="polite"></p>
+      <p class="note">Datele sunt folosite doar pentru a vă răspunde la solicitare. Detalii în <a href="politica-de-confidentialitate.html" style="text-decoration:underline">Politica de confidențialitate</a>.</p>
+    </form>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <img class="f-logo" src="img/logo.png" alt="Sigla eSurvey GeoControl" width="200" height="134" loading="lazy">
+    <div class="name">eSurvey GeoControl</div>
+    <div class="f-cols">
+      <a href="mailto:igm@esurvey.ro">igm@esurvey.ro</a>
+      <span>Str. Constanței Nr. 54, Tuzla,<br>România, CP 907295</span>
+      <a href="tel:+40736387900">+40 736387900</a>
+    </div>
+    <div class="copy"><span>© 2026 eSurvey GeoControl</span><a href="politica-de-confidentialitate.html">Politica de confidențialitate</a></div>
+  </div>
+</footer>
+<a class="wa" href="https://wa.me/40736387900?text=Bun%C4%83%20ziua%2C%20a%C8%99%20dori%20o%20ofert%C4%83%20pentru%20" target="_blank" rel="noopener" aria-label="Scrie-ne pe WhatsApp">
+  <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3zm0 23.6c-2 0-4-.5-5.7-1.6l-.4-.2-3.9 1 1-3.8-.3-.4A10.6 10.6 0 1 1 16 26.6zm5.8-7.9c-.3-.2-1.9-.9-2.2-1-.3-.1-.5-.2-.7.2l-1 1.2c-.2.2-.4.2-.7.1-.3-.2-1.4-.5-2.6-1.6-1-.9-1.6-1.9-1.8-2.2-.2-.3 0-.5.1-.7l.5-.6.3-.5c.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.1 1.1-1.1 2.7s1.2 3.2 1.3 3.4c.2.2 2.3 3.5 5.5 4.9 2.7 1.1 3.3.9 3.9.8.6-.1 1.9-.8 2.2-1.5.3-.7.3-1.4.2-1.5-.1-.2-.3-.3-.6-.4z"/></svg>
+  <span>WhatsApp</span>
+</a>
+
+<script>
+  // evidențiază în meniu secțiunea curentă
+  const links=[...document.querySelectorAll('.menu > a, .dd > a')];
+  const obs=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){links.forEach(l=>l.classList.toggle('active',l.getAttribute('href')==='#'+e.target.id))}}),{rootMargin:'-45% 0px -50% 0px'});
+  ['acasa','despre','servicii','recenzii','contact'].forEach(id=>obs.observe(document.getElementById(id)));
+</script>
+<script>
+{
+  // Cererile ajung în Server Manager (aplicația „Site web” → Cereri de ofertă).
+  const form = document.getElementById('oferta');
+  const status = form.querySelector('.status');
+  const btn = form.querySelector('button[type=submit]');
+  const say = (msg, ok) => { status.textContent = msg; status.className = 'status ' + (ok ? 'ok' : 'err'); };
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (!form.Nume.value.trim() || !form.Telefon.value.trim()) { say('Vă rugăm să completați numele și telefonul.', false); return; }
+    const data = Object.fromEntries(new FormData(form));
+    btn.disabled = true; btn.textContent = 'Se trimite…';
+    try {
+      const r = await fetch('/api/oferta', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.ok) { form.reset(); say('Mulțumim! Am primit cererea și vă contactăm cât mai curând.', true); }
+      else throw new Error(j.detail || '');
+    } catch (e) {
+      say((e.message ? e.message + ' ' : '') + 'Ne puteți suna la 0736 387 900 sau scrie la igm@esurvey.ro.', false);
+    } finally { btn.disabled = false; btn.textContent = 'Trimite cererea'; }
+  });
+}
+</script>
+</body>
+</html>

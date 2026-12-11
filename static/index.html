@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server Manager</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="desktop" id="desktop">
+  <div class="icons" id="icons"></div>
+  <div class="widgets" id="widgets"></div>
+</div>
+<div class="taskbar">
+  <button class="tb-btn" id="menuBtn" title="Meniu principal"></button>
+  <div id="tasks"></div>
+  <div class="tb-right">
+    <span class="tb-host" id="hostname"></span>
+    <span class="tb-clock" id="clock"></span>
+    <button class="tb-btn" id="userBtn" title="Ieșire"></button>
+  </div>
+</div>
+<div id="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

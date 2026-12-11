@@ -1,0 +1,1666 @@
+"use strict";
+// ============================================================ utilitare
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function bytes(n, dec = 1) {
+  if (!n) return "0 B";
+  const u = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), u.length - 1);
+  return (n / 1024 ** i).toFixed(i ? dec : 0) + " " + u[i];
+}
+const rate = (n) => bytes(n) + "/s";
+function duration(s) {
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return d ? `${d} zile ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
+}
+const fmtTime = (iso) => (iso ? iso.replace("T", " ").slice(0, 16) : "—");
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem("sm_" + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("sm_" + k, JSON.stringify(v)); } catch {} },
+};
+
+// Reîmprospătările automate nu țin sesiunea deschisă: după 60 de minute fără activitate, panoul cere din nou autentificarea.
+let lastActivity = Date.now();
+["pointerdown", "keydown", "wheel"].forEach((ev) => window.addEventListener(ev, () => (lastActivity = Date.now()), { passive: true, capture: true }));
+
+async function api(path, opts = {}) {
+  const o = { headers: { "X-SM-Request": "1" }, ...opts };
+  if (Date.now() - lastActivity > 60000) o.headers["X-SM-Bg"] = "1";
+  if (o.json !== undefined) {
+    o.method = o.method || "POST";
+    o.headers["Content-Type"] = "application/json";
+    o.body = JSON.stringify(o.json);
+  }
+  const r = await fetch(path, o);
+  if (r.status === 401) { location.href = "/login"; throw new Error("Sesiune expirată"); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.detail || `Eroare ${r.status}`);
+  return d;
+}
+const post = (path, json = {}) => api(path, { json });
+
+function toast(msg, err = false) {
+  const el = document.createElement("div");
+  el.textContent = msg;
+  if (err) el.className = "err";
+  $("#toast").appendChild(el);
+  setTimeout(() => el.remove(), err ? 7000 : 3500);
+}
+async function act(fn, okMsg) {
+  try { const r = await fn(); if (okMsg) toast(okMsg); return r; }
+  catch (e) { toast(e.message, true); throw e; }
+}
+
+function modal(title, body, buttons, cls = "") {
+  const bg = document.createElement("div");
+  bg.className = "modal-bg";
+  bg.innerHTML = `<div class="modal ${cls}"><h3>${esc(title)}</h3><div class="mb">${body}</div><div class="buttons">${buttons}</div></div>`;
+  bg.addEventListener("mousedown", (e) => { if (e.target === bg) bg.remove(); });
+  document.body.appendChild(bg);
+  return bg;
+}
+function confirmBox(text, okLabel = "Confirmă") {
+  return new Promise((res) => {
+    const m = modal("Confirmare", `<p style="margin:0">${text}</p>`, `<button data-x="no">Anulează</button><button class="primary" data-x="yes">${esc(okLabel)}</button>`);
+    m.addEventListener("click", (e) => { const x = e.target.dataset.x; if (x) { m.remove(); res(x === "yes"); } });
+  });
+}
+function promptBox(title, label, value = "") {
+  return new Promise((res) => {
+    const m = modal(title, `<div class="form-row"><label>${esc(label)}</label><input id="pv" value="${esc(value)}"></div>`,
+      `<button data-x="no">Anulează</button><button class="primary" data-x="yes">OK</button>`);
+    const inp = $("#pv", m); inp.focus(); inp.select();
+    const done = (ok) => { m.remove(); res(ok ? inp.value.trim() : null); };
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); });
+    m.addEventListener("click", (e) => { const x = e.target.dataset.x; if (x) done(x === "yes"); });
+  });
+}
+
+function pct(p) { return `<div class="bar ${p > 90 ? "bad" : p > 75 ? "warn" : ""}"><div style="width:${Math.min(p, 100)}%"></div></div>`; }
+
+// ============================================================ pictograme (desenate de la zero)
+const ICONS = {
+  monitor: ["#36c48a", "#169a62", `<polyline points="11,35 21,35 26,22 34,45 39,30 53,30" fill="none" stroke="#fff" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>`],
+  procese: ["#8f6cf0", "#5b3fc4", `<rect x="14" y="15" width="8" height="8" rx="2" fill="#fff"/><rect x="26" y="16.5" width="24" height="5" rx="2.5" fill="#fff"/><rect x="14" y="28" width="8" height="8" rx="2" fill="#fff"/><rect x="26" y="29.5" width="18" height="5" rx="2.5" fill="#fff"/><rect x="14" y="41" width="8" height="8" rx="2" fill="#fff"/><rect x="26" y="42.5" width="21" height="5" rx="2.5" fill="#fff"/>`],
+  servicii: ["#ffa74a", "#e07210", `<circle cx="32" cy="32" r="15" fill="none" stroke="#fff" stroke-width="7" stroke-dasharray="5.9 5.9"/><circle cx="32" cy="32" r="12" fill="#fff"/><circle cx="32" cy="32" r="5" fill="#ec8a26"/>`],
+  firewall: ["#f2645a", "#c4332a", `<path d="M32 11 L49 17.5 V31 C49 42.5 41.5 49.5 32 54 C22.5 49.5 15 42.5 15 31 V17.5 Z" fill="#fff"/><path d="M24 31.5 L30 37.5 L41 25" fill="none" stroke="#d8453b" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`],
+  trafic: ["#2ec3d1", "#118a9c", `<path d="M23 50 V18 M14 27 L23 16 L32 27" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M41 14 V46 M32 37 L41 48 L50 37" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>`],
+  fisiere: ["#ffd24d", "#f0a400", `<path d="M11 20 a3 3 0 0 1 3 -3 h12 l4 5 h20 a3 3 0 0 1 3 3 v22 a3 3 0 0 1 -3 3 h-36 a3 3 0 0 1 -3 -3z" fill="#fff"/><rect x="11" y="27" width="42" height="3" fill="#f6c22a" opacity=".6"/>`],
+  backup: ["#4b9bf0", "#1a5fbf", `<path d="M47 32 A15 15 0 1 1 41 20" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M36 13 L44 19 L36 25" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M32 25 V33 L37 37" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`],
+  setari: ["#7d8aa0", "#4b5669", `<path d="M18 20 H46 M18 32 H46 M18 44 H46" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="26" cy="20" r="5" fill="#5e6a80" stroke="#fff" stroke-width="3.5"/><circle cx="39" cy="32" r="5" fill="#5e6a80" stroke="#fff" stroke-width="3.5"/><circle cx="29" cy="44" r="5" fill="#5e6a80" stroke="#fff" stroke-width="3.5"/>`],
+  securitate: ["#4a5a78", "#1f2a40", `<path d="M22 29 V22 a10 10 0 0 1 20 0 V29" fill="none" stroke="#fff" stroke-width="5"/><rect x="16" y="28" width="32" height="24" rx="5" fill="#fff"/><circle cx="32" cy="38" r="3.5" fill="#2c3a55"/><rect x="30.5" y="39" width="3" height="7" rx="1.5" fill="#2c3a55"/>`],
+  site: ["#3fb6f2", "#1676c9", `<circle cx="32" cy="32" r="19" fill="none" stroke="#fff" stroke-width="4"/><ellipse cx="32" cy="32" rx="8.5" ry="19" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M13.5 26 H50.5 M13.5 38 H50.5" stroke="#fff" stroke-width="3.5"/>`],
+  jurnal: ["#8a97ab", "#566378", `<rect x="16" y="11" width="32" height="42" rx="4" fill="#fff"/><rect x="22" y="20" width="20" height="3.5" rx="1.75" fill="#7b889c"/><rect x="22" y="28" width="20" height="3.5" rx="1.75" fill="#7b889c"/><rect x="22" y="36" width="14" height="3.5" rx="1.75" fill="#7b889c"/>`],
+};
+function icon(name, cls = "") {
+  const [a, b, g] = ICONS[name];
+  return `<svg class="${cls}" viewBox="0 0 64 64"><defs><linearGradient id="g_${name}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="14" fill="url(#g_${name})"/>${g}</svg>`;
+}
+const folderIco = `<svg class="fico" viewBox="0 0 20 20"><path d="M1.5 5 a1.5 1.5 0 0 1 1.5-1.5 h4.5 l1.8 2 h7.7 a1.5 1.5 0 0 1 1.5 1.5 v8 a1.5 1.5 0 0 1 -1.5 1.5 h-14 a1.5 1.5 0 0 1 -1.5-1.5z" fill="#f5b829"/></svg>`;
+const fileIco = `<svg class="fico" viewBox="0 0 20 20"><path d="M4 2 h8 l4 4 v12 h-12z" fill="#e9edf3" stroke="#a9b3c1"/><path d="M12 2 v4 h4" fill="none" stroke="#a9b3c1"/></svg>`;
+const driveIco = `<svg class="fico" viewBox="0 0 20 20"><rect x="2" y="5" width="16" height="10" rx="2" fill="#7f8ea3"/><circle cx="14.5" cy="10" r="1.3" fill="#3ddc84"/></svg>`;
+
+// ============================================================ tabel sortabil
+function makeTable(cols, opts = {}) {
+  const st = { sort: opts.sort || null, dir: opts.dir || -1, rows: [] };
+  st.render = (el, rows) => {
+    st.rows = rows;
+    let r = rows;
+    if (st.sort) {
+      const c = cols.find((c) => c.k === st.sort);
+      const val = c?.sv || ((x) => x[st.sort]);
+      r = [...rows].sort((a, b) => {
+        const va = val(a), vb = val(b);
+        return (typeof va === "number" && typeof vb === "number" ? va - vb : String(va ?? "").localeCompare(String(vb ?? ""), "ro")) * st.dir;
+      });
+    }
+    const head = cols.map((c) => `<th class="${c.num ? "num" : ""}" data-sort="${c.k}">${esc(c.t)}${st.sort === c.k ? (st.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("");
+    const body = r.length
+      ? r.slice(0, opts.limit || 2000).map((row) => `<tr>${cols.map((c) => `<td class="${c.cls || ""}${c.num ? " num" : ""}">${c.f ? c.f(row) : esc(row[c.k])}</td>`).join("")}</tr>`).join("")
+      : `<tr><td colspan="${cols.length}" class="empty">${opts.empty || "Nimic de afișat."}</td></tr>`;
+    const sc = el.scrollTop;
+    el.innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+    el.scrollTop = sc;
+    el.querySelectorAll("th[data-sort]").forEach((th) => th.addEventListener("click", () => {
+      const k = th.dataset.sort;
+      if (k === "_") return;
+      st.dir = st.sort === k ? -st.dir : (cols.find((c) => c.k === k)?.num ? -1 : 1);
+      st.sort = k;
+      st.render(el, st.rows);
+    }));
+  };
+  return st;
+}
+
+// ============================================================ grafic simplu
+function drawChart(canvas, series, { max = null, fmt = (v) => v, axis = true } = {}) {
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w) return;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  const g = canvas.getContext("2d");
+  g.scale(dpr, dpr);
+  const n = Math.max(...series.map((s) => s.data.length), 2);
+  const top = max ?? Math.max(1, ...series.flatMap((s) => s.data)) * 1.15;
+  const padL = axis ? 64 : 0, pt = axis ? 8 : 2, ph = h - pt - 2;
+  g.font = "11px Segoe UI, sans-serif";
+  g.fillStyle = "#8a94a6"; g.strokeStyle = "#e9edf2"; g.lineWidth = 1;
+  if (axis) for (let i = 0; i <= 3; i++) {
+    const y = pt + (ph * i) / 3;
+    g.beginPath(); g.moveTo(padL, y); g.lineTo(w, y); g.stroke();
+    g.fillText(fmt(top * (1 - i / 3)), 2, y + 4);
+  }
+  for (const s of series) {
+    const d = s.data;
+    if (!d.length) continue;
+    const x = (i) => padL + ((w - padL) * (i + n - d.length)) / (n - 1);
+    const y = (v) => pt + ph - (ph * Math.min(v, top)) / top;
+    g.beginPath();
+    d.forEach((v, i) => (i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v))));
+    g.strokeStyle = s.color; g.lineWidth = 1.6; g.stroke();
+    g.lineTo(x(d.length - 1), pt + ph); g.lineTo(x(0), pt + ph); g.closePath();
+    g.fillStyle = s.color + "26"; g.fill();
+  }
+}
+
+// ============================================================ manager de ferestre
+const BAR = 40;
+const WM = { wins: {}, z: 100, cascade: 0 };
+const apps = {};
+let IS_WIN = true;
+const notWin = () => IS_WIN ? "" : `<div class="notice info">Această secțiune funcționează doar pe Windows (panoul rulează acum pe alt sistem, pentru test).</div>`;
+
+function openApp(id) {
+  const ex = WM.wins[id];
+  if (ex) { ex.el.classList.remove("minimized"); focusWin(id); return; }
+  const app = apps[id];
+  const el = document.createElement("div");
+  el.className = "win";
+  const dw = window.innerWidth, dh = window.innerHeight - BAR;
+  const saved = store.get("win_" + id, null);
+  let w = Math.min(app.w || 900, dw - 40), h = Math.min(app.h || 600, dh - 20);
+  let x = 120 + (WM.cascade % 6) * 28, y = BAR + 20 + (WM.cascade % 6) * 28;
+  if (saved) ({ x, y, w, h } = saved);
+  x = Math.max(0, Math.min(x, dw - 200)); y = Math.max(BAR, Math.min(y, BAR + dh - 60));
+  WM.cascade++;
+  Object.assign(el.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" });
+  el.innerHTML = `<div class="wtitle">${icon(app.icon, "ic")}<span>${esc(app.title)}</span>
+      <div class="wbtns"><button data-w="min" title="Minimizează">&#8211;</button><button data-w="max" title="Maximizează">&#9633;</button><button data-w="close" class="x" title="Închide">&#10005;</button></div></div>
+    <div class="wbody"></div><div class="resize"></div>`;
+  $("#desktop").appendChild(el);
+  const body = $(".wbody", el);
+  const win = { id, el, body, app, timer: null };
+  WM.wins[id] = win;
+
+  // butoane titlu
+  $(".wbtns", el).addEventListener("click", (e) => {
+    const a = e.target.closest("[data-w]")?.dataset.w;
+    if (a === "close") closeWin(id);
+    if (a === "min") minimizeWin(id);
+    if (a === "max") toggleMax(id);
+  });
+  el.addEventListener("pointerdown", () => focusWin(id), true);
+  dragger($(".wtitle", el), win, "move");
+  dragger($(".resize", el), win, "resize");
+  $(".wtitle", el).addEventListener("dblclick", (e) => { if (!e.target.closest("button")) toggleMax(id); });
+
+  // pornire aplicație
+  app.root = body;
+  app.$ = (s) => body.querySelector(s);
+  app.win = win;
+  try { app.init(); } catch (e) { body.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  if (app.refresh) app.refresh()?.catch?.((e) => toast(e.message, true));
+  if (app.every) {
+    win.timer = setInterval(() => {
+      if (document.hidden || el.classList.contains("minimized")) return;
+      (app.tick || app.refresh).call(app)?.catch?.(() => {});
+    }, app.every);
+  }
+  if (saved?.max) toggleMax(id);
+  focusWin(id);
+}
+
+function focusWin(id) {
+  for (const k in WM.wins) WM.wins[k].el.classList.toggle("inactive", k !== id);
+  const w = WM.wins[id];
+  if (!w) return;
+  w.el.style.zIndex = ++WM.z;
+  WM.active = id;
+  renderTasks();
+}
+function closeWin(id) {
+  const w = WM.wins[id];
+  if (!w) return;
+  clearInterval(w.timer);
+  w.el.remove();
+  delete WM.wins[id];
+  const rest = Object.values(WM.wins).filter((x) => !x.el.classList.contains("minimized")).sort((a, b) => b.el.style.zIndex - a.el.style.zIndex);
+  WM.active = rest[0]?.id || null;
+  if (WM.active) focusWin(WM.active); else renderTasks();
+}
+function minimizeWin(id) {
+  WM.wins[id].el.classList.add("minimized");
+  if (WM.active === id) WM.active = null;
+  renderTasks();
+}
+function toggleMax(id) {
+  const w = WM.wins[id], s = w.el.style;
+  if (w.el.classList.toggle("max")) {
+    w.prev = { left: s.left, top: s.top, width: s.width, height: s.height };
+    Object.assign(s, { left: "0px", top: BAR + "px", width: "100%", height: `calc(100% - ${BAR}px)` });
+  } else if (w.prev) Object.assign(s, w.prev);
+  saveRect(w);
+  setTimeout(() => w.app.onResize?.(), 30);
+}
+function saveRect(w) {
+  const r = w.el.getBoundingClientRect();
+  const max = w.el.classList.contains("max");
+  const base = max && w.prev ? { x: parseInt(w.prev.left), y: parseInt(w.prev.top), w: parseInt(w.prev.width), h: parseInt(w.prev.height) } : { x: r.left, y: r.top, w: r.width, h: r.height };
+  store.set("win_" + w.id, { ...base, max });
+}
+function dragger(handle, win, mode) {
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest("button") || window.innerWidth <= 820) return;
+    if (mode === "move" && win.el.classList.contains("max")) return;
+    e.preventDefault();
+    const r = win.el.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
+    const shield = document.createElement("div");
+    shield.className = "drag-shield";
+    shield.style.cursor = mode === "move" ? "move" : "nwse-resize";
+    document.body.appendChild(shield);
+    const move = (ev) => {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy, s = win.el.style;
+      if (mode === "move") {
+        s.left = Math.max(-r.width + 120, Math.min(window.innerWidth - 120, r.left + dx)) + "px";
+        s.top = Math.max(BAR, Math.min(window.innerHeight - 40, r.top + dy)) + "px";
+      } else {
+        s.width = Math.max(420, r.width + dx) + "px";
+        s.height = Math.max(260, r.height + dy) + "px";
+      }
+    };
+    const up = () => {
+      shield.remove();
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      saveRect(win);
+      if (mode === "resize") win.app.onResize?.();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  });
+}
+function renderTasks() {
+  $("#tasks").innerHTML = Object.values(WM.wins).map((w) =>
+    `<button class="tb-btn ${WM.active === w.id ? "active on" : ""} ${w.el.classList.contains("minimized") ? "min" : ""}" data-task="${w.id}">${icon(w.app.icon, "ic")}<span>${esc(w.app.title)}</span></button>`).join("");
+}
+$("#tasks").addEventListener("click", (e) => {
+  const id = e.target.closest("[data-task]")?.dataset.task;
+  if (!id) return;
+  const w = WM.wins[id];
+  if (WM.active === id && !w.el.classList.contains("minimized")) minimizeWin(id);
+  else { w.el.classList.remove("minimized"); focusWin(id); }
+});
+
+// ============================================================ desktop, meniu, bară
+const DESKTOP_APPS = ["monitor", "fisiere", "site", "securitate", "servicii", "procese", "firewall", "trafic", "backup", "jurnal", "setari"];
+function renderDesktop() {
+  $("#icons").innerHTML = DESKTOP_APPS.map((id) => `<div class="dicon" data-open="${id}"><div class="ibox">${icon(apps[id].icon)}<b class="badge" id="badge_${id}" hidden></b></div><span>${esc(apps[id].title)}</span></div>`).join("");
+}
+document.addEventListener("click", (e) => {
+  const o = e.target.closest("[data-open]");
+  if (o && (o.closest("#icons") || o.closest(".menu"))) { closeMenu(); openApp(o.dataset.open); }
+});
+$("#menuBtn").innerHTML = `<svg class="ic" viewBox="0 0 24 24">${[4, 11, 18].flatMap((y) => [4, 11, 18].map((x) => `<rect x="${x - 2.5}" y="${y - 2.5}" width="5" height="5" rx="1.3" fill="#1a73d9"/>`)).join("")}</svg>`;
+$("#userBtn").innerHTML = `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4.2" fill="#5d6878"/><path d="M3.8 20.5 c1-4.3 4.4-6.3 8.2-6.3 s7.2 2 8.2 6.3z" fill="#5d6878"/></svg><span id="username"></span>`;
+let menuEl = null;
+function closeMenu() { menuEl?.remove(); menuEl = null; $("#menuBtn").classList.remove("on"); }
+$("#menuBtn").addEventListener("click", () => {
+  if (menuEl) return closeMenu();
+  menuEl = document.createElement("div");
+  menuEl.className = "menu-bg";
+  menuEl.innerHTML = `<div class="menu">${Object.keys(apps).map((id) => `<div class="dicon" data-open="${id}">${icon(apps[id].icon)}<span>${esc(apps[id].title)}</span></div>`).join("")}</div>`;
+  menuEl.addEventListener("click", (e) => { if (e.target === menuEl) closeMenu(); });
+  document.body.appendChild(menuEl);
+  $("#menuBtn").classList.add("on");
+});
+$("#userBtn").addEventListener("click", async () => {
+  if (!(await confirmBox("Te deconectezi de la Server Manager?", "Ieșire"))) return;
+  await post("/api/logout").catch(() => {});
+  location.href = "/login";
+});
+function tickClock() {
+  const d = new Date();
+  $("#clock").textContent = d.toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" });
+  $("#clock").title = d.toLocaleDateString("ro-RO", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+setInterval(tickClock, 1000); tickClock();
+
+// ============================================================ widget-uri
+const widgets = {
+  async refresh() {
+    const [o, h] = await Promise.all([api("/api/overview"), api("/api/history")]);
+    $("#hostname").textContent = o.hostname;
+    setTitle();
+    const disks = o.disks.filter((d) => d.total > 1e9);
+    const worst = Math.max(o.cpu, o.ram_percent, ...disks.map((d) => d.percent));
+    const lvl = worst > 95 ? "bad" : worst > 85 ? "warn" : "ok";
+    const msg = { ok: "Sistemul funcționează normal", warn: "Atenție: resurse aproape de limită", bad: "Resurse epuizate" }[lvl];
+    $("#w_health").innerHTML = `<div class="health"><div class="big ${lvl}">${lvl === "ok" ? "✓" : "!"}</div><div><b>${msg}</b><span style="color:var(--muted)">${esc(o.hostname)}</span></div></div>
+      <div class="kv"><span>Pornit de</span><span>${duration(o.uptime)}</span><span>Procese</span><span>${o.process_count}</span></div>`;
+    $("#w_res_body").innerHTML = `
+      <div class="meter"><span>CPU</span>${pct(o.cpu)}<span class="v">${o.cpu.toFixed(0)}%</span></div>
+      <div class="meter"><span>RAM</span>${pct(o.ram_percent)}<span class="v">${o.ram_percent.toFixed(0)}%</span></div>
+      <div class="wnet"><span><i class="dot" style="background:var(--rx)"></i>↓ ${rate(o.rx)}</span><span><i class="dot" style="background:var(--tx)"></i>↑ ${rate(o.tx)}</span></div>`;
+    drawChart($("#w_net"), [{ data: h.rx.slice(-90), color: "#1a73d9" }, { data: h.tx.slice(-90), color: "#9a55e0" }], { axis: false });
+    $("#w_disk").innerHTML = disks.map((d) => `<div class="vol"><div class="row"><span>${driveIco}${esc(d.mount)}</span><span style="color:var(--muted)">${bytes(d.total - d.used)} liber</span></div>${pct(d.percent)}</div>`).join("") || `<div class="empty">—</div>`;
+  },
+  async security() {
+    if (!IS_WIN) { $("#w_sec").innerHTML = `<div style="color:var(--muted)">Disponibil pe Windows.</div>`; return; }
+    try {
+      const d = await api("/api/access/logons?hours=24");
+      $("#w_sec").innerHTML = `<div class="kv" style="margin-top:0"><span>Login-uri eșuate (24 h)</span><span style="color:${d.failed_count ? "var(--bad)" : "inherit"};font-weight:600">${d.failed_count}</span>
+        <span>Login-uri reușite</span><span>${d.ok_count}</span>${d.top_failed_ips[0] ? `<span>Cel mai activ IP</span><span class="mono">${esc(d.top_failed_ips[0].ip)}</span>` : ""}</div>`;
+    } catch (e) { $("#w_sec").innerHTML = `<div style="color:var(--muted)">${esc(e.message)}</div>`; }
+  },
+  async site() {
+    try {
+      const o = await api("/api/site/overview");
+      $("#w_site_dom").textContent = o.domain;
+      $("#w_site").innerHTML = `<div class="kv" style="margin-top:0"><span>Server web</span><span>${!o.installed ? "neinstalat" : o.running ? '<span class="pill ok">pornit</span>' : '<span class="pill bad">oprit</span>'}</span>
+        <span>Vizitatori azi</span><span><b>${o.today.visitors}</b> (${o.today.views} pagini)</span>
+        <span>Cereri noi</span><span style="${o.offers_new ? "color:var(--accent);font-weight:600" : ""}">${o.offers_new}</span></div>`;
+      const b = $("#badge_site");
+      if (b) { b.hidden = !o.offers_new; b.textContent = o.offers_new; }
+    } catch (e) { $("#w_site").textContent = e.message; }
+  },
+  init() {
+    $("#widgets").innerHTML = `
+      <div class="widget"><div class="wh">Starea sistemului</div><div class="wb" id="w_health"></div></div>
+      <div class="widget" data-open-w="monitor" style="cursor:pointer"><div class="wh">Monitor resurse<span>ultimele 3 min</span></div><div class="wb"><div id="w_res_body"></div><canvas id="w_net"></canvas></div></div>
+      <div class="widget"><div class="wh">Stocare</div><div class="wb" id="w_disk"></div></div>
+      <div class="widget" data-open-w="site" style="cursor:pointer"><div class="wh">Site web<span id="w_site_dom"></span></div><div class="wb" id="w_site">…</div></div>
+      <div class="widget" data-open-w="securitate" style="cursor:pointer"><div class="wh">Securitate</div><div class="wb" id="w_sec">…</div></div>`;
+    $("#widgets").addEventListener("click", (e) => { const w = e.target.closest("[data-open-w]"); if (w) openApp(w.dataset.openW); });
+    this.refresh().catch(() => {});
+    this.security();
+    this.site();
+    setInterval(() => { if (!document.hidden) this.site(); }, 30000);
+    setInterval(() => { if (!document.hidden) this.refresh().catch(() => {}); }, 3000);
+    setInterval(() => { if (!document.hidden) this.security(); }, 60000);
+  },
+};
+
+// ============================================================ APLICAȚIE: Monitor resurse
+apps.monitor = {
+  title: "Monitor resurse", icon: "monitor", w: 980, h: 680, every: 2000,
+  init() {
+    this.root.innerHTML = `<div class="cards" id="cards"></div>
+      <div class="charts">
+        <div class="chart"><div class="head"><b>Procesor și memorie</b><span><i class="dot" style="background:#1a73d9"></i>CPU</span><span><i class="dot" style="background:#20a66a"></i>RAM</span></div><canvas id="c1"></canvas></div>
+        <div class="chart"><div class="head"><b>Rețea</b><span><i class="dot" style="background:var(--rx)"></i>Primit</span><span><i class="dot" style="background:var(--tx)"></i>Trimis</span></div><canvas id="c2"></canvas></div>
+        <div class="chart"><div class="head"><b>Disc</b><span><i class="dot" style="background:#e39a12"></i>Citire</span><span><i class="dot" style="background:#e0453a"></i>Scriere</span></div><canvas id="c3"></canvas></div>
+      </div>
+      <h2>Volume</h2><div class="cards" id="disks"></div>
+      <h2>Erori de sistem (ultimele 24 h)</h2><div id="errs" class="table-wrap"><div class="empty">Se încarcă…</div></div>`;
+    this.errTable = makeTable([
+      { k: "time", t: "Ora", f: (r) => fmtTime(r.time), cls: "mono" },
+      { k: "log", t: "Jurnal" }, { k: "source", t: "Sursă" }, { k: "id", t: "ID", num: true },
+      { k: "message", t: "Mesaj", f: (r) => `<div class="trunc" title="${esc(r.message)}">${esc(r.message)}</div>` },
+    ], { sort: "time", dir: -1, empty: "Nicio eroare. 👍" });
+    api("/api/system-errors").then((d) => this.errTable.render(this.$("#errs"), d)).catch((e) => (this.$("#errs").innerHTML = `<div class="empty">${esc(e.message)}</div>`));
+  },
+  onResize() { this.draw(); },
+  draw() {
+    const h = this.h;
+    if (!h) return;
+    drawChart(this.$("#c1"), [{ data: h.cpu, color: "#1a73d9" }, { data: h.ram, color: "#20a66a" }], { max: 100, fmt: (v) => v.toFixed(0) + "%" });
+    drawChart(this.$("#c2"), [{ data: h.rx, color: "#1a73d9" }, { data: h.tx, color: "#9a55e0" }], { fmt: (v) => bytes(v, 0) + "/s" });
+    drawChart(this.$("#c3"), [{ data: h.disk_r, color: "#e39a12" }, { data: h.disk_w, color: "#e0453a" }], { fmt: (v) => bytes(v, 0) + "/s" });
+  },
+  async refresh() {
+    const [o, h] = await Promise.all([api("/api/overview"), api("/api/history")]);
+    this.h = h;
+    this.$("#cards").innerHTML = `
+      <div class="card"><div class="label">Procesor</div><div class="value">${o.cpu.toFixed(0)}%</div><div class="sub">${o.cpu_count} nuclee logice</div>${pct(o.cpu)}</div>
+      <div class="card"><div class="label">Memorie</div><div class="value">${o.ram_percent.toFixed(0)}%</div><div class="sub">${bytes(o.ram_used)} din ${bytes(o.ram_total)}</div>${pct(o.ram_percent)}</div>
+      <div class="card"><div class="label">Rețea</div><div class="value" style="font-size:16px;line-height:1.5">↓ ${rate(o.rx)}<br>↑ ${rate(o.tx)}</div></div>
+      <div class="card"><div class="label">Pornit de</div><div class="value">${duration(o.uptime)}</div><div class="sub">din ${fmtTime(o.boot)}</div></div>`;
+    this.$("#disks").innerHTML = o.disks.map((d) => `<div class="card"><div class="label">${driveIco}${esc(d.mount)} · ${esc(d.fs)}</div>
+      <div class="value">${d.percent.toFixed(0)}%</div><div class="sub">${bytes(d.used)} din ${bytes(d.total)} · liber ${bytes(d.total - d.used)}</div>${pct(d.percent)}</div>`).join("");
+    this.draw();
+  },
+};
+
+// ============================================================ APLICAȚIE: Procese
+apps.procese = {
+  title: "Procese", icon: "procese", w: 860, h: 600, every: 3000,
+  init() {
+    this.root.classList.add("flex");
+    this.root.innerHTML = `<div class="toolbar"><input type="search" id="q" placeholder="Caută după nume, utilizator sau PID…"><span class="count" id="cnt"></span></div>
+      <div class="table-wrap grow" id="t"></div>`;
+    this.t = makeTable([
+      { k: "name", t: "Nume" }, { k: "pid", t: "PID", num: true }, { k: "user", t: "Utilizator" },
+      { k: "cpu", t: "CPU %", num: true, f: (r) => r.cpu.toFixed(1) },
+      { k: "mem", t: "Memorie", num: true, f: (r) => bytes(r.mem) },
+      { k: "started", t: "Pornit", num: true, f: (r) => (r.started ? new Date(r.started * 1000).toLocaleString("ro-RO") : "—") },
+      { k: "_", t: "", cls: "actions", f: (r) => `<button class="small danger" data-kill="${r.pid}" data-name="${esc(r.name)}">Oprește</button>` },
+    ], { sort: "cpu", dir: -1 });
+    this.$("#q").addEventListener("input", () => this.show());
+    this.root.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-kill]");
+      if (!b) return;
+      if (!(await confirmBox(`Oprești procesul <b>${esc(b.dataset.name)}</b> (PID ${b.dataset.kill})?`, "Oprește"))) return;
+      await act(() => post(`/api/processes/${b.dataset.kill}/kill`), "Proces oprit.").catch(() => {});
+      this.refresh();
+    });
+  },
+  show() {
+    const q = this.$("#q").value.toLowerCase();
+    const rows = (this.rows || []).filter((r) => !q || r.name.toLowerCase().includes(q) || r.user.toLowerCase().includes(q) || String(r.pid) === q);
+    this.$("#cnt").textContent = `${rows.length} procese`;
+    this.t.render(this.$("#t"), rows);
+  },
+  async refresh() { this.rows = await api("/api/processes"); this.show(); },
+};
+
+// ============================================================ APLICAȚIE: Servicii
+apps.servicii = {
+  title: "Servicii", icon: "servicii", w: 1000, h: 620,
+  init() {
+    this.root.classList.add("flex");
+    this.root.innerHTML = `${notWin()}<div class="toolbar"><input type="search" id="q" placeholder="Caută serviciu…">
+        <select id="flt"><option value="">Toate</option><option value="Running">Pornite</option><option value="Stopped">Oprite</option>
+        <option value="autostop">Automate, dar oprite</option></select><button id="rf">Reîmprospătează</button><span class="count" id="cnt"></span></div>
+      <div class="table-wrap grow" id="t"><div class="empty">Se încarcă…</div></div>`;
+    const startName = { Auto: "Automat", Manual: "Manual", Disabled: "Dezactivat" };
+    this.t = makeTable([
+      { k: "display", t: "Nume afișat", f: (r) => `<div class="trunc" title="${esc(r.description || "")}">${esc(r.display)}</div>` },
+      { k: "name", t: "Nume", cls: "mono" },
+      { k: "state", t: "Stare", f: (r) => `<span class="pill ${r.state === "Running" ? "ok" : r.state === "Stopped" ? "muted" : "warn"}">${{ Running: "Pornit", Stopped: "Oprit" }[r.state] || esc(r.state)}</span>` },
+      { k: "start", t: "Pornire", f: (r) => `<select data-mode="${esc(r.name)}">${Object.keys(startName).map((m) => `<option value="${m}" ${r.start === m ? "selected" : ""}>${startName[m]}</option>`).join("")}</select>` },
+      { k: "account", t: "Cont", f: (r) => esc((r.account || "").replace(/^NT AUTHORITY\\/i, "")) },
+      { k: "_", t: "", cls: "actions", f: (r) => r.state === "Running"
+          ? `<button class="small" data-svc="restart" data-n="${esc(r.name)}">Repornește</button><button class="small danger" data-svc="stop" data-n="${esc(r.name)}">Oprește</button>`
+          : `<button class="small" data-svc="start" data-n="${esc(r.name)}">Pornește</button>` },
+    ], { sort: "display", dir: 1 });
+    this.$("#q").addEventListener("input", () => this.show());
+    this.$("#flt").addEventListener("change", () => this.show());
+    this.$("#rf").addEventListener("click", () => this.refresh(true));
+    this.root.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-svc]");
+      if (!b) return;
+      const a = b.dataset.svc, n = b.dataset.n;
+      if (a === "stop" && !(await confirmBox(`Oprești serviciul <b>${esc(n)}</b>?`, "Oprește"))) return;
+      b.disabled = true;
+      await act(() => post("/api/services/action", { name: n, action: a }), "Gata.").catch(() => {});
+      this.refresh(true);
+    });
+    this.root.addEventListener("change", async (e) => {
+      const s = e.target.closest("[data-mode]");
+      if (!s) return;
+      const mode = { Auto: "Automatic", Manual: "Manual", Disabled: "Disabled" }[s.value];
+      await act(() => post("/api/services/action", { name: s.dataset.mode, action: "startup", mode }), "Mod de pornire schimbat.").catch(() => {});
+      this.refresh(true);
+    });
+  },
+  show() {
+    const q = this.$("#q").value.toLowerCase(), f = this.$("#flt").value;
+    const rows = (this.rows || []).filter((r) =>
+      (!q || r.name.toLowerCase().includes(q) || (r.display || "").toLowerCase().includes(q)) &&
+      (!f || (f === "autostop" ? r.start === "Auto" && r.state !== "Running" : r.state === f)));
+    this.$("#cnt").textContent = `${rows.length} servicii`;
+    this.t.render(this.$("#t"), rows);
+  },
+  async refresh(force = false) {
+    try { this.rows = await api("/api/services" + (force ? "?force=true" : "")); this.show(); }
+    catch (e) { this.$("#t").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  },
+};
+
+// ============================================================ APLICAȚIE: Firewall
+apps.firewall = {
+  title: "Firewall", icon: "firewall", w: 1120, h: 680,
+  init() {
+    this.root.classList.add("flex");
+    this.root.innerHTML = `${notWin()}<div class="cards" id="prof"></div>
+      <div class="toolbar" style="margin-top:12px"><input type="search" id="q" placeholder="Caută (nume, port, program, IP)…">
+        <select id="dir"><option value="">Ambele direcții</option><option value="Inbound">Intrare</option><option value="Outbound">Ieșire</option></select>
+        <select id="en"><option value="True">Active</option><option value="">Toate</option><option value="False">Inactive</option></select>
+        <select id="ac"><option value="">Permite + Blochează</option><option value="Allow">Permite</option><option value="Block">Blochează</option></select>
+        <label><input type="checkbox" id="mine"> doar create din panou</label>
+        <button id="rf">Reîmprospătează</button><button class="primary" id="new">+ Regulă nouă</button>
+        <span class="count" id="cnt"></span></div>
+      <div class="table-wrap grow" id="t"><div class="empty">Se încarcă regulile (poate dura câteva secunde)…</div></div>`;
+    const dirName = { Inbound: "Intrare", Outbound: "Ieșire" };
+    this.t = makeTable([
+      { k: "display", t: "Nume", f: (r) => `<div class="trunc" title="${esc(r.group || "")}">${esc(r.display)}</div>` },
+      { k: "enabled", t: "Stare", f: (r) => r.enabled === "True" ? `<span class="pill ok">Activă</span>` : `<span class="pill muted">Inactivă</span>` },
+      { k: "direction", t: "Direcție", f: (r) => dirName[r.direction] || esc(r.direction) },
+      { k: "action", t: "Acțiune", f: (r) => r.action === "Allow" ? `<span class="pill ok">Permite</span>` : `<span class="pill bad">Blochează</span>` },
+      { k: "protocol", t: "Protocol" },
+      { k: "localPort", t: "Port local", cls: "mono" },
+      { k: "remoteAddress", t: "Adresă la distanță", f: (r) => `<div class="trunc mono">${esc(r.remoteAddress)}</div>` },
+      { k: "profile", t: "Profil" },
+      { k: "program", t: "Program", f: (r) => `<div class="trunc" title="${esc(r.program)}">${esc((r.program || "").split("\\").pop())}</div>` },
+      { k: "_", t: "", cls: "actions", f: (r) => (this.protectedName || []).includes(r.name) ? `<span class="pill warn">${r.name.startsWith("ServerManager-Web") ? "site web" : "acces panou"}</span>` :
+          `<button class="small" data-tog="${esc(r.name)}" data-on="${r.enabled === "True" ? 0 : 1}">${r.enabled === "True" ? "Dezactivează" : "Activează"}</button>` +
+          `<button class="small danger" data-del="${esc(r.name)}">Șterge</button>` },
+    ], { sort: "display", dir: 1, limit: 1500 });
+    ["q", "dir", "en", "ac", "mine"].forEach((id) => this.$("#" + id).addEventListener(id === "q" ? "input" : "change", () => this.show()));
+    this.$("#rf").addEventListener("click", () => this.refresh(true));
+    this.$("#new").addEventListener("click", () => this.newRule());
+    this.root.addEventListener("click", async (e) => {
+      const t = e.target.closest("[data-tog]"), d = e.target.closest("[data-del]"), lg = e.target.closest("[data-log]");
+      const find = (n) => (this.rows || []).find((r) => r.name === n) || {};
+      if (t) {
+        const r = find(t.dataset.tog);
+        await act(() => post("/api/firewall/rule/toggle", { name: r.name, display: r.display, enable: t.dataset.on === "1" }), "Regulă actualizată.").catch(() => {});
+        this.refresh(true);
+      } else if (d) {
+        const r = find(d.dataset.del);
+        if (!(await confirmBox(`Ștergi definitiv regula <b>${esc(r.display)}</b>?`, "Șterge"))) return;
+        await act(() => post("/api/firewall/rule/delete", { name: r.name, display: r.display }), "Regulă ștearsă.").catch(() => {});
+        this.refresh(true);
+      } else if (lg) {
+        await act(() => post("/api/firewall/logging", { enable: lg.dataset.log === "1" }), "Setare salvată.").catch(() => {});
+        this.refresh(true);
+      }
+    });
+  },
+  show() {
+    const q = this.$("#q").value.toLowerCase(), dir = this.$("#dir").value, en = this.$("#en").value, ac = this.$("#ac").value, mine = this.$("#mine").checked;
+    const rows = (this.rows || []).filter((r) =>
+      (!dir || r.direction === dir) && (!en || r.enabled === en) && (!ac || r.action === ac) && (!mine || r.name.startsWith("SM-")) &&
+      (!q || [r.display, r.localPort, r.program, r.remoteAddress, r.group].some((x) => (x || "").toLowerCase().includes(q))));
+    this.$("#cnt").textContent = `${rows.length} din ${(this.rows || []).length} reguli`;
+    this.t.render(this.$("#t"), rows);
+  },
+  async refresh(force = false) {
+    try {
+      const d = await api("/api/firewall/rules" + (force ? "?force=true" : ""));
+      this.rows = d.rules; this.protectedName = d.protected;
+      const pn = { Domain: "Domeniu", Private: "Privat", Public: "Public" };
+      const anyLog = d.profiles.some((p) => p.logBlocked === "True");
+      this.$("#prof").innerHTML = d.profiles.map((p) => `<div class="card"><div class="label">Profil ${pn[p.name] || esc(p.name)}</div>
+        <div style="margin:6px 0">${p.enabled === "True" ? '<span class="pill ok">Activ</span>' : '<span class="pill bad">OPRIT</span>'}</div>
+        <div class="sub">Intrare: ${p.inbound === "Allow" ? "permite" : "blochează"} · Ieșire: ${p.outbound === "Block" ? "blochează" : "permite"}</div></div>`).join("") +
+        `<div class="card"><div class="label">Jurnal conexiuni blocate</div><div style="margin:6px 0">${anyLog ? '<span class="pill ok">Pornit</span>' : '<span class="pill muted">Oprit</span>'}</div>
+        <button class="small" data-log="${anyLog ? 0 : 1}">${anyLog ? "Oprește" : "Pornește"} jurnalizarea</button></div>`;
+      this.show();
+    } catch (e) { this.$("#t").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  },
+  newRule() {
+    const m = modal("Regulă nouă de firewall", `
+      <div class="form-row"><label>Nume</label><input id="r_display" placeholder="ex: Permite SQL din birou"></div>
+      <div class="form-row"><label>Direcție</label><select id="r_direction"><option value="Inbound">Intrare (spre server)</option><option value="Outbound">Ieșire (de pe server)</option></select></div>
+      <div class="form-row"><label>Acțiune</label><select id="r_action"><option value="Allow">Permite</option><option value="Block">Blochează</option></select></div>
+      <div class="form-row"><label>Protocol</label><select id="r_protocol"><option>TCP</option><option>UDP</option><option value="Any">Oricare</option></select></div>
+      <div class="form-row"><label>Port local</label><input id="r_localPort" placeholder="ex: 3389 sau 80,443 sau 5000-5100"></div>
+      <div class="form-row"><span></span><div class="hint">Gol = orice port.</div></div>
+      <div class="form-row"><label>Adresă la distanță</label><input id="r_remoteAddress" placeholder="ex: 86.120.10.5 sau 192.168.1.0/24 sau LocalSubnet"></div>
+      <div class="form-row"><span></span><div class="hint">Gol = de oriunde. Pentru acces din afară, restrânge la IP-urile tale.</div></div>
+      <div class="form-row"><label>Profil</label><select id="r_profile"><option value="Any">Toate</option><option>Domain</option><option>Private</option><option>Public</option></select></div>
+      <div class="form-row"><label>Program (opțional)</label><input id="r_program" placeholder="C:\\Program Files\\...\\app.exe"></div>`,
+      `<button data-x="no">Anulează</button><button class="primary" data-x="ok">Creează</button>`);
+    m.addEventListener("click", async (e) => {
+      const x = e.target.dataset.x;
+      if (x === "no") return m.remove();
+      if (x !== "ok") return;
+      const v = (k) => $("#r_" + k, m).value.trim();
+      const body = { display: v("display"), direction: v("direction"), action: v("action"), protocol: v("protocol"),
+        localPort: v("localPort") || "Any", remoteAddress: v("remoteAddress") || "Any", profile: v("profile"), program: v("program") };
+      try { await act(() => post("/api/firewall/rule", body), "Regulă creată."); m.remove(); this.refresh(true); } catch {}
+    });
+  },
+};
+
+// ============================================================ APLICAȚIE: Trafic și acces (cu meniu lateral)
+apps.trafic = {
+  title: "Trafic și acces", icon: "trafic", w: 1080, h: 700, every: 3000, tab: "trafic",
+  tabs: [["trafic", "Trafic"], ["conex", "Porturi și conexiuni"], ["logon", "Autentificări Windows"], ["blocked", "Blocări firewall"]],
+  init() {
+    this.root.classList.add("split");
+    this.root.innerHTML = `<div class="side"><div class="sh">Rețea</div>${this.tabs.slice(0, 2).map(this.link, this).join("")}
+      <div class="sh">Securitate</div>${this.tabs.slice(2).map(this.link, this).join("")}</div><div class="content" id="body"></div>`;
+    this.root.addEventListener("click", async (e) => {
+      const tb = e.target.closest("[data-tab]");
+      if (tb) { this.switchTab(tb.dataset.tab); return; }
+      const bl = e.target.closest("[data-block]");
+      if (bl) {
+        if (!(await confirmBox(`Blochezi complet IP-ul <b>${esc(bl.dataset.block)}</b> în firewall (toate porturile, intrare)?`, "Blochează"))) return;
+        await act(() => post("/api/firewall/block-ip", { ip: bl.dataset.block }), "IP blocat.").catch(() => {});
+      }
+      const lg = e.target.closest("[data-log]");
+      if (lg) { await act(() => post("/api/firewall/logging", { enable: true }), "Jurnalizare pornită.").catch(() => {}); this.refresh(); }
+    });
+    this.switchTab(this.tab, false);
+  },
+  link([k, t]) { return `<a data-tab="${k}" class="${this.tab === k ? "active" : ""}">${t}</a>`; },
+  switchTab(k, load = true) {
+    this.tab = k;
+    this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
+    this.$("#body").classList.toggle("flex", k === "conex");
+    this["init_" + k]();
+    if (load) this.refresh();
+  },
+  refresh() { return this["refresh_" + this.tab]?.(); },
+  tick() { if (this.tab === "trafic" || this.tab === "conex") return this.refresh(); },
+  onResize() { if (this.tab === "trafic") this.refresh(); },
+
+  init_trafic() {
+    this.$("#body").innerHTML = `
+      <div class="chart"><div class="head"><b>Trafic total (ultimele 30 min)</b><span><i class="dot" style="background:var(--rx)"></i>Primit</span><span><i class="dot" style="background:var(--tx)"></i>Trimis</span></div><canvas id="cn" style="height:180px"></canvas></div>
+      <h2>Plăci de rețea</h2><div class="table-wrap" id="nics"></div>`;
+    this.tn = makeTable([
+      { k: "name", t: "Placă" }, { k: "ips", t: "IP", f: (r) => `<span class="mono">${esc(r.ips.join(", "))}</span>` },
+      { k: "up", t: "Stare", f: (r) => r.up ? '<span class="pill ok">Conectată</span>' : '<span class="pill muted">Deconectată</span>' },
+      { k: "speed", t: "Viteză", num: true, f: (r) => (r.speed ? r.speed + " Mbps" : "—") },
+      { k: "rx", t: "↓ acum", num: true, f: (r) => rate(r.rx) }, { k: "tx", t: "↑ acum", num: true, f: (r) => rate(r.tx) },
+      { k: "rx_total", t: "↓ total", num: true, f: (r) => bytes(r.rx_total) }, { k: "tx_total", t: "↑ total", num: true, f: (r) => bytes(r.tx_total) },
+    ], { sort: "rx", dir: -1 });
+  },
+  async refresh_trafic() {
+    const [n, h] = await Promise.all([api("/api/network"), api("/api/history")]);
+    if (this.tab !== "trafic") return;
+    drawChart(this.$("#cn"), [{ data: h.rx, color: "#1a73d9" }, { data: h.tx, color: "#9a55e0" }], { fmt: (v) => bytes(v, 0) + "/s" });
+    this.tn.render(this.$("#nics"), n.nics);
+  },
+
+  init_conex() {
+    this.$("#body").innerHTML = `<h2>Porturi deschise (ce ascultă serverul)</h2><div class="table-wrap" id="lis" style="max-height:38%;flex:none"></div>
+      <h2>Conexiuni active</h2><div class="toolbar"><label><input type="checkbox" id="extOnly" checked> doar cu adrese din internet</label><span class="count" id="ccnt"></span></div>
+      <div class="table-wrap grow" id="est"></div>`;
+    this.tl = makeTable([
+      { k: "proto", t: "Protocol" }, { k: "port", t: "Port", num: true }, { k: "local", t: "Adresă", cls: "mono" },
+      { k: "public", t: "Expus", f: (r) => r.public ? '<span class="pill warn">toate interfețele</span>' : '<span class="pill muted">doar local</span>' },
+      { k: "process", t: "Proces" }, { k: "pid", t: "PID", num: true },
+    ], { sort: "port", dir: 1 });
+    this.te = makeTable([
+      { k: "process", t: "Proces" }, { k: "local", t: "Local", cls: "mono" }, { k: "remote", t: "La distanță", cls: "mono" },
+      { k: "external", t: "Tip", f: (r) => r.external ? '<span class="pill warn">Internet</span>' : '<span class="pill muted">Rețea locală</span>' },
+      { k: "_", t: "", cls: "actions", f: (r) => r.external ? `<button class="small danger" data-block="${esc(r.remote_ip)}">Blochează IP</button>` : "" },
+    ], { sort: "process", dir: 1 });
+    this.$("#extOnly").addEventListener("change", () => this.showEst());
+  },
+  showEst() {
+    const rows = (this.net?.established || []).filter((r) => !this.$("#extOnly").checked || r.external);
+    this.$("#ccnt").textContent = `${rows.length} conexiuni`;
+    this.te.render(this.$("#est"), rows);
+  },
+  async refresh_conex() {
+    const n = await api("/api/network");
+    if (this.tab !== "conex") return;
+    this.net = n;
+    this.tl.render(this.$("#lis"), n.listening);
+    this.showEst();
+  },
+
+  init_logon() {
+    this.$("#body").innerHTML = `${notWin()}<div class="toolbar">Perioada: <select id="hrs"><option value="24">ultimele 24 h</option><option value="72">3 zile</option><option value="168">7 zile</option></select>
+      <select id="okf"><option value="">Toate</option><option value="0">Doar eșuate</option><option value="1">Doar reușite</option></select><button id="rf">Reîmprospătează</button></div>
+      <div class="cards" id="lc"></div>
+      <div class="grid2" style="margin-top:12px"><div class="box"><h2>IP-uri cu cele mai multe eșecuri</h2><div id="tip"></div></div>
+      <div class="box"><h2>Utilizatori încercați</h2><div id="tus"></div></div></div>
+      <h2>Evenimente</h2><div class="table-wrap" id="ev"><div class="empty">Se încarcă…</div></div>`;
+    this.tev = makeTable([
+      { k: "time", t: "Ora", f: (r) => fmtTime(r.time), cls: "mono" },
+      { k: "ok", t: "Rezultat", f: (r) => r.ok ? '<span class="pill ok">Reușit</span>' : '<span class="pill bad">Eșuat</span>' },
+      { k: "user", t: "Utilizator", f: (r) => esc((r.domain && r.domain !== "-" ? r.domain + "\\" : "") + (r.user || "")) },
+      { k: "ip", t: "IP", cls: "mono" }, { k: "type_name", t: "Tip" },
+    ], { sort: "time", dir: -1 });
+    this.$("#hrs").addEventListener("change", () => this.refresh());
+    this.$("#okf").addEventListener("change", () => this.showLogon());
+    this.$("#rf").addEventListener("click", () => this.refresh());
+  },
+  showLogon() {
+    const f = this.$("#okf").value;
+    this.tev.render(this.$("#ev"), (this.logon?.events || []).filter((e) => f === "" || String(+e.ok) === f));
+  },
+  async refresh_logon() {
+    try {
+      const d = await api("/api/access/logons?hours=" + this.$("#hrs").value);
+      if (this.tab !== "logon") return;
+      this.logon = d;
+      this.$("#lc").innerHTML = `<div class="card"><div class="label">Autentificări eșuate</div><div class="value" style="color:${d.failed_count ? "var(--bad)" : "inherit"}">${d.failed_count}</div></div>
+        <div class="card"><div class="label">Autentificări reușite (rețea / RDP)</div><div class="value">${d.ok_count}</div></div>`;
+      this.$("#tip").innerHTML = d.top_failed_ips.length ? `<table>${d.top_failed_ips.map((x) => `<tr><td class="mono">${esc(x.ip)}</td><td class="num">${x.count}</td>
+        <td class="actions">${x.ip && x.ip !== "-" ? `<button class="small danger" data-block="${esc(x.ip)}">Blochează</button>` : ""}</td></tr>`).join("")}</table>` : `<div class="empty">Niciun eșec.</div>`;
+      this.$("#tus").innerHTML = d.top_failed_users.length ? `<table>${d.top_failed_users.map((x) => `<tr><td>${esc(x.user)}</td><td class="num">${x.count}</td></tr>`).join("")}</table>` : `<div class="empty">—</div>`;
+      this.showLogon();
+    } catch (e) { this.$("#ev").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  },
+
+  init_blocked() {
+    this.$("#body").innerHTML = `${notWin()}<div id="bwarn"></div><div class="grid2"><div class="box"><h2>IP-uri blocate cel mai des</h2><div id="bip"></div></div>
+      <div class="box"><h2>Porturi țintite</h2><div id="bport"></div></div></div>
+      <h2>Ultimele conexiuni blocate</h2><div class="table-wrap" id="bl"><div class="empty">Se încarcă…</div></div>`;
+    this.tb = makeTable([
+      { k: "time", t: "Ora", cls: "mono" }, { k: "src", t: "De la", cls: "mono" }, { k: "sport", t: "Port sursă", num: true },
+      { k: "dst", t: "Către", cls: "mono" }, { k: "dport", t: "Port", num: true }, { k: "proto", t: "Protocol" },
+      { k: "dir", t: "Direcție", f: (r) => r.dir === "RECEIVE" ? "Intrare" : r.dir === "SEND" ? "Ieșire" : "" },
+    ], { sort: "time", dir: -1 });
+  },
+  async refresh_blocked() {
+    try {
+      const d = await api("/api/access/blocked");
+      if (this.tab !== "blocked") return;
+      this.$("#bwarn").innerHTML = d.logging ? "" : `<div class="notice">Jurnalizarea conexiunilor blocate este oprită, deci nu avem date. <button class="small" data-log="1">Pornește jurnalizarea</button></div>`;
+      this.$("#bip").innerHTML = d.top_ips.length ? `<table>${d.top_ips.map((x) => `<tr><td class="mono">${esc(x.ip)}</td><td class="num">${x.count}</td><td class="actions"><button class="small danger" data-block="${esc(x.ip)}">Blochează permanent</button></td></tr>`).join("")}</table>` : `<div class="empty">—</div>`;
+      this.$("#bport").innerHTML = d.top_ports.length ? `<table>${d.top_ports.map((x) => `<tr><td class="mono">${esc(x.port)}</td><td class="num">${x.count}</td></tr>`).join("")}</table>` : `<div class="empty">—</div>`;
+      this.tb.render(this.$("#bl"), d.recent);
+    } catch (e) { this.$("#bl").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  },
+};
+
+// ============================================================ APLICAȚIE: Fișiere (cu dosarele în stânga)
+apps.fisiere = {
+  title: "Fișiere", icon: "fisiere", w: 960, h: 620, path: null,
+  init() {
+    this.root.classList.add("split");
+    this.root.innerHTML = `<div class="side" id="roots"><div class="sh">Dosare</div></div>
+      <div class="content flex"><div class="toolbar"><button id="up" title="Dosarul părinte">↑</button><div class="crumbs" id="crumbs"></div>
+        <button id="mk">Creează dosar</button><button class="primary" id="ul">Încarcă</button><input type="file" id="fi" multiple hidden>
+        <label class="muted" title="Fișiere și dosare ascunse sau de sistem"><input type="checkbox" id="shh"> ascunse</label></div>
+      <div class="table-wrap grow" id="t"><div class="empty">Se încarcă…</div></div></div>`;
+    this.t = makeTable([
+      { k: "name", t: "Nume", sv: (r) => (r.dir ? "0" : "1") + r.name.toLowerCase(),
+        f: (r) => `<span class="${r.hidden ? "hid" : ""}">` + (r.dir ? `<span class="file-name" data-open-dir="${esc(r.name)}">${folderIco}${esc(r.name)}</span>` : `<span>${fileIco}${esc(r.name)}</span>`) +
+          (r.protected ? ` <span class="pill muted" title="${esc(r.protected)}">sistem</span>` : "") + `</span>` },
+      { k: "size", t: "Mărime", num: true, f: (r) => (r.dir ? "" : bytes(r.size)) },
+      { k: "modified", t: "Modificat", cls: "mono", f: (r) => esc(r.modified.replace("T", " ")) },
+      { k: "_", t: "", cls: "actions", f: (r) => (r.dir ? "" : (/\.(html?|css|js|json|txt|md|xml|csv|ini|cfg|conf|log|ps1|bat|cmd|py|lsp|svg|ya?ml)$/i.test(r.name) || r.name === "Caddyfile" ? `<button class="small" data-edit="${esc(r.name)}">Editează</button>` : "") + `<button class="small" data-dl="${esc(r.name)}">Descarcă</button>`) +
+          (r.protected ? "" : `<button class="small" data-ren="${esc(r.name)}">Redenumește</button><button class="small danger" data-rm="${esc(r.name)}" data-dir="${r.dir ? 1 : 0}">Șterge</button>`) },
+    ], { sort: "name", dir: 1, empty: "Dosar gol." });
+    this.$("#shh").checked = store.get("show_hidden", false);
+    this.$("#shh").addEventListener("change", (e) => { store.set("show_hidden", e.target.checked); this.show(); });
+    const join = (n) => this.path.replace(/[\\/]+$/, "") + (this.path.includes("\\") ? "\\" : "/") + n;
+    this.$("#up").addEventListener("click", () => this.parent && this.load(this.parent));
+    this.$("#mk").addEventListener("click", async () => {
+      const n = await promptBox("Creează dosar", "Nume");
+      if (!n) return;
+      await act(() => post("/api/files/mkdir", { folder: this.path, name: n }), "Dosar creat.").catch(() => {});
+      this.load(this.path);
+    });
+    this.$("#ul").addEventListener("click", () => this.$("#fi").click());
+    this.$("#fi").addEventListener("change", async (e) => {
+      for (const file of e.target.files) {
+        const fd = new FormData();
+        fd.append("folder", this.path); fd.append("file", file);
+        toast(`Se încarcă ${file.name}…`);
+        await act(() => api("/api/files/upload", { method: "POST", body: fd }), `${file.name} încărcat.`).catch(() => {});
+      }
+      e.target.value = "";
+      this.load(this.path);
+    });
+    this.root.addEventListener("dblclick", (e) => { const o = e.target.closest("[data-open-dir]"); if (o) this.load(join(o.dataset.openDir)); });
+    this.root.addEventListener("click", async (e) => {
+      const o = e.target.closest("[data-open-dir]"), dl = e.target.closest("[data-dl]"), rn = e.target.closest("[data-ren]"), rm = e.target.closest("[data-rm]");
+      const cr = e.target.closest("[data-crumb]"), rt = e.target.closest("[data-root]"), ed = e.target.closest("[data-edit]");
+      if (ed) editFile(join(ed.dataset.edit));
+      else if (rt) this.load(rt.dataset.root);
+      else if (cr) this.load(cr.dataset.crumb);
+      else if (o) this.load(join(o.dataset.openDir));
+      else if (dl) location.href = "/api/files/download?path=" + encodeURIComponent(join(dl.dataset.dl));
+      else if (rn) {
+        const n = await promptBox("Redenumește", "Nume nou", rn.dataset.ren);
+        if (!n || n === rn.dataset.ren) return;
+        await act(() => post("/api/files/rename", { path: join(rn.dataset.ren), name: n }), "Redenumit.").catch(() => {});
+        this.load(this.path);
+      } else if (rm) {
+        const what = rm.dataset.dir === "1" ? `dosarul <b>${esc(rm.dataset.rm)}</b> cu TOT conținutul lui` : `fișierul <b>${esc(rm.dataset.rm)}</b>`;
+        if (!(await confirmBox(`Ștergi definitiv ${what}? Nu trece prin Coșul de reciclare.`, "Șterge"))) return;
+        await act(() => post("/api/files/delete", { path: join(rm.dataset.rm) }), "Șters.").catch(() => {});
+        this.load(this.path);
+      }
+    });
+  },
+  async refresh() {
+    const roots = await api("/api/files/roots");
+    this.roots = roots;
+    this.$("#roots").innerHTML = `<div class="sh">Dosare</div>` + roots.map((r) => `<a data-root="${esc(r.path)}" title="liber ${bytes(r.free)}">${driveIco}${esc(r.path)}</a>`).join("");
+    if (!roots.length) { this.$("#t").innerHTML = `<div class="empty">Niciun dosar permis. Editează „file_roots” în data/config.json.</div>`; return; }
+    if (this.goto) { this.path = this.goto; this.goto = null; }
+    const ok = this.path && roots.some((r) => this.path.startsWith(r.path.replace(/[\\/]+$/, "")));
+    this.load(ok ? this.path : roots[0].path);
+  },
+  show() {
+    const all = this.$("#shh").checked;
+    this.t.render(this.$("#t"), (this.items || []).filter((r) => all || !r.hidden));
+  },
+  async load(p) {
+    try {
+      const d = await api("/api/files/list?path=" + encodeURIComponent(p));
+      this.path = d.path; this.parent = d.parent;
+      const root = this.roots.map((r) => r.path).filter((r) => d.path.startsWith(r.replace(/[\\/]+$/, ""))).sort((a, b) => b.length - a.length)[0] || d.path;
+      this.root.querySelectorAll("[data-root]").forEach((a) => a.classList.toggle("active", a.dataset.root === root));
+      const sep = d.path.includes("\\") ? "\\" : "/";
+      const rel = d.path.slice(root.replace(/[\\/]+$/, "").length).split(/[\\/]/).filter(Boolean);
+      let acc = root.replace(/[\\/]+$/, "");
+      this.$("#crumbs").innerHTML = `<a data-crumb="${esc(root)}">${esc(root)}</a>` + rel.map((part) => { acc += sep + part; return ` ${sep} <a data-crumb="${esc(acc)}">${esc(part)}</a>`; }).join("");
+      this.$("#up").disabled = !d.parent;
+      this.items = d.items;
+      this.show();
+    } catch (e) { toast(e.message, true); }
+  },
+};
+
+// ============================================================ APLICAȚIE: Backup
+apps.backup = {
+  title: "Backup", icon: "backup", w: 1020, h: 620, every: 4000,
+  init() {
+    this.root.innerHTML = `<div class="toolbar"><button class="primary" id="new">+ Creează job</button></div>
+      <div class="notice info">Fiecare job creează o arhivă .zip a dosarului sursă în destinație, la ora și în zilele alese, și păstrează ultimele N arhive.
+      Pentru siguranță reală, destinația ar trebui să fie pe alt disc sau pe un NAS (ex: <span class="mono">\\\\NAS\\backup</span>).</div>
+      <div class="table-wrap" id="jobs"></div>
+      <h2>Istoric</h2><div class="table-wrap" id="hist" style="max-height:300px"></div>`;
+    const dn = ["Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du"];
+    const st = (s) => s === "ok" ? '<span class="pill ok">Reușit</span>' : s === "warning" ? '<span class="pill warn">Cu avertismente</span>' : s === "error" ? '<span class="pill bad">Eșuat</span>' : '<span class="pill muted">—</span>';
+    this.tj = makeTable([
+      { k: "name", t: "Nume" }, { k: "source", t: "Sursă", cls: "mono" }, { k: "dest", t: "Destinație", cls: "mono" },
+      { k: "time", t: "Program", f: (r) => `${esc(r.time)} · ${r.days.length === 7 ? "zilnic" : r.days.map((d) => dn[d]).join(", ")}${r.enabled ? "" : ' <span class="pill muted">oprit</span>'}` },
+      { k: "keep", t: "Păstrează", num: true },
+      { k: "last_run", t: "Ultima rulare", f: (r) => r.running ? `<span class="pill warn">rulează… ${r.running.files} fișiere, ${bytes(r.running.bytes)}</span>` : `${fmtTime(r.last_run)} ${st(r.last_status)}` },
+      { k: "_", t: "", cls: "actions", f: (r) => `<button class="small" data-run="${r.id}" ${r.running ? "disabled" : ""}>Rulează acum</button><button class="small" data-edit="${r.id}">Editează</button><button class="small danger" data-deljob="${r.id}">Șterge</button>` },
+    ], { sort: "name", dir: 1, empty: "Niciun job de backup. Apasă „+ Creează job”." });
+    this.th = makeTable([
+      { k: "started", t: "Pornit", f: (r) => fmtTime(r.started), cls: "mono" }, { k: "name", t: "Job" },
+      { k: "trigger", t: "Declanșat" }, { k: "status", t: "Rezultat", f: (r) => st(r.status) + (r.error ? ` <span title="${esc(r.error)}">ⓘ</span>` : "") },
+      { k: "files", t: "Fișiere", num: true }, { k: "size", t: "Mărime arhivă", num: true, f: (r) => bytes(r.size) },
+      { k: "duration", t: "Durată", num: true, f: (r) => r.duration + " s" },
+      { k: "file", t: "Arhivă", f: (r) => `<div class="trunc mono" title="${esc(r.file)}">${esc(r.file.split(/[\\/]/).pop())}</div>` },
+    ], { sort: "started", dir: -1, empty: "Nicio rulare încă." });
+    this.$("#new").addEventListener("click", () => this.edit());
+    this.root.addEventListener("click", async (e) => {
+      const r = e.target.closest("[data-run]"), ed = e.target.closest("[data-edit]"), dl = e.target.closest("[data-deljob]");
+      if (r) { await act(() => post(`/api/backup/job/${r.dataset.run}/run`), "Backup pornit.").catch(() => {}); this.refresh(); }
+      if (ed) this.edit(this.jobs.find((j) => j.id === ed.dataset.edit));
+      if (dl) {
+        if (!(await confirmBox("Ștergi jobul? Arhivele deja create rămân pe disc.", "Șterge"))) return;
+        await act(() => post(`/api/backup/job/${dl.dataset.deljob}/delete`), "Job șters.").catch(() => {});
+        this.refresh();
+      }
+    });
+  },
+  async refresh() {
+    const d = await api("/api/backup/jobs");
+    this.jobs = d.jobs;
+    this.tj.render(this.$("#jobs"), d.jobs);
+    this.th.render(this.$("#hist"), d.history);
+  },
+  edit(j = {}) {
+    const days = j.days || [0, 1, 2, 3, 4, 5, 6];
+    const m = modal(j.id ? "Editează job" : "Job nou de backup", `
+      <div class="form-row"><label>Nume</label><input id="b_name" value="${esc(j.name || "")}" placeholder="ex: Lucrari"></div>
+      <div class="form-row"><label>Dosar sursă</label><input id="b_source" value="${esc(j.source || "")}" placeholder="D:\\Lucrari"></div>
+      <div class="form-row"><label>Destinație</label><input id="b_dest" value="${esc(j.dest || "")}" placeholder="E:\\Backup sau \\\\NAS\\backup"></div>
+      <div class="form-row"><label>Ora</label><input id="b_time" type="time" value="${esc(j.time || "02:00")}"></div>
+      <div class="form-row"><label>Zile</label><div class="days">${["Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du"].map((d, i) => `<label><input type="checkbox" value="${i}" ${days.includes(i) ? "checked" : ""}>${d}</label>`).join("")}</div></div>
+      <div class="form-row"><label>Păstrează ultimele</label><input id="b_keep" type="number" min="1" max="365" value="${j.keep || 7}"></div>
+      <div class="form-row"><label>Activ</label><input id="b_enabled" type="checkbox" ${j.enabled === false ? "" : "checked"} style="justify-self:start"></div>`,
+      `<button data-x="no">Anulează</button><button class="primary" data-x="ok">Salvează</button>`);
+    m.addEventListener("click", async (e) => {
+      const x = e.target.dataset.x;
+      if (x === "no") return m.remove();
+      if (x !== "ok") return;
+      const body = { id: j.id, name: $("#b_name", m).value, source: $("#b_source", m).value, dest: $("#b_dest", m).value,
+        time: $("#b_time", m).value, keep: +$("#b_keep", m).value, enabled: $("#b_enabled", m).checked,
+        days: [...m.querySelectorAll(".days input:checked")].map((c) => +c.value) };
+      try { await act(() => post("/api/backup/job", body), "Job salvat."); m.remove(); this.refresh(); } catch {}
+    });
+  },
+};
+
+// ============================================================ APLICAȚIE: Jurnal panou
+apps.jurnal = {
+  title: "Jurnal", icon: "jurnal", w: 900, h: 560,
+  init() {
+    this.root.classList.add("flex");
+    this.root.innerHTML = `<div class="toolbar"><input type="search" id="q" placeholder="Caută în jurnal…"><button id="rf">Reîmprospătează</button><span class="count" id="cnt"></span></div><div class="table-wrap grow" id="au"></div>`;
+    this.ta = makeTable([
+      { k: "time", t: "Ora", f: (r) => fmtTime(r.time), cls: "mono" }, { k: "user", t: "Utilizator" }, { k: "ip", t: "IP", cls: "mono" },
+      { k: "action", t: "Acțiune" }, { k: "detail", t: "Detalii", f: (r) => `<div class="trunc" title="${esc(r.detail)}">${esc(r.detail)}</div>` },
+      { k: "ok", t: "Rezultat", f: (r) => r.ok ? '<span class="pill ok">OK</span>' : '<span class="pill bad">Eșuat</span>' },
+    ], { sort: "time", dir: -1 });
+    this.$("#q").addEventListener("input", () => this.show());
+    this.$("#rf").addEventListener("click", () => this.refresh());
+  },
+  show() {
+    const q = this.$("#q").value.toLowerCase();
+    const rows = (this.rows || []).filter((r) => !q || [r.user, r.ip, r.action, r.detail].some((x) => (x || "").toLowerCase().includes(q)));
+    this.$("#cnt").textContent = `${rows.length} intrări`;
+    this.ta.render(this.$("#au"), rows);
+  },
+  async refresh() { this.rows = await api("/api/audit"); this.show(); },
+};
+
+// ============================================================ editor de text (fișiere)
+async function editFile(path) {
+  let f;
+  try { f = await api("/api/files/text?path=" + encodeURIComponent(path)); } catch (e) { return toast(e.message, true); }
+  const name = path.split(/[\\/]/).pop();
+  const m = modal(`Editează: ${name}`, `<div class="ed-path mono">${esc(f.path)} · ${esc(f.encoding)}</div><textarea class="editor" spellcheck="false"></textarea>`,
+    `<span class="ed-hint">Ctrl+S salvează</span><button data-x="no">Închide</button><button class="primary" data-x="ok">Salvează</button>`, "wide");
+  const ta = $("textarea", m);
+  ta.value = f.text;
+  let dirty = false, modified = f.modified;
+  ta.addEventListener("input", () => (dirty = true));
+  ta.addEventListener("keydown", (e) => {
+    if (e.key === "Tab") { e.preventDefault(); ta.setRangeText("  ", ta.selectionStart, ta.selectionEnd, "end"); dirty = true; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
+  });
+  const save = async () => {
+    try {
+      const r = await act(() => post("/api/files/text", { path: f.path, text: ta.value, encoding: f.encoding, bom: f.bom, modified }), "Salvat.");
+      modified = r.modified; dirty = false;
+    } catch {}
+  };
+  m.addEventListener("click", async (e) => {
+    const x = e.target.dataset.x;
+    if (x === "ok") save();
+    if (x === "no" && (!dirty || (await confirmBox("Ai modificări nesalvate. Închizi fără să salvezi?", "Închide")))) m.remove();
+  });
+  ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0;
+}
+
+// ============================================================ APLICAȚIE: Site web
+apps.site = {
+  title: "Site web", icon: "site", w: 1080, h: 700, every: 15000, tab: "prez",
+  tabs: [["prez", "Prezentare"], ["viz", "Vizitatori"], ["oferte", "Cereri de ofertă"], ["pub", "Publicare și fișiere"], ["set", "Setări"]],
+  init() {
+    this.root.classList.add("split");
+    this.root.innerHTML = `<div class="side"><div class="sh">Site</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}<b class="sbadge" id="sb_${k}" hidden></b></a>`).join("")}</div><div class="content" id="body"></div>`;
+    this.root.addEventListener("click", async (e) => {
+      const tb = e.target.closest("[data-tab]");
+      if (tb) return this.switchTab(tb.dataset.tab);
+      const c = e.target.closest("[data-ctl]");
+      if (c) {
+        const a = c.dataset.ctl;
+        if (a === "stop" && !(await confirmBox("Oprești serverul web? Site-ul nu va mai fi accesibil până îl pornești din nou.", "Oprește"))) return;
+        c.disabled = true;
+        await act(() => post("/api/site/control", { action: a }), { start: "Server web pornit.", stop: "Server web oprit.", restart: "Server web repornit.", reload: "Configurație reîncărcată." }[a]).catch(() => {});
+        setTimeout(() => this.refresh(), 1500);
+      }
+      const of = e.target.closest("[data-offer]");
+      if (of) {
+        const [id, a] = of.dataset.offer.split(":");
+        if (a === "delete" && !(await confirmBox("Ștergi definitiv această cerere?", "Șterge"))) return;
+        await act(() => post(`/api/site/offers/${id}/${a}`)).catch(() => {});
+        this.refresh(); widgets.site();
+      }
+      const rs = e.target.closest("[data-restore]");
+      if (rs) {
+        if (!(await confirmBox(`Revii la versiunea <b>${esc(rs.dataset.restore)}</b>? Versiunea actuală se salvează automat înainte.`, "Restaurează"))) return;
+        await act(() => post("/api/site/restore", { name: rs.dataset.restore }), "Versiune restaurată.").catch(() => {});
+        this.refresh();
+      }
+      if (e.target.closest("[data-openfiles]")) { apps.fisiere.goto = this.ov?.root; if (WM.wins.fisiere) closeWin("fisiere"); openApp("fisiere"); }
+      if (e.target.closest("[data-gotab]")) this.switchTab(e.target.closest("[data-gotab]").dataset.gotab);
+    });
+    this.switchTab(this.tab, false);
+  },
+  switchTab(k, load = true) {
+    this.tab = k;
+    this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
+    this["init_" + k]();
+    if (load) this.refresh();
+  },
+  async refresh() {
+    this.ov = await api("/api/site/overview");
+    const b = this.root.querySelector("#sb_oferte");
+    if (b) { b.hidden = !this.ov.offers_new; b.textContent = this.ov.offers_new; }
+    return this["refresh_" + this.tab]?.();
+  },
+  onResize() { if (this.tab === "viz") this.drawViz(); },
+
+  // ---------- prezentare
+  init_prez() {
+    this.$("#body").innerHTML = `${IS_WIN ? "" : notWin()}<div id="pstate"></div>
+      <div class="cards" id="pcards" style="margin-top:12px"></div>
+      <div class="grid2" style="margin-top:12px"><div class="box"><h2>Certificat HTTPS</h2><div id="pcert" class="muted">Se verifică…</div></div>
+      <div class="box"><h2>Domeniu (DNS)</h2><div id="pdns" class="muted">Se verifică…</div></div></div>`;
+    api("/api/site/health").then((h) => this.showHealth(h)).catch((e) => (this.$("#pcert").textContent = e.message));
+  },
+  refresh_prez() {
+    const o = this.ov;
+    const state = !o.installed ? `<span class="pill warn">Neinstalat</span>` : o.running ? `<span class="pill ok">Pornit</span>` : `<span class="pill bad">Oprit</span>`;
+    this.$("#pstate").innerHTML = `<div class="site-head">
+        <div class="globe">${icon("site")}</div>
+        <div class="sh-main"><a class="site-link" href="https://${esc(o.domain)}" target="_blank" rel="noopener">${esc(o.domain)} ↗</a>
+          <div class="muted">Server web: ${state} ${o.aliases.length ? `· redirecționează și ${o.aliases.map(esc).join(", ")}` : ""}</div></div>
+        <div class="sh-btns">${!o.installed ? `<span class="muted">Rulează <b>instalare-site.ps1</b> pe server.</span>` : o.running
+          ? `<button data-ctl="reload">Reîncarcă config.</button><button data-ctl="restart">Repornește</button><button class="danger" data-ctl="stop">Oprește</button>`
+          : `<button class="primary" data-ctl="start">Pornește</button>`}</div></div>
+      ${o.installed && !o.running ? `<div class="notice" style="margin-top:12px">Serverul web este oprit — site-ul nu este accesibil din internet.</div>` : ""}`;
+    this.$("#pcards").innerHTML = `
+      <div class="card"><div class="label">Vizitatori azi</div><div class="value">${o.today.visitors}</div><div class="sub">${o.today.views} pagini văzute</div></div>
+      <div class="card"><div class="label">Vizitatori 7 zile</div><div class="value">${o.week.visitors}</div><div class="sub">${o.week.views} pagini văzute</div></div>
+      <div class="card" data-gotab="oferte" style="cursor:pointer"><div class="label">Cereri de ofertă noi</div><div class="value" style="color:${o.offers_new ? "var(--accent)" : "inherit"}">${o.offers_new}</div><div class="sub">${o.offers_total} în total</div></div>
+      <div class="card"><div class="label">Fișiere site</div><div class="value">${o.site.files}</div><div class="sub">${bytes(o.site.size)} · modificat ${esc(o.site.modified.replace("T", " "))}</div></div>`;
+  },
+  showHealth(h) {
+    const c = h.cert;
+    this.$("#pcert").innerHTML = c.ok
+      ? `<div class="kv" style="margin:0"><span>Emis de</span><span>${esc(c.issuer)} ${c.valid ? '<span class="pill ok">valid</span>' : '<span class="pill warn">provizoriu</span>'}</span>
+         <span>Expiră</span><span>${esc(c.expires)} (în ${c.days} zile)</span></div>
+         <p class="muted" style="margin:8px 0 0">Se reînnoiește automat cu ~30 de zile înainte de expirare.</p>`
+      : `<span class="pill muted">Indisponibil</span><p class="muted" style="margin:8px 0 0">Serverul web nu răspunde pe portul 443 sau certificatul nu a fost încă emis. Certificatul se obține automat după ce domeniul indică spre acest server.</p>`;
+    const d = h.dns;
+    this.$("#pdns").innerHTML = `<div class="muted" style="margin-bottom:6px">IP public server: <b class="mono">${esc(d.public_ip || "necunoscut")}</b></div>` +
+      `<table>${d.domains.map((x) => `<tr><td class="mono">${esc(x.domain)}</td><td class="mono">${esc(x.ips.join(", ") || "—")}</td><td>${x.ok ? '<span class="pill ok">corect</span>' : '<span class="pill warn">nu indică spre server</span>'}</td></tr>`).join("")}</table>` +
+      (d.domains.some((x) => !x.ok) ? `<p class="muted" style="margin:8px 0 0">La registrar, setează înregistrări <b>A</b> pentru ${d.domains.map((x) => esc(x.domain)).join(" și ")} cu ${d.public_ip ? `IP-ul <b class="mono">${esc(d.public_ip)}</b>` : "IP-ul public al serverului"}. Nu modifica înregistrările MX (email).</p>` : "");
+  },
+
+  // ---------- vizitatori
+  init_viz() {
+    this.$("#body").innerHTML = `<div class="toolbar">Perioada: <select id="vd"><option value="7">7 zile</option><option value="30" selected>30 de zile</option><option value="90">90 de zile</option><option value="365">un an</option></select><span class="count" id="vtot"></span></div>
+      <div class="chart"><div class="head"><b>Vizitatori pe zi</b><span><i class="dot" style="background:#1a73d9"></i>Vizitatori unici</span><span><i class="dot" style="background:#20a66a"></i>Pagini văzute</span></div><canvas id="vc" style="height:170px"></canvas></div>
+      <div class="grid3" style="margin-top:12px"><div class="box"><h2>Pagini populare</h2><div id="vp"></div></div><div class="box"><h2>De unde vin</h2><div id="vs"></div></div><div class="box"><h2>Dispozitive</h2><div id="vdv"></div></div></div>
+      <h2>Ultimele vizite</h2><div class="table-wrap" id="vr" style="max-height:320px"></div>
+      <h2>Adrese inexistente cerute (404)</h2><p class="muted" style="margin:-4px 0 8px">Multe încercări pe adrese ca /wp-admin sau /.env sunt roboți care caută vulnerabilități — sunt normale și inofensive pentru un site static.</p><div id="v404"></div>`;
+    this.$("#vd").addEventListener("change", () => this.refresh());
+    this.tr = makeTable([
+      { k: "time", t: "Ora", f: (r) => fmtTime(r.time), cls: "mono" }, { k: "page", t: "Pagină", cls: "mono" },
+      { k: "source", t: "Sursă" }, { k: "device", t: "Dispozitiv" }, { k: "ip", t: "IP", cls: "mono" },
+    ], { sort: "time", dir: -1, empty: "Nicio vizită încă." });
+  },
+  async refresh_viz() {
+    const d = await api("/api/site/stats?days=" + this.$("#vd").value);
+    if (this.tab !== "viz") return;
+    this.vs = d;
+    this.$("#vtot").textContent = `${d.period.visitors} vizitatori · ${d.period.views} pagini · ${bytes(d.period.bytes)} transferați`;
+    const list = (arr, k, v) => arr.length ? `<table>${arr.map((x) => `<tr><td class="${k === "page" || k === "path" ? "mono" : ""}">${esc(x[k])}</td><td class="num">${x[v]}</td></tr>`).join("")}</table>` : `<div class="empty">—</div>`;
+    this.$("#vp").innerHTML = list(d.pages, "page", "views");
+    this.$("#vs").innerHTML = list(d.sources, "source", "views");
+    this.$("#vdv").innerHTML = list(d.devices, "device", "views");
+    this.$("#v404").innerHTML = list(d.notfound, "path", "count");
+    this.tr.render(this.$("#vr"), d.recent);
+    if (!d.has_logs) this.$("#vtot").textContent = "Încă nu există date — apar după primele vizite pe site.";
+    this.drawViz();
+  },
+  drawViz() {
+    if (!this.vs) return;
+    const cv = this.$("#vc");
+    drawChart(cv, [{ data: this.vs.series.map((x) => x.views), color: "#20a66a" }, { data: this.vs.series.map((x) => x.visitors), color: "#1a73d9" }], { fmt: (v) => Math.round(v) });
+  },
+
+  // ---------- cereri de ofertă
+  init_oferte() {
+    this.$("#body").innerHTML = `<div class="toolbar"><select id="of"><option value="">Toate</option><option value="new">Necitite</option></select><span class="count" id="ocnt"></span></div><div id="olist"></div>`;
+    this.$("#of").addEventListener("change", () => this.showOffers());
+  },
+  async refresh_oferte() { this.offers = await api("/api/site/offers"); if (this.tab === "oferte") this.showOffers(); },
+  showOffers() {
+    const f = this.$("#of").value;
+    const rows = (this.offers || []).filter((o) => !f || !o.read);
+    this.$("#ocnt").textContent = `${rows.length} cereri`;
+    this.$("#olist").innerHTML = rows.length ? rows.map((o) => `<div class="offer ${o.read ? "" : "new"}">
+        <div class="o-head"><b>${esc(o.name)}</b>${o.read ? "" : '<span class="pill" style="background:var(--accent);color:#fff">nouă</span>'}<span class="muted">${fmtTime(o.time)}</span>
+          <span class="o-btns"><button class="small" data-offer="${o.id}:${o.read ? "unread" : "read"}">${o.read ? "Marchează necitită" : "Marchează citită"}</button><button class="small danger" data-offer="${o.id}:delete">Șterge</button></span></div>
+        <div class="o-meta"><a href="tel:${esc(o.phone.replace(/\s/g, ""))}">📞 ${esc(o.phone)}</a>${o.email ? `<a href="mailto:${esc(o.email)}?subject=${encodeURIComponent("Ofertă eSurvey – " + o.service)}">✉ ${esc(o.email)}</a>` : ""}<span class="pill">${esc(o.service)}</span></div>
+        ${o.message ? `<div class="o-msg">${esc(o.message)}</div>` : ""}</div>`).join("") : `<div class="empty">Nicio cerere${f ? " necitită" : ""}. Cererile trimise din formularul de pe site apar aici.</div>`;
+  },
+
+  // ---------- publicare
+  init_pub() {
+    this.$("#body").innerHTML = `<div class="box"><h2>Publică o versiune nouă</h2>
+        <p class="muted" style="margin:0 0 10px">Încarcă o arhivă <b>.zip</b> cu tot site-ul (trebuie să conțină <span class="mono">index.html</span>). Versiunea actuală se salvează automat înainte, ca să poți reveni oricând.</p>
+        <div class="toolbar" style="margin:0"><input type="file" id="zf" accept=".zip"><button class="primary" id="dep">Publică</button></div></div>
+      <div class="box" style="margin-top:12px"><h2>Fișierele site-ului</h2><p class="muted" style="margin:0 0 10px" id="proot"></p>
+        <button data-openfiles="1">Deschide în Fișiere (poți edita paginile direct)</button></div>
+      <h2>Versiuni salvate</h2><div class="table-wrap" id="ver"></div>`;
+    this.tv = makeTable([
+      { k: "created", t: "Data", f: (r) => esc(r.created.replace("T", " ")), cls: "mono" },
+      { k: "name", t: "Arhivă", cls: "mono" }, { k: "size", t: "Mărime", num: true, f: (r) => bytes(r.size) },
+      { k: "_", t: "", cls: "actions", f: (r) => `<button class="small" data-restore="${esc(r.name)}">Restaurează</button>` },
+    ], { sort: "created", dir: -1, empty: "Nicio versiune salvată încă. Se creează automat la fiecare publicare." });
+    this.$("#dep").addEventListener("click", async () => {
+      const f = this.$("#zf").files[0];
+      if (!f) return toast("Alege mai întâi arhiva .zip.", true);
+      if (!(await confirmBox(`Publici <b>${esc(f.name)}</b> ca site nou? Versiunea actuală se salvează automat.`, "Publică"))) return;
+      const fd = new FormData(); fd.append("file", f);
+      try { const r = await act(() => api("/api/site/deploy", { method: "POST", body: fd })); toast(`Publicat: ${r.files} fișiere.`); this.$("#zf").value = ""; this.refresh(); } catch {}
+    });
+  },
+  async refresh_pub() {
+    this.$("#proot").innerHTML = `Dosar: <span class="mono">${esc(this.ov.root)}</span> · ${this.ov.site.files} fișiere, ${bytes(this.ov.site.size)}`;
+    this.tv.render(this.$("#ver"), await api("/api/site/versions"));
+  },
+
+  // ---------- setări
+  init_set() {
+    this.$("#body").innerHTML = `<div class="box" style="max-width:720px"><h2>Domeniu și certificat</h2>
+      <div class="form-row"><label>Adresa principală</label><input id="s_dom"></div>
+      <div class="form-row"><label>Redirecționate spre ea</label><input id="s_al"></div>
+      <div class="form-row"><span></span><div class="hint">Separate prin virgulă, ex: esurvey.ro</div></div>
+      <div class="form-row"><label>Email pentru certificat</label><input id="s_em"></div>
+      <div class="form-row"><span></span><div class="hint">Let's Encrypt trimite aici avertizări doar dacă reînnoirea automată eșuează.</div></div>
+      <div class="form-row"><label>IP public (opțional)</label><input id="s_ip" placeholder="se detectează automat"></div>
+      <div class="toolbar" style="justify-content:flex-end;margin:6px 0 0"><button id="s_cf">Vezi configurația Caddy</button><button class="primary" id="s_save">Salvează și aplică</button></div></div>`;
+    this.$("#s_save").addEventListener("click", async () => {
+      const body = { domain: this.$("#s_dom").value, aliases: this.$("#s_al").value.split(",").map((x) => x.trim()).filter(Boolean), email: this.$("#s_em").value, public_ip: this.$("#s_ip").value };
+      await act(() => post("/api/site/settings", body), "Setări salvate și aplicate.").catch(() => {});
+    });
+    this.$("#s_cf").addEventListener("click", async () => {
+      const d = await api("/api/site/caddyfile");
+      modal("Configurația serverului web (Caddyfile)", `<textarea class="editor" readonly spellcheck="false">${esc(d.text)}</textarea>`, `<button data-x="no">Închide</button>`, "wide")
+        .addEventListener("click", (e) => { if (e.target.dataset.x) e.currentTarget.remove(); });
+    });
+  },
+  refresh_set() {
+    const o = this.ov;
+    if (document.activeElement?.closest?.(".box") && this.$("#s_dom").value) return; // nu suprascrie ce scrii
+    this.$("#s_dom").value = o.domain; this.$("#s_al").value = o.aliases.join(", "); this.$("#s_em").value = o.email; this.$("#s_ip").value = o.public_ip_cfg;
+  },
+};
+
+// ============================================================ APLICAȚIE: Securitate
+apps.securitate = {
+  title: "Securitate", icon: "securitate", w: 1060, h: 720, tab: "check", every: 20000,
+  tick() { if (this.tab !== "check") return this.refresh(); },
+  tabs: [["check", "Verificare sistem"], ["ab", "Blocare automată"], ["acc", "Cont și sesiuni"]],
+  init() {
+    this.root.classList.add("split");
+    this.root.innerHTML = `<div class="side"><div class="sh">Securitate</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}</div><div class="content" id="body"></div>`;
+    this.root.addEventListener("click", async (e) => {
+      const tb = e.target.closest("[data-tab]");
+      if (tb) return this.switchTab(tb.dataset.tab);
+      const fx = e.target.closest("[data-fix]");
+      if (fx) {
+        const c = this.data.checks.find((x) => x.fix === fx.dataset.fix);
+        const warn = c.fix_warning ? `<div class="notice" style="margin:10px 0 0">${esc(c.fix_warning)}</div>` : "";
+        if (!(await confirmBox(`Aplic: <b>${esc(c.fix_label)}</b>?${warn}`, "Aplică"))) return;
+        fx.disabled = true; fx.textContent = "Se aplică…";
+        await act(() => post("/api/security/fix", { fix: c.fix }), "Aplicat.").catch(() => {});
+        this.refresh(true);
+      }
+      const ub = e.target.closest("[data-unblock]");
+      if (ub) {
+        if (!(await confirmBox(`Deblochezi IP-ul <b>${esc(ub.dataset.unblock)}</b>?`, "Deblochează"))) return;
+        await act(() => post("/api/security/unblock", { ip: ub.dataset.unblock }), "IP deblocat.").catch(() => {});
+        this.refresh();
+      }
+      const rv = e.target.closest("[data-revoke]");
+      if (rv) {
+        const all = rv.dataset.revoke === "*";
+        if (!(await confirmBox(all ? "Închizi toate celelalte sesiuni? Cei conectați vor trebui să se autentifice din nou." : "Închizi această sesiune?", "Închide"))) return;
+        await act(() => post("/api/account/sessions/revoke", all ? { all_others: true } : { id: rv.dataset.revoke }), "Sesiune închisă.").catch(() => {});
+        this.refresh();
+      }
+    });
+    this.switchTab(this.tab, false);
+  },
+  switchTab(k, load = true) {
+    this.tab = k;
+    this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
+    this["init_" + k]();
+    if (load) this.refresh();
+  },
+  refresh(force) { return this["refresh_" + this.tab]?.(force); },
+
+  // ---------- verificare
+  init_check() {
+    this.$("#body").innerHTML = `${notWin()}<div class="sec-head"><div class="score" id="score">…</div><div style="flex:1"><b id="stitle">Se verifică sistemul…</b><div class="muted" id="ssub">Poate dura câteva secunde.</div></div>
+      <button id="rerun">Verifică din nou</button></div><div id="clist" style="margin-top:12px"></div>`;
+    this.$("#rerun").addEventListener("click", () => this.refresh(true));
+  },
+  async refresh_check(force) {
+    try {
+      const d = await api("/api/security/checks" + (force ? "?force=true" : ""));
+      if (this.tab !== "check") return;
+      this.data = d;
+      const lvl = d.bad ? "bad" : d.warn ? "warn" : "ok";
+      this.$("#score").className = "score " + lvl;
+      this.$("#score").textContent = d.score;
+      this.$("#stitle").textContent = d.bad ? `${d.bad} probleme importante, ${d.warn} recomandări` : d.warn ? `${d.warn} recomandări` : "Totul arată bine";
+      this.$("#ssub").textContent = `Verificat la ${fmtTime(d.time)} · scor din 100`;
+      const ic = { ok: "✓", warn: "!", bad: "✕", info: "i" };
+      this.$("#clist").innerHTML = d.checks.map((c) => `<div class="check ${c.status}">
+          <div class="cic">${ic[c.status]}</div>
+          <div class="cmain"><b>${esc(c.title)}</b><div class="cdet">${esc(c.detail)}</div><div class="cwhy">${esc(c.why)}</div></div>
+          ${c.fix ? `<button class="${c.status === "bad" ? "primary" : ""}" data-fix="${c.fix}">${esc(c.fix_label)}</button>` : ""}</div>`).join("");
+    } catch (e) {
+      this.$("#stitle").textContent = "Verificarea nu a putut rula"; this.$("#ssub").textContent = e.message; this.$("#score").textContent = "—";
+    }
+  },
+
+  // ---------- blocare automată
+  init_ab() {
+    this.$("#body").innerHTML = `${notWin()}<div class="box"><h2>Setări</h2>
+        <div class="form-row"><label>Blocare automată</label><label class="sw"><input type="checkbox" id="ab_en"> activă</label></div>
+        <div class="form-row"><label>Blochează după</label><div><input id="ab_th" type="number" min="3" style="width:80px"> autentificări eșuate în <input id="ab_win" type="number" min="1" style="width:80px"> minute</div></div>
+        <div class="form-row"><label>Durata blocării</label><div><input id="ab_h" type="number" min="0" style="width:80px"> ore <span class="muted">(0 = permanent)</span></div></div>
+        <div class="form-row"><label>Lista albă</label><input id="ab_wl" placeholder="ex: 86.120.10.5, 82.76.0.0/16"></div>
+        <div class="form-row"><span></span><div class="hint">IP-urile din rețeaua locală și cele cu sesiune deschisă în panou nu sunt blocate niciodată.</div></div>
+        <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="ab_save">Salvează</button></div></div>
+      <div class="muted" id="ab_stat" style="margin:10px 2px"></div>
+      <h2>IP-uri blocate acum</h2><div class="table-wrap" id="ab_bl"></div>
+      <h2>Sub observație (eșecuri în fereastra curentă)</h2><div id="ab_watch"></div>
+      <h2>Istoric</h2><div class="table-wrap" id="ab_hist" style="max-height:260px"></div>`;
+    this.tbl = makeTable([
+      { k: "ip", t: "IP", cls: "mono" }, { k: "reason", t: "Motiv" }, { k: "since", t: "Din", f: (r) => fmtTime(r.since), cls: "mono" },
+      { k: "expires", t: "Până la", f: (r) => (r.expires ? fmtTime(r.expires) : "permanent"), cls: "mono" }, { k: "by", t: "De către" },
+      { k: "_", t: "", cls: "actions", f: (r) => `<button class="small" data-unblock="${esc(r.ip)}">Deblochează</button>` },
+    ], { sort: "since", dir: -1, empty: "Niciun IP blocat." });
+    this.thi = makeTable([
+      { k: "time", t: "Ora", f: (r) => fmtTime(r.time), cls: "mono" }, { k: "ip", t: "IP", cls: "mono" },
+      { k: "action", t: "Acțiune", f: (r) => r.action === "blocat" ? '<span class="pill bad">blocat</span>' : '<span class="pill ok">deblocat</span>' },
+      { k: "reason", t: "Motiv" }, { k: "by", t: "De către" },
+    ], { sort: "time", dir: -1, empty: "Nimic încă." });
+    this.$("#ab_save").addEventListener("click", async () => {
+      const body = { enabled: this.$("#ab_en").checked, threshold: +this.$("#ab_th").value, window_minutes: +this.$("#ab_win").value,
+        block_hours: +this.$("#ab_h").value, whitelist: this.$("#ab_wl").value };
+      await act(() => post("/api/security/autoblock", body), "Setări salvate.").catch(() => {});
+      this.refresh();
+    });
+  },
+  async refresh_ab() {
+    const d = await api("/api/security/autoblock");
+    if (this.tab !== "ab") return;
+    const c = d.config;
+    if (!this.abLoaded) {
+      this.$("#ab_en").checked = c.enabled; this.$("#ab_th").value = c.threshold; this.$("#ab_win").value = c.window_minutes;
+      this.$("#ab_h").value = c.block_hours; this.$("#ab_wl").value = c.whitelist.join(", ");
+      this.abLoaded = true;
+    }
+    this.$("#ab_stat").innerHTML = d.status.last_error ? `<span style="color:var(--bad)">Eroare la ultima verificare: ${esc(d.status.last_error)}</span>`
+      : d.status.last_run ? `Ultima verificare: ${fmtTime(d.status.last_run)} (se verifică în fiecare minut).` : "";
+    this.tbl.render(this.$("#ab_bl"), d.blocked);
+    this.thi.render(this.$("#ab_hist"), d.history);
+    this.$("#ab_watch").innerHTML = d.status.watching.length ? `<table>${d.status.watching.map((w) => `<tr><td class="mono">${esc(w.ip)}</td><td class="num">${w.count} / ${c.threshold}</td></tr>`).join("")}</table>` : `<div class="empty">Nicio încercare eșuată recentă.</div>`;
+  },
+
+  // ---------- cont și sesiuni
+  init_acc() {
+    this.abLoaded = false;
+    this.$("#body").innerHTML = `<h2>Sesiuni active în panou</h2><div class="table-wrap" id="ss"></div>
+      <div class="toolbar" style="margin-top:8px"><button class="danger" data-revoke="*">Închide toate celelalte sesiuni</button></div>
+      <div class="box" style="max-width:620px;margin-top:16px"><h2>Schimbă parola</h2>
+        <div class="form-row"><label>Parola actuală</label><input type="password" id="pw_cur" autocomplete="current-password"></div>
+        <div class="form-row"><label>Parola nouă</label><input type="password" id="pw_new" autocomplete="new-password"></div>
+        <div class="form-row"><label>Repetă parola nouă</label><input type="password" id="pw_new2" autocomplete="new-password"></div>
+        <div class="form-row"><label>Cod 2FA</label><input id="pw_code" inputmode="numeric" maxlength="7"></div>
+        <div class="form-row"><span></span><div class="hint">Minim 12 caractere. După schimbare, celelalte sesiuni sunt închise automat.</div></div>
+        <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="pw_save">Schimbă parola</button></div></div>
+      <div class="notice info" style="margin-top:14px;max-width:620px">Protecții active: blocarea IP-ului și a contului după încercări greșite, închiderea sesiunii după inactivitate și după o durată maximă. Pragurile se schimbă din Setări → Acces și securitate.</div>`;
+    this.tss = makeTable([
+      { k: "user", t: "Utilizator", f: (r) => esc(r.user) + (r.current ? ' <span class="pill ok">sesiunea ta</span>' : "") },
+      { k: "ip", t: "IP", cls: "mono" }, { k: "ua", t: "Browser", f: (r) => `<div class="trunc" title="${esc(r.ua)}">${esc(uaShort(r.ua))}</div>` },
+      { k: "created", t: "Conectat la", num: true, f: (r) => new Date(r.created * 1000).toLocaleString("ro-RO") },
+      { k: "last", t: "Ultima activitate", num: true, f: (r) => new Date(r.last * 1000).toLocaleString("ro-RO") },
+      { k: "_", t: "", cls: "actions", f: (r) => (r.current ? "" : `<button class="small danger" data-revoke="${r.id}">Închide</button>`) },
+    ], { sort: "last", dir: -1 });
+    this.$("#pw_save").addEventListener("click", async () => {
+      const n = this.$("#pw_new").value;
+      if (n !== this.$("#pw_new2").value) return toast("Parolele noi nu coincid.", true);
+      try {
+        await act(() => post("/api/account/password", { current: this.$("#pw_cur").value, new: n, code: this.$("#pw_code").value }), "Parola a fost schimbată.");
+        ["#pw_cur", "#pw_new", "#pw_new2", "#pw_code"].forEach((s) => (this.$(s).value = ""));
+        this.refresh();
+      } catch {}
+    });
+  },
+  async refresh_acc() { const d = await api("/api/account/sessions"); if (this.tab === "acc") this.tss.render(this.$("#ss"), d); },
+};
+function uaShort(ua) {
+  const b = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
+  const os = /Windows/.test(ua) ? "Windows" : /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" : /Mac OS/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "";
+  return os ? `${b} pe ${os}` : b;
+}
+
+// ============================================================ aspect (fundal, titlu, widget-uri)
+let UI = { wallpaper: "albastru", title: "", widgets: true };
+function applyUI(u) {
+  UI = u;
+  const d = $("#desktop");
+  d.className = "desktop" + (u.wallpaper && u.wallpaper !== "albastru" ? " wp-" + u.wallpaper : "");
+  d.style.backgroundImage = u.wallpaper === "custom" ? `url("/ui/wallpaper?v=${Date.now()}")` : "";
+  $("#widgets").style.display = u.widgets === false ? "none" : "";
+  if (u.display_title) $("#hostname").dataset.title = u.display_title;
+}
+const WP_NAMES = { albastru: "Albastru", noapte: "Noapte", zori: "Zori", padure: "Pădure", grafit: "Grafit", ocean: "Ocean" };
+
+function askCode(text) {
+  return new Promise((res) => {
+    const m = modal("Confirmă cu codul 2FA", `<p style="margin:0 0 12px">${text}</p>
+      <div class="form-row"><label>Cod din aplicație</label><input id="cc" inputmode="numeric" maxlength="7" autocomplete="one-time-code"></div>`,
+      `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Confirmă</button>`);
+    const inp = $("#cc", m); inp.focus();
+    const done = (ok) => { m.remove(); res(ok ? inp.value.trim() : null); };
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); });
+    m.addEventListener("click", (e) => { const x = e.target.dataset.x; if (x) done(x === "yes"); });
+  });
+}
+
+// ============================================================ APLICAȚIE: Setări
+apps.setari = {
+  title: "Setări", icon: "setari", w: 980, h: 680, tab: "general",
+  tabs: [["general", "General"], ["users", "Utilizatori"], ["access", "Acces și securitate"], ["roots", "Dosare în Fișiere"], ["update", "Actualizări"], ["system", "Sistem"]],
+  init() {
+    this.root.classList.add("split");
+    this.root.innerHTML = `<div class="side"><div class="sh">Setări</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}</div><div class="content" id="body"></div>`;
+    this.root.addEventListener("click", (e) => { const tb = e.target.closest("[data-tab]"); if (tb) this.switchTab(tb.dataset.tab); });
+    this.switchTab(this.tab);
+  },
+  switchTab(k) {
+    this.tab = k;
+    this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
+    this["init_" + k]();
+    this.refresh();
+  },
+  refresh() { return this["refresh_" + this.tab]?.(); },
+
+  // ---------- general
+  init_general() {
+    this.$("#body").innerHTML = `<div class="box"><h2>Aspect</h2>
+        <div class="form-row"><label>Numele panoului</label><input id="g_title" maxlength="40" placeholder="Server Manager"></div>
+        <div class="form-row"><span></span><div class="hint">Apare în bara de sus, în titlul ferestrei browserului și pe pagina de autentificare (ex: „eSurvey Server”).</div></div>
+        <div class="form-row"><label>Widget-uri în dreapta</label><label class="sw"><input type="checkbox" id="g_w"> afișează</label></div>
+        <h2 style="margin-top:14px">Fundal desktop</h2><div class="wp-grid" id="g_wp"></div>
+        <div class="toolbar" style="margin:0"><input type="file" id="g_file" accept="image/jpeg,image/png,image/webp" hidden><button id="g_up">Folosește o imagine proprie…</button>
+          <span class="muted">JPG, PNG sau WEBP, max 8 MB. Apare și pe pagina de autentificare.</span></div></div>`;
+    this.$("#g_title").addEventListener("change", () => this.saveUI({ title: this.$("#g_title").value }));
+    this.$("#g_w").addEventListener("change", () => this.saveUI({ widgets: this.$("#g_w").checked }));
+    this.$("#g_wp").addEventListener("click", (e) => { const w = e.target.closest("[data-wp]"); if (w) this.saveUI({ wallpaper: w.dataset.wp }); });
+    this.$("#g_up").addEventListener("click", () => this.$("#g_file").click());
+    this.$("#g_file").addEventListener("change", async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const fd = new FormData(); fd.append("file", f);
+      try { applyUI(await act(() => api("/api/settings/wallpaper", { method: "POST", body: fd }), "Fundal schimbat.")); this.refresh(); } catch {}
+      e.target.value = "";
+    });
+  },
+  async saveUI(patch) {
+    try { applyUI(await act(() => post("/api/settings/ui", { ...UI, ...patch }), "Salvat.")); setTitle(); this.refresh(); } catch {}
+  },
+  async refresh_general() {
+    const u = await api("/api/settings/ui");
+    this.$("#g_title").value = u.title; this.$("#g_w").checked = u.widgets !== false;
+    const items = Object.keys(WP_NAMES).map((k) => `<div class="wp-item desktop ${k === "albastru" ? "" : "wp-" + k} ${u.wallpaper === k ? "sel" : ""}" data-wp="${k}"><span>${WP_NAMES[k]}</span></div>`);
+    if (u.custom) items.push(`<div class="wp-item desktop wp-custom ${u.wallpaper === "custom" ? "sel" : ""}" data-wp="custom" style="background-image:url('/ui/wallpaper?v=${Date.now()}')"><span>Imaginea mea</span></div>`);
+    this.$("#g_wp").innerHTML = items.join("");
+  },
+
+  // ---------- utilizatori
+  init_users() {
+    this.$("#body").innerHTML = `<div class="toolbar"><button class="primary" id="u_add">+ Adaugă utilizator</button><button id="u_move">Mută 2FA-ul meu pe alt telefon</button></div>
+      <div class="table-wrap" id="u_t"></div>
+      <div class="notice info" style="margin-top:12px">Toți utilizatorii au acces complet la panou (deci la server). Adaugă doar persoane de încredere, fiecare cu contul și telefonul lui — nu împărțiți același cont.</div>`;
+    this.tu = makeTable([
+      { k: "name", t: "Utilizator", f: (r) => esc(r.name) + (r.me ? ' <span class="pill ok">tu</span>' : "") },
+      { k: "last_login", t: "Ultima autentificare", sv: (r) => r.last_login?.time || "", f: (r) => r.last_login ? `${fmtTime(r.last_login.time)} <span class="muted mono">${esc(r.last_login.ip)}</span>` : "—" },
+      { k: "sessions", t: "Sesiuni active", num: true },
+      { k: "_", t: "", cls: "actions", f: (r) => r.me ? "" : `<button class="small danger" data-udel="${esc(r.name)}">Șterge</button>` },
+    ], { sort: "name", dir: 1 });
+    this.$("#u_add").addEventListener("click", () => this.addUser());
+    this.$("#u_move").addEventListener("click", () => this.moveTotp());
+    this.$("#u_t").addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-udel]"); if (!b) return;
+      const code = await askCode(`Ștergi utilizatorul <b>${esc(b.dataset.udel)}</b>? Sesiunile lui deschise se închid imediat.`);
+      if (!code) return;
+      await act(() => post("/api/settings/users/delete", { username: b.dataset.udel, code }), "Utilizator șters.").catch(() => {});
+      this.refresh();
+    });
+  },
+  async refresh_users() { this.tu.render(this.$("#u_t"), await api("/api/settings/users")); },
+  async addUser() {
+    const code = await askCode("Pentru a adăuga un utilizator, confirmă cu codul tău 2FA.");
+    if (!code) return;
+    let b; try { b = await act(() => post("/api/settings/users/begin", { purpose: "new", code })); } catch { return; }
+    const m = modal("Utilizator nou", `
+      <div class="form-row"><label>Nume utilizator</label><input id="n_u" autocomplete="off" placeholder="ex: andrei"></div>
+      <div class="form-row"><label>Parolă</label><input id="n_p" type="password" autocomplete="new-password"></div>
+      <div class="form-row"><label>Repetă parola</label><input id="n_p2" type="password" autocomplete="new-password"></div>
+      <div class="form-row"><span></span><div class="hint">Minim 12 caractere.</div></div>
+      <div class="qr-box"><div class="qr">${b.qr}</div><div><b>Pe telefonul noului utilizator</b><p class="muted" style="margin:4px 0 10px">Scanează codul cu Google Authenticator, Microsoft Authenticator sau Authy. Sau introdu manual cheia:</p>
+        <span class="secret">${esc(b.secret)}</span>
+        <div class="form-row" style="margin-top:14px;grid-template-columns:120px 1fr"><label>Cod afișat</label><input id="n_c" inputmode="numeric" maxlength="7"></div></div></div>`,
+      `<button data-x="no">Anulează</button><button class="primary" data-x="ok">Creează utilizatorul</button>`, "wide");
+    $("#n_u", m).focus();
+    m.addEventListener("click", async (e) => {
+      const x = e.target.dataset.x;
+      if (x === "no") return m.remove();
+      if (x !== "ok") return;
+      if ($("#n_p", m).value !== $("#n_p2", m).value) return toast("Parolele nu coincid.", true);
+      try {
+        await act(() => post("/api/settings/users/create", { token: b.token, username: $("#n_u", m).value, password: $("#n_p", m).value, new_code: $("#n_c", m).value }), "Utilizator creat.");
+        m.remove(); this.refresh();
+      } catch {}
+    });
+  },
+  async moveTotp() {
+    const code = await askCode("Confirmă cu codul de pe telefonul <b>actual</b>.");
+    if (!code) return;
+    let b; try { b = await act(() => post("/api/settings/users/begin", { purpose: "move", code })); } catch { return; }
+    const m = modal("Mută 2FA pe alt telefon", `<div class="qr-box"><div class="qr">${b.qr}</div><div>
+        <p style="margin:0 0 10px">Scanează codul cu <b>telefonul nou</b>. Sau introdu manual cheia:</p><span class="secret">${esc(b.secret)}</span>
+        <div class="form-row" style="margin-top:14px;grid-template-columns:150px 1fr"><label>Cod de pe telefonul nou</label><input id="m_c" inputmode="numeric" maxlength="7"></div>
+        <p class="muted" style="margin:6px 0 0">După confirmare, codurile de pe telefonul vechi nu mai funcționează, iar celelalte sesiuni ale tale se închid.</p></div></div>`,
+      `<button data-x="no">Anulează</button><button class="primary" data-x="ok">Confirmă</button>`, "wide");
+    $("#m_c", m).focus();
+    m.addEventListener("click", async (e) => {
+      const x = e.target.dataset.x;
+      if (x === "no") return m.remove();
+      if (x !== "ok") return;
+      try { await act(() => post("/api/settings/users/move", { token: b.token, new_code: $("#m_c", m).value }), "2FA mutat pe telefonul nou."); m.remove(); } catch {}
+    });
+  },
+
+  // ---------- acces
+  init_access() {
+    this.$("#body").innerHTML = `<div class="box"><h2>Acces la panou</h2>
+        <div class="form-row"><label>Port</label><input id="a_port" type="number" min="1024" max="65535" style="width:120px"></div>
+        <div class="form-row"><span></span><div class="hint">La schimbarea portului, panoul repornește și te mută automat pe adresa nouă. Regula de firewall se actualizează singură; dacă folosești port forwarding în router, schimbă-l și acolo.</div></div>
+        <div id="a_allow_row"><div class="form-row"><label>Permis de la</label><input id="a_allow" placeholder="LocalSubnet, 86.120.10.5"></div>
+        <div class="form-row"><span></span><div class="hint" id="a_hint"></div></div></div></div>
+      <div class="box" style="margin-top:12px"><h2>Sesiuni</h2>
+        <div class="form-row"><label>Închide după inactivitate</label><div><input id="a_sm" type="number" style="width:90px"> minute</div></div>
+        <div class="form-row"><label>Durata maximă</label><div><input id="a_sh" type="number" style="width:90px"> ore</div></div></div>
+      <div class="box" style="margin-top:12px"><h2>Protecție la ghicirea parolei</h2>
+        <div class="form-row"><label>Pe IP</label><div>după <input id="a_ipf" type="number" style="width:70px"> încercări greșite, IP-ul e blocat <input id="a_ipm" type="number" style="width:70px"> minute</div></div>
+        <div class="form-row"><label>Pe cont</label><div>după <input id="a_acf" type="number" style="width:70px"> încercări greșite în <input id="a_acw" type="number" style="width:70px"> minute, contul e blocat <input id="a_acl" type="number" style="width:70px"> minute</div></div></div>
+      <div class="toolbar" style="justify-content:flex-end;margin-top:12px"><button class="primary" id="a_save">Salvează</button></div>`;
+    this.$("#a_save").addEventListener("click", () => this.saveAccess());
+  },
+  async refresh_access() {
+    const a = await api("/api/settings/access");
+    this.acc = a;
+    const v = { a_port: a.port, a_sm: a.session_minutes, a_sh: a.session_max_hours, a_ipf: a.max_login_failures, a_ipm: a.lockout_minutes,
+      a_acf: a.account_max_failures, a_acw: a.account_window_minutes, a_acl: a.account_lock_minutes };
+    for (const [k, val] of Object.entries(v)) this.$("#" + k).value = val;
+    if (!a.windows || a.allowed === null) { this.$("#a_allow_row").innerHTML = `<p class="muted">Lista de adrese permise se setează din firewall-ul Windows (disponibil doar pe Windows).</p>`; return; }
+    this.$("#a_allow").value = a.allowed || "Any";
+    this.$("#a_hint").innerHTML = `Separate prin virgulă: <b>LocalSubnet</b> (rețeaua biroului), IP-uri fixe, rețele (192.168.1.0/24) sau <b>Any</b> (de oriunde). IP-ul tău acum: <b class="mono">${esc(a.my_ip)}</b> — trebuie să rămână inclus.`;
+  },
+  async saveAccess() {
+    const n = (id) => +this.$("#" + id).value;
+    const body = { port: n("a_port"), session_minutes: n("a_sm"), session_max_hours: n("a_sh"), max_login_failures: n("a_ipf"), lockout_minutes: n("a_ipm"),
+      account_max_failures: n("a_acf"), account_window_minutes: n("a_acw"), account_lock_minutes: n("a_acl") };
+    const al = this.$("#a_allow");
+    if (al && al.value.trim() !== (this.acc.allowed || "Any")) body.allowed = al.value;
+    const portChange = body.port !== this.acc.port;
+    const code = await askCode(portChange ? `Panoul va reporni pe portul <b>${body.port}</b>. Confirmă cu codul 2FA.` : "Confirmă salvarea setărilor de acces cu codul 2FA.");
+    if (!code) return;
+    try {
+      const r = await act(() => post("/api/settings/access", { ...body, code }), "Setări salvate.");
+      if (r.restart) {
+        toast(`Panoul repornește pe portul ${r.port}…`);
+        setTimeout(() => (location.href = `${location.protocol}//${location.hostname}:${r.port}/`), 4000);
+      } else this.refresh();
+    } catch {}
+  },
+
+  // ---------- dosare
+  init_roots() {
+    this.$("#body").innerHTML = `<p class="muted" style="margin-top:0">Alege ce apare în aplicația Fișiere. Dosarul site-ului web apare oricum.</p>
+      <h2>Discuri</h2><div class="drive-list" id="r_dr"></div>
+      <h2>Alte dosare</h2><textarea id="r_cu" class="editor" style="height:110px" placeholder="câte unul pe rând, ex: D:\\Lucrari"></textarea>
+      <div class="toolbar" style="justify-content:flex-end;margin-top:10px"><button class="primary" id="r_save">Salvează</button></div>`;
+    this.$("#r_save").addEventListener("click", async () => {
+      const roots = [...this.root.querySelectorAll("#r_dr input:checked")].map((c) => c.value)
+        .concat(this.$("#r_cu").value.split("\n").map((x) => x.trim()).filter(Boolean));
+      try { await act(() => post("/api/settings/roots", { roots }), "Dosare salvate."); if (WM.wins.fisiere) { closeWin("fisiere"); openApp("fisiere"); focusWin(this.win.id); } } catch {}
+    });
+  },
+  async refresh_roots() {
+    const d = await api("/api/settings/roots");
+    const drv = d.drives.map((x) => x.path);
+    this.$("#r_dr").innerHTML = d.drives.map((x) => `<label><input type="checkbox" value="${esc(x.path)}" ${d.roots.includes(x.path) ? "checked" : ""}>${driveIco}<b>${esc(x.path)}</b> <span class="muted">${esc(x.fs)} · liber ${bytes(x.free)} din ${bytes(x.total)}</span></label>`).join("");
+    this.$("#r_cu").value = d.roots.filter((r) => !drv.includes(r)).join("\n");
+  },
+
+  // ---------- actualizări
+  init_update() {
+    this.$("#body").innerHTML = `<div class="sec-head"><div class="score ok" id="up_ic" style="font-size:16px">…</div><div style="flex:1"><b id="up_t">Se verifică…</b><div class="muted" id="up_s"></div></div>
+        <button id="up_chk">Verifică acum</button></div>
+      <div id="up_res"></div><div id="up_new"></div>
+      <div class="box" style="margin-top:12px"><h2>Sursa actualizărilor (GitHub)</h2>
+        <div class="form-row"><label>Repository</label><input id="up_repo" placeholder="proprietar/nume, ex: igm-esurvey/server-manager"></div>
+        <div class="form-row"><label>Ramura</label><input id="up_br" style="width:160px"></div>
+        <div class="form-row"><label>Token de acces</label><input id="up_tok" type="password" autocomplete="off"></div>
+        <div class="form-row"><span></span><div class="hint" id="up_tokh"></div></div>
+        <div class="form-row"><label>Verificare automată</label><label class="sw"><input type="checkbox" id="up_auto"> de două ori pe zi</label></div>
+        <div class="toolbar" style="justify-content:flex-end;margin:0"><button id="up_save">Salvează sursa</button></div></div>
+      <div class="box" style="margin-top:12px"><h2>Actualizare dintr-o arhivă</h2>
+        <p class="muted" style="margin:0 0 8px">Dacă ai primit managerul ca ServerManager.zip, îl poți instala de aici, fără să-l copiezi pe server.</p>
+        <div class="toolbar" style="margin:0"><input type="file" id="up_zip" accept=".zip"><button id="up_zbtn">Instalează arhiva</button></div></div>
+      <h2>Versiuni anterioare salvate</h2><div class="table-wrap" id="up_bk"></div>`;
+    this.tbk = makeTable([
+      { k: "created", t: "Salvată la", f: (r) => esc(r.created.replace("T", " ")), cls: "mono" },
+      { k: "name", t: "Versiune", f: (r) => esc((r.name.match(/backup_([\d.]+)_/) || [])[1] || r.name) },
+      { k: "size", t: "Mărime", num: true, f: (r) => bytes(r.size) },
+      { k: "_", t: "", cls: "actions", f: (r) => `<button class="small" data-rb="${esc(r.name)}">Revino la aceasta</button>` },
+    ], { sort: "created", dir: -1, empty: "Se creează automat la fiecare actualizare." });
+    this.$("#up_chk").addEventListener("click", async () => { this.$("#up_t").textContent = "Se verifică…"; this.showUpd(await post("/api/update/check").catch((e) => ({ error: e.message }))); });
+    this.$("#up_save").addEventListener("click", async () => {
+      const code = await askCode("Confirmă schimbarea sursei de actualizări.");
+      if (!code) return;
+      const body = { repo: this.$("#up_repo").value, branch: this.$("#up_br").value, token: this.$("#up_tok").value, auto_check: this.$("#up_auto").checked, code };
+      try { await act(() => post("/api/update/source", body), "Sursa a fost salvată."); this.$("#up_tok").value = ""; this.showUpd(await post("/api/update/check")); } catch {}
+    });
+    this.$("#up_zbtn").addEventListener("click", async () => {
+      const f = this.$("#up_zip").files[0];
+      if (!f) return toast("Alege mai întâi arhiva .zip.", true);
+      const code = await askCode(`Instalez <b>${esc(f.name)}</b>. Versiunea actuală se salvează automat, iar managerul repornește.`);
+      if (!code) return;
+      const fd = new FormData(); fd.append("file", f); fd.append("code", code);
+      try { const r = await act(() => api("/api/update/upload", { method: "POST", body: fd })); this.follow(r.version); } catch {}
+    });
+    this.root.addEventListener("click", async (e) => {
+      const go = e.target.closest("[data-upgo]");
+      if (go) {
+        const code = await askCode(`Actualizez managerul la versiunea <b>${esc(go.dataset.upgo)}</b>. Versiunea actuală se salvează automat; dacă cea nouă nu pornește, se revine singur la ea.`);
+        if (!code) return;
+        go.disabled = true; go.textContent = "Se descarcă…";
+        try { const r = await act(() => post("/api/update/github", { code })); this.follow(r.version); } catch { go.disabled = false; go.textContent = "Actualizează acum"; }
+      }
+      const rb = e.target.closest("[data-rb]");
+      if (rb) {
+        const code = await askCode(`Revii la versiunea salvată <b>${esc(rb.dataset.rb)}</b>? Versiunea actuală se salvează înainte.`);
+        if (!code) return;
+        try { await act(() => post("/api/update/rollback", { name: rb.dataset.rb, code })); this.follow(null); } catch {}
+      }
+    });
+  },
+  async refresh_update() { this.showUpd(await api("/api/update/status")); },
+  showUpd(d) {
+    if (!d || this.tab !== "update") return;
+    if (d.error && !d.current) { this.$("#up_t").textContent = d.error; return; }
+    const ic = this.$("#up_ic");
+    ic.className = "score " + (d.update ? "warn" : d.error ? "" : "ok");
+    ic.textContent = d.current;
+    this.$("#up_t").textContent = d.update ? `Versiune nouă disponibilă: ${d.available}` : d.error ? "Nu am putut verifica" : `Ai cea mai nouă versiune (${d.current})`;
+    this.$("#up_s").textContent = d.error ? d.error : d.checked ? `Verificat la ${fmtTime(d.checked)}` : d.source.repo ? "" : "Setează mai jos repository-ul GitHub sau instalează o arhivă.";
+    const r = d.last_result;
+    this.$("#up_res").innerHTML = !r ? "" : r.status === "ok" ? `<div class="notice info" style="margin-top:10px">Ultima actualizare: ${esc(r.from || "?")} → <b>${esc(r.to)}</b>, la ${fmtTime(r.time)}.</div>`
+      : `<div class="notice" style="margin-top:10px"><b>${r.status === "rolled_back" ? "Actualizarea a fost anulată automat" : "Actualizarea a eșuat"}</b> (${fmtTime(r.time)}): ${esc(r.error || "")}</div>`;
+    this.$("#up_new").innerHTML = d.update ? `<div class="box" style="margin-top:12px"><h2>Ce aduce versiunea ${esc(d.available)}</h2>
+        <pre class="chlog">${esc(d.changelog || "—")}</pre><div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" data-upgo="${esc(d.available)}">Actualizează acum</button></div></div>` : "";
+    if (!this.srcLoaded) {
+      this.$("#up_repo").value = d.source.repo; this.$("#up_br").value = d.source.branch; this.$("#up_auto").checked = d.source.auto_check;
+      this.srcLoaded = true;
+    }
+    this.$("#up_tokh").innerHTML = (d.source.has_token ? "<b>Token setat.</b> Lasă gol ca să-l păstrezi. " : "") +
+      "Token GitHub „fine-grained”, cu acces <b>doar la acest repository</b> și permisiunea <b>Contents: Read-only</b>.";
+    this.tbk.render(this.$("#up_bk"), d.backups);
+    setBadge("setari", d.update ? 1 : 0);
+  },
+  follow(version) {
+    const m = modal("Actualizare în curs", `<div class="upd-prog"><div class="spin"></div><div><b id="fp_t">${version ? `Instalez versiunea ${esc(version)}…` : "Revin la versiunea salvată…"}</b><div class="muted" id="fp_s">Nu închide pagina.</div></div></div>`, "");
+    let seenDown = false, tries = 0;
+    const t = setInterval(async () => {
+      tries++;
+      try {
+        const r = await fetch("/api/update/status", { headers: { "X-SM-Request": "1" } });
+        if (r.status === 401) { clearInterval(t); location.reload(); return; }
+        const d = await r.json();
+        if (!d.busy && d.error && !seenDown) { clearInterval(t); m.remove(); toast(d.error, true); this.refresh(); return; }
+        if (seenDown) { clearInterval(t); location.reload(); return; }
+        $("#fp_s", m).textContent = d.step || "…";
+      } catch { seenDown = true; $("#fp_s", m).textContent = "Managerul repornește…"; }
+      if (tries > 120) { clearInterval(t); m.remove(); toast("Durează neobișnuit de mult. Reîncarcă pagina peste un minut.", true); }
+    }, 2000);
+  },
+  // ---------- sistem
+  init_system() {
+    this.$("#body").innerHTML = `<div class="box"><h2>Despre</h2><div class="kv2" id="s_info"></div></div>
+      <div class="box" style="margin-top:12px"><h2>Acțiuni</h2>
+        <div class="toolbar" style="margin:0"><button id="s_rs">Repornește panoul</button><button id="s_cert">Regenerează certificatul HTTPS</button></div>
+        <p class="muted" style="margin:8px 0 0">Repornirea durează câteva secunde; pagina se reîncarcă singură. Certificatul nou e tot autosemnat, deci browserul va cere din nou confirmarea.</p></div>`;
+    this.$("#s_rs").addEventListener("click", async () => {
+      if (!(await confirmBox("Repornești panoul? Durează câteva secunde.", "Repornește"))) return;
+      await act(() => post("/api/settings/restart")).catch(() => {});
+      waitBack();
+    });
+    this.$("#s_cert").addEventListener("click", async () => {
+      const code = await askCode("Generez un certificat HTTPS nou și repornesc panoul.");
+      if (!code) return;
+      try { await act(() => post("/api/settings/cert", { code })); waitBack(); } catch {}
+    });
+  },
+  async refresh_system() {
+    const s = await api("/api/settings/system");
+    this.$("#s_info").innerHTML = `<span>Versiune</span><span>Server Manager ${esc(s.version)}</span><span>Calculator</span><span>${esc(s.hostname)}</span>
+      <span>Sistem de operare</span><span>${esc(s.os)}</span><span>Python</span><span>${esc(s.python)}</span>
+      <span>Pornit la</span><span>${new Date(s.started * 1000).toLocaleString("ro-RO")}</span><span>Port</span><span>${s.port} (${s.tls ? "HTTPS" : "HTTP"})</span>
+      <span>Certificat</span><span>${s.cert ? `expiră ${esc(s.cert.expires)}` : "—"}</span><span>Utilizatori</span><span>${s.users}</span>
+      <span>Dosar</span><span class="mono">${esc(s.folder)}</span><span>Configurație</span><span class="mono">${esc(s.config)}</span>`;
+  },
+};
+function setBadge(id, n) {
+  const b = $("#badge_" + id);
+  if (b) { b.hidden = !n; b.textContent = n; }
+}
+function waitBack() {
+  toast("Panoul repornește…");
+  let tries = 0;
+  const t = setInterval(async () => {
+    tries++;
+    try { const r = await fetch("/api/me", { headers: { "X-SM-Request": "1" } }); if (r.ok || r.status === 401) { clearInterval(t); location.reload(); } } catch {}
+    if (tries > 30) { clearInterval(t); toast("Panoul nu a răspuns încă. Reîncarcă pagina peste câteva momente.", true); }
+  }, 2000);
+}
+function setTitle() {
+  const t = UI.display_title || "Server Manager";
+  document.title = `${t} — ${$("#hostname").textContent || ""}`.replace(/ — $/, "");
+}
+
+// ============================================================ pornire
+api("/api/me").then((me) => {
+  IS_WIN = me.windows;
+  $("#username").textContent = me.user;
+  renderDesktop();
+  api("/api/settings/ui").then((u) => { applyUI(u); setTitle(); }).catch(() => {});
+  const updBadge = () => api("/api/update/status").then((d) => setBadge("setari", d.update ? 1 : 0)).catch(() => {});
+  updBadge(); setInterval(updBadge, 30 * 60 * 1000);
+  widgets.init();
+  try {
+    const prev = JSON.parse(sessionStorage.getItem("sm_prev") || "null");
+    sessionStorage.removeItem("sm_prev");
+    if (prev) toast(`Autentificarea anterioară: ${fmtTime(prev.time)} de la ${prev.ip}. Dacă nu ai fost tu, schimbă parola din Securitate.`);
+  } catch {}
+  for (const id of store.get("open", [])) if (apps[id]) openApp(id);
+});
+window.addEventListener("beforeunload", () => store.set("open", Object.keys(WM.wins)));
+window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });

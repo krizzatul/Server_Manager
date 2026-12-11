@@ -1,0 +1,835 @@
+"""Server Manager — panou web pentru administrarea unui server Windows."""
+import shutil
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import psutil
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import files, runtime, security, settings, updater, website, winops
+from . import auth
+from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
+                   destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
+from .backup import BackupError, backups
+from .config import CONFIG, IS_WINDOWS, STATIC_DIR, load_config, resolve_path
+from .monitor import connections, kill_process, monitor
+
+_started = False
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    global _started
+    if not _started:  # la repornirea din Setări serverul web pornește din nou în același proces
+        _started = True
+        monitor.start()
+        backups.start_scheduler()
+        security.start_autoblock()
+        updater.finish_pending()
+        updater.start_auto_check()
+    yield
+
+
+app = FastAPI(title="Server Manager", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["Content-Security-Policy"] = (
+        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'"
+    )
+    if CONFIG["secure_cookies"]:
+        resp.headers["Strict-Transport-Security"] = "max-age=31536000"
+    if request.url.path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+def _err(e: Exception, status=400):
+    raise HTTPException(status_code=status, detail=str(e))
+
+
+# ============================ PAGINI ============================
+@app.get("/", response_class=HTMLResponse)
+def index(request: Request):
+    if not get_session(request):
+        return RedirectResponse("/login", status_code=302)
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page():
+    return FileResponse(STATIC_DIR / "login.html")
+
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+# ============================ AUTENTIFICARE ============================
+@app.post("/api/login")
+async def api_login(request: Request):
+    ip = client_ip(request)
+    if is_locked(ip):
+        audit("-", "login", "blocat temporar", ip, ok=False)
+        raise HTTPException(429, f"Prea multe încercări. Așteaptă {CONFIG['lockout_minutes']} minute.")
+    d = await request.json()
+    user = str(d.get("username", ""))[:64]
+    if not get_users():
+        raise HTTPException(500, "Nu există niciun utilizator. Rulează configurare.py pe server.")
+    if auth.account_locked(user):
+        register_failure(ip)
+        audit(user, "login", "cont blocat temporar", ip, ok=False)
+        raise HTTPException(429, f"Contul este blocat temporar din cauza prea multor încercări greșite. Încearcă peste {CONFIG.get('account_lock_minutes', 30)} de minute.")
+    if not check_login(user, str(d.get("password", "")), str(d.get("code", ""))):
+        register_failure(ip)
+        auth.register_user_failure(user)
+        audit(user, "login", "date greșite", ip, ok=False)
+        if auth.account_locked(user):
+            audit(user, "cont blocat", f"{CONFIG.get('account_max_failures', 10)} încercări greșite în {CONFIG.get('account_window_minutes', 30)} min", ip, ok=False)
+        raise HTTPException(401, "Utilizator, parolă sau cod 2FA greșit.")
+    clear_failures(ip)
+    token = create_session(user, ip, request.headers.get("user-agent", ""))
+    prev = auth.record_login(user, ip)
+    audit(user, "login", "", ip)
+    resp = JSONResponse({"ok": True, "previous": prev})
+    resp.set_cookie(SESSION_COOKIE, token, httponly=True, secure=CONFIG["secure_cookies"], samesite="strict",
+                    max_age=CONFIG["session_minutes"] * 60)
+    return resp
+
+
+@app.post("/api/logout")
+def api_logout(request: Request, s=Depends(require_user)):
+    destroy_session(s["token"])
+    audit(s["user"], "logout", "", s["ip_now"])
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(SESSION_COOKIE)
+    return resp
+
+
+@app.get("/api/me")
+def api_me(s=Depends(require_user)):
+    return {"user": s["user"], "windows": IS_WINDOWS, "ip": s["ip_now"]}
+
+
+@app.get("/api/account/sessions")
+def api_sessions(s=Depends(require_user)):
+    return auth.list_sessions(s["token"])
+
+
+@app.post("/api/account/sessions/revoke")
+async def api_revoke(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    if d.get("all_others"):
+        n = auth.revoke_sessions(s["user"], keep_token=s["token"])
+        audit(s["user"], "sesiuni închise", f"{n} alte sesiuni", s["ip_now"])
+    else:
+        n = auth.revoke_sessions(s["user"], sid=str(d.get("id", "")))
+        audit(s["user"], "sesiune închisă", str(d.get("id")), s["ip_now"])
+    return {"ok": True, "closed": n}
+
+
+@app.post("/api/account/password")
+async def api_password(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        auth.change_password(s["user"], str(d.get("current", "")), str(d.get("new", "")), str(d.get("code", "")))
+    except ValueError as e:
+        audit(s["user"], "schimbare parolă", str(e), s["ip_now"], ok=False)
+        _err(e)
+    n = auth.revoke_sessions(s["user"], keep_token=s["token"])
+    audit(s["user"], "schimbare parolă", f"reușită; {n} alte sesiuni închise", s["ip_now"])
+    return {"ok": True}
+
+
+# ============================ MONITORIZARE ============================
+@app.get("/api/overview")
+def api_overview(s=Depends(require_user)):
+    return monitor.snapshot()
+
+
+@app.get("/api/history")
+def api_history(s=Depends(require_user)):
+    return monitor.get_history()
+
+
+@app.get("/api/system-errors")
+def api_system_errors(s=Depends(require_user)):
+    try:
+        return winops.system_errors()
+    except winops.WinOpsError as e:
+        _err(e)
+
+
+# ============================ PROCESE ============================
+@app.get("/api/processes")
+def api_processes(s=Depends(require_user)):
+    return monitor.get_processes()
+
+
+@app.post("/api/processes/{pid}/kill")
+def api_kill(pid: int, s=Depends(require_user)):
+    if pid in (0, 4) or pid == psutil.Process().pid:
+        _err(Exception("Acest proces nu poate fi oprit din panou."))
+    try:
+        name = kill_process(pid)
+        audit(s["user"], "proces oprit", f"{name} (PID {pid})", s["ip_now"])
+        return {"ok": True}
+    except psutil.Error as e:
+        audit(s["user"], "proces oprit", f"PID {pid}: {e}", s["ip_now"], ok=False)
+        _err(Exception(f"Nu am putut opri procesul: {e}"))
+
+
+# ============================ SERVICII ============================
+@app.get("/api/services")
+def api_services(force: bool = False, s=Depends(require_user)):
+    try:
+        return winops.list_services(force)
+    except winops.WinOpsError as e:
+        _err(e)
+
+
+@app.post("/api/services/action")
+async def api_service_action(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    name, action = str(d.get("name", "")), str(d.get("action", ""))
+    try:
+        if action == "startup":
+            winops.service_startup(name, str(d.get("mode", "")))
+            detail = f"{name} → pornire {d.get('mode')}"
+        else:
+            winops.service_action(name, action)
+            detail = f"{name} → {action}"
+        audit(s["user"], "serviciu", detail, s["ip_now"])
+        return {"ok": True}
+    except winops.WinOpsError as e:
+        audit(s["user"], "serviciu", f"{name} → {action}: {e}", s["ip_now"], ok=False)
+        _err(e)
+
+
+# ============================ FIREWALL ============================
+@app.get("/api/firewall/rules")
+def api_fw_rules(force: bool = False, s=Depends(require_user)):
+    try:
+        return {"rules": winops.list_firewall_rules(force), "profiles": winops.firewall_profiles(),
+                "protected": winops.protected_rules()}
+    except winops.WinOpsError as e:
+        _err(e)
+
+
+@app.post("/api/firewall/rule")
+async def api_fw_create(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        name = winops.firewall_rule_create(d)
+        audit(s["user"], "firewall: regulă nouă",
+              f"{d.get('display')} | {d.get('direction')} {d.get('action')} {d.get('protocol')} port {d.get('localPort')} de la {d.get('remoteAddress')}",
+              s["ip_now"])
+        return {"ok": True, "name": name}
+    except winops.WinOpsError as e:
+        _err(e)
+
+
+@app.post("/api/firewall/rule/toggle")
+async def api_fw_toggle(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        winops.firewall_rule_toggle(str(d["name"]), bool(d["enable"]))
+        audit(s["user"], "firewall: " + ("activare" if d["enable"] else "dezactivare"), str(d.get("display") or d["name"]), s["ip_now"])
+        return {"ok": True}
+    except winops.WinOpsError as e:
+        _err(e)
+
+
+@app.post("/api/firewall/rule/delete")
+async def api_fw_delete(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        winops.firewall_rule_delete(str(d["name"]))
+        audit(s["user"], "firewall: ștergere", str(d.get("display") or d["name"]), s["ip_now"])
+        return {"ok": True}
+    except winops.WinOpsError as e:
+        _err(e)
+
+
+@app.post("/api/firewall/logging")
+async def api_fw_logging(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        winops.firewall_set_logging(bool(d.get("enable")))
+        audit(s["user"], "firewall: jurnalizare blocări", "pornită" if d.get("enable") else "oprită", s["ip_now"])
+        return {"ok": True}
+    except winops.WinOpsError as e:
+        _err(e)
+
+
+@app.post("/api/firewall/block-ip")
+async def api_block_ip(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    ip = str(d.get("ip", ""))
+    if ip == s["ip_now"]:
+        _err(Exception("Acesta este IP-ul tău actual — te-ai bloca singur."))
+    hours = int(d.get("hours", 0) or 0)
+    try:
+        import ipaddress
+        ipaddress.ip_address(ip)
+        security.block(ip, "blocat manual din panou", 0, hours=hours, by=s["user"])
+        audit(s["user"], "firewall: IP blocat", ip + (f" ({hours} h)" if hours else " (permanent)"), s["ip_now"])
+        return {"ok": True}
+    except ValueError:
+        _err(Exception("IP invalid"))
+    except winops.WinOpsError as e:
+        _err(e)
+
+
+# ============================ SETĂRI ============================
+def _need_code(s, d):
+    if not auth.verify_code(s["user"], str(d.get("code", ""))):
+        audit(s["user"], "setări", "cod 2FA greșit la confirmare", s["ip_now"], ok=False)
+        raise HTTPException(403, "Cod 2FA greșit sau deja folosit. Așteaptă codul următor.")
+
+
+@app.get("/ui/public")
+def ui_public():
+    u = settings.ui()
+    return {"title": u["display_title"], "wallpaper": u["wallpaper"]}
+
+
+@app.get("/ui/wallpaper")
+def ui_wallpaper():
+    p = settings.wallpaper_file()
+    if not p:
+        raise HTTPException(404, "Not Found")
+    return FileResponse(p, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/settings/ui")
+def api_set_ui(s=Depends(require_user)):
+    return settings.ui()
+
+
+@app.post("/api/settings/ui")
+async def api_set_ui_save(request: Request, s=Depends(require_user)):
+    try:
+        u = settings.save_ui(await request.json())
+        audit(s["user"], "setări: aspect", f"fundal {u['wallpaper']}, titlu „{u['title']}”", s["ip_now"])
+        return u
+    except settings.SettingsError as e:
+        _err(e)
+
+
+@app.post("/api/settings/wallpaper")
+async def api_set_wallpaper(request: Request, file: UploadFile = File(...), s=Depends(require_user)):
+    try:
+        u = settings.save_wallpaper(await file.read())
+        audit(s["user"], "setări: fundal propriu", file.filename or "", s["ip_now"])
+        return u
+    except settings.SettingsError as e:
+        _err(e)
+
+
+@app.get("/api/settings/users")
+def api_users(s=Depends(require_user)):
+    return settings.users_list(s["user"])
+
+
+@app.post("/api/settings/users/begin")
+async def api_users_begin(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    purpose = "move" if d.get("purpose") == "move" else "new"
+    _need_code(s, d)
+    return settings.totp_begin(purpose, s["user"] if purpose == "move" else str(d.get("username", "")).strip()[:32])
+
+
+@app.post("/api/settings/users/create")
+async def api_users_create(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        settings.user_create(str(d.get("token", "")), str(d.get("username", "")).strip(), str(d.get("password", "")), str(d.get("new_code", "")))
+        audit(s["user"], "utilizator nou", str(d.get("username")), s["ip_now"])
+        return {"ok": True}
+    except settings.SettingsError as e:
+        _err(e)
+
+
+@app.post("/api/settings/users/delete")
+async def api_users_delete(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    _need_code(s, d)
+    try:
+        n = settings.user_delete(s["user"], str(d.get("username", "")))
+        audit(s["user"], "utilizator șters", f"{d.get('username')} ({n} sesiuni închise)", s["ip_now"])
+        return {"ok": True}
+    except settings.SettingsError as e:
+        _err(e)
+
+
+@app.post("/api/settings/users/move")
+async def api_users_move(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        settings.totp_move(s["user"], str(d.get("token", "")), str(d.get("new_code", "")))
+        n = auth.revoke_sessions(s["user"], keep_token=s["token"])
+        audit(s["user"], "2FA mutat pe alt telefon", f"{n} alte sesiuni închise", s["ip_now"])
+        return {"ok": True}
+    except settings.SettingsError as e:
+        _err(e)
+
+
+@app.get("/api/settings/access")
+def api_access(s=Depends(require_user)):
+    return {**settings.access(), "my_ip": s["ip_now"], "windows": IS_WINDOWS}
+
+
+@app.post("/api/settings/access")
+async def api_access_save(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    _need_code(s, d)
+    try:
+        r = settings.save_access(d, s["ip_now"])
+        audit(s["user"], "setări: acces panou",
+              f"port {r['port']}, adrese: {d.get('allowed') if d.get('allowed') is not None else 'neschimbate'}", s["ip_now"])
+        return r
+    except settings.SettingsError as e:
+        _err(e)
+
+
+@app.get("/api/settings/roots")
+def api_roots_get(s=Depends(require_user)):
+    return settings.roots_info()
+
+
+@app.post("/api/settings/roots")
+async def api_roots_save(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        r = settings.save_roots(d.get("roots"))
+        audit(s["user"], "setări: dosare permise", ", ".join(r), s["ip_now"])
+        return {"roots": r}
+    except settings.SettingsError as e:
+        _err(e)
+
+
+@app.get("/api/settings/system")
+def api_system(s=Depends(require_user)):
+    return settings.system_info()
+
+
+@app.post("/api/settings/restart")
+def api_restart(s=Depends(require_user)):
+    audit(s["user"], "repornire panou", "", s["ip_now"])
+    runtime.request_restart(1.0)
+    return {"ok": True}
+
+
+@app.post("/api/settings/cert")
+async def api_cert(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    _need_code(s, d)
+    try:
+        settings.regenerate_cert()
+        audit(s["user"], "certificat HTTPS regenerat", "", s["ip_now"])
+        return {"ok": True}
+    except settings.SettingsError as e:
+        _err(e)
+
+
+# ============================ ACTUALIZĂRI ============================
+@app.get("/api/update/status")
+def api_upd_status(s=Depends(require_user)):
+    return updater.status()
+
+
+@app.post("/api/update/check")
+def api_upd_check(s=Depends(require_user)):
+    return updater.check(force=True)
+
+
+@app.post("/api/update/source")
+async def api_upd_source(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    _need_code(s, d)
+    try:
+        c = updater.save_cfg(d)
+        audit(s["user"], "actualizări: sursă", f"{c['repo']} ({c['branch']}), token {'setat' if c['has_token'] else 'lipsă'}", s["ip_now"])
+        return c
+    except updater.UpdateError as e:
+        _err(e)
+
+
+@app.post("/api/update/github")
+async def api_upd_github(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    _need_code(s, d)
+    try:
+        data = updater.download_github()
+        r = updater.apply(data, "GitHub", s["user"])
+        audit(s["user"], "actualizare pornită", f"GitHub → {r['version']}", s["ip_now"])
+        return r
+    except updater.UpdateError as e:
+        audit(s["user"], "actualizare", str(e), s["ip_now"], ok=False)
+        _err(e)
+
+
+@app.post("/api/update/upload")
+async def api_upd_upload(request: Request, code: str = Form(...), file: UploadFile = File(...), s=Depends(require_user)):
+    _need_code(s, {"code": code})
+    data = await file.read()
+    try:
+        r = updater.apply(data, f"arhivă {file.filename}", s["user"])
+        audit(s["user"], "actualizare pornită", f"arhivă {file.filename} → {r['version']}", s["ip_now"])
+        return r
+    except updater.UpdateError as e:
+        audit(s["user"], "actualizare", str(e), s["ip_now"], ok=False)
+        _err(e)
+
+
+@app.post("/api/update/rollback")
+async def api_upd_rollback(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    _need_code(s, d)
+    try:
+        updater.rollback(str(d.get("name", "")), s["user"])
+        audit(s["user"], "revenire la versiunea anterioară", str(d.get("name")), s["ip_now"])
+        return {"ok": True}
+    except updater.UpdateError as e:
+        _err(e)
+
+
+# ============================ SECURITATE ============================
+@app.get("/api/security/checks")
+def api_sec_checks(force: bool = False, s=Depends(require_user)):
+    try:
+        return security.checks(force)
+    except (security.SecurityError, winops.WinOpsError) as e:
+        _err(e)
+
+
+@app.post("/api/security/fix")
+async def api_sec_fix(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    fid = str(d.get("fix", ""))
+    try:
+        security.apply_fix(fid, s["ip_now"])
+        audit(s["user"], "securitate: reparație", security.FIXES.get(fid, ("", fid))[1], s["ip_now"])
+        return {"ok": True}
+    except security.SecurityError as e:
+        audit(s["user"], "securitate: reparație", f"{fid}: {e}", s["ip_now"], ok=False)
+        _err(e)
+
+
+@app.get("/api/security/autoblock")
+def api_ab(s=Depends(require_user)):
+    return security.ab_overview()
+
+
+@app.post("/api/security/autoblock")
+async def api_ab_save(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        c = security.ab_save_cfg(d)
+        audit(s["user"], "blocare automată: setări", f"{'activă' if c['enabled'] else 'oprită'}, prag {c['threshold']}/{c['window_minutes']} min, {c['block_hours']} h", s["ip_now"])
+        return c
+    except security.SecurityError as e:
+        _err(e)
+
+
+@app.post("/api/security/unblock")
+async def api_unblock(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    ip = str(d.get("ip", ""))
+    security.unblock(ip, by=s["user"], why="deblocat manual")
+    audit(s["user"], "deblocare IP", ip, s["ip_now"])
+    return {"ok": True}
+
+
+# ============================ TRAFIC & ACCES ============================
+@app.get("/api/network")
+def api_network(s=Depends(require_user)):
+    return {"nics": monitor.get_nics(), **connections()}
+
+
+@app.get("/api/access/logons")
+def api_logons(hours: int = 24, s=Depends(require_user)):
+    try:
+        return winops.logon_events(hours)
+    except winops.WinOpsError as e:
+        _err(e)
+
+
+@app.get("/api/access/blocked")
+def api_blocked(s=Depends(require_user)):
+    try:
+        return winops.firewall_blocked()
+    except winops.WinOpsError as e:
+        _err(e)
+
+
+@app.get("/api/audit")
+def api_audit(s=Depends(require_user)):
+    return read_audit()
+
+
+# ============================ FIȘIERE ============================
+@app.get("/api/files/roots")
+def api_roots(s=Depends(require_user)):
+    return files.roots()
+
+
+@app.get("/api/files/list")
+def api_list(path: str, s=Depends(require_user)):
+    try:
+        return files.list_dir(path)
+    except files.FileError as e:
+        _err(e)
+
+
+@app.get("/api/files/download")
+def api_download(path: str, s=Depends(require_user)):
+    try:
+        p = files.safe_path(path)
+    except files.FileError as e:
+        _err(e)
+    if not p.is_file():
+        _err(Exception("Nu este un fișier."))
+    audit(s["user"], "descărcare", str(p), s["ip_now"])
+    return FileResponse(p, filename=p.name)
+
+
+@app.post("/api/files/upload")
+async def api_upload(request: Request, folder: str = Form(...), file: UploadFile = File(...), s=Depends(require_user)):
+    try:
+        target = files.upload_target(folder, file.filename or "fisier")
+        with open(target, "wb") as f:
+            shutil.copyfileobj(file.file, f, length=1024 * 1024)
+        audit(s["user"], "încărcare", str(target), s["ip_now"])
+        return {"ok": True, "path": str(target)}
+    except (files.FileError, OSError) as e:
+        _err(e)
+
+
+@app.post("/api/files/mkdir")
+async def api_mkdir(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        p = files.make_dir(str(d["folder"]), str(d["name"]))
+        audit(s["user"], "dosar nou", str(p), s["ip_now"])
+        return {"ok": True}
+    except (files.FileError, OSError) as e:
+        _err(e)
+
+
+@app.post("/api/files/rename")
+async def api_rename(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        p = files.rename(str(d["path"]), str(d["name"]))
+        audit(s["user"], "redenumire", f"{d['path']} → {p}", s["ip_now"])
+        return {"ok": True}
+    except (files.FileError, OSError) as e:
+        _err(e)
+
+
+@app.post("/api/files/delete")
+async def api_delete(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        files.delete(str(d["path"]))
+        audit(s["user"], "ștergere", str(d["path"]), s["ip_now"])
+        return {"ok": True}
+    except (files.FileError, OSError) as e:
+        _err(e)
+
+
+@app.get("/api/files/text")
+def api_read_text(path: str, s=Depends(require_user)):
+    try:
+        return files.read_text(path)
+    except (files.FileError, OSError) as e:
+        _err(e)
+
+
+@app.post("/api/files/text")
+async def api_write_text(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        mtime = files.write_text(str(d["path"]), str(d["text"]), str(d.get("encoding", "utf-8")), bool(d.get("bom")),
+                                 d.get("modified"))
+        audit(s["user"], "fișier editat", str(d["path"]), s["ip_now"])
+        return {"ok": True, "modified": mtime}
+    except (files.FileError, OSError) as e:
+        _err(e)
+
+
+# ============================ SITE WEB ============================
+@app.post("/public/oferta")
+async def public_offer(request: Request):
+    # accesibil doar prin serverul web local (Caddy), care trimite IP-ul real în X-Forwarded-For
+    if not request.client or request.client.host not in ("127.0.0.1", "::1"):
+        raise HTTPException(404, "Not Found")
+    ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or "?"
+    try:
+        d = await request.json()
+        if not isinstance(d, dict):
+            raise ValueError
+    except Exception:
+        raise HTTPException(400, "Cerere invalidă.")
+    try:
+        website.add_offer(ip, d)
+    except website.SiteError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+@app.get("/api/site/overview")
+def api_site_overview(s=Depends(require_user)):
+    return website.overview()
+
+
+@app.get("/api/site/health")
+def api_site_health(s=Depends(require_user)):
+    return {"cert": website.cert_info(), "dns": website.dns_check()}
+
+
+@app.get("/api/site/stats")
+def api_site_stats(days: int = 30, s=Depends(require_user)):
+    return website.stats(max(1, min(days, 365)))
+
+
+@app.post("/api/site/control")
+async def api_site_control(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    action = str(d.get("action", ""))
+    try:
+        website.control(action)
+        audit(s["user"], "site web", action, s["ip_now"])
+        return {"ok": True}
+    except website.SiteError as e:
+        audit(s["user"], "site web", f"{action}: {e}", s["ip_now"], ok=False)
+        _err(e)
+
+
+@app.post("/api/site/settings")
+async def api_site_settings(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        website.save_settings(d)
+        audit(s["user"], "site web: setări", f"{d.get('domain')} {d.get('aliases')}", s["ip_now"])
+        return {"ok": True}
+    except website.SiteError as e:
+        _err(e)
+
+
+@app.get("/api/site/caddyfile")
+def api_caddyfile(s=Depends(require_user)):
+    return {"text": website.caddyfile()}
+
+
+@app.get("/api/site/versions")
+def api_site_versions(s=Depends(require_user)):
+    return website.versions()
+
+
+@app.post("/api/site/deploy")
+async def api_site_deploy(request: Request, file: UploadFile = File(...), s=Depends(require_user)):
+    data = await file.read()
+    try:
+        r = website.deploy(data)
+        audit(s["user"], "site web: versiune nouă publicată", f"{file.filename} ({r['files']} fișiere)", s["ip_now"])
+        return r
+    except website.SiteError as e:
+        _err(e)
+
+
+@app.post("/api/site/restore")
+async def api_site_restore(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        r = website.restore(str(d.get("name", "")))
+        audit(s["user"], "site web: versiune restaurată", str(d.get("name")), s["ip_now"])
+        return r
+    except website.SiteError as e:
+        _err(e)
+
+
+@app.get("/api/site/offers")
+def api_offers(s=Depends(require_user)):
+    return website.list_offers()
+
+
+@app.post("/api/site/offers/{oid}/{action}")
+def api_offer_action(oid: str, action: str, s=Depends(require_user)):
+    if action not in ("read", "unread", "delete"):
+        _err(Exception("Acțiune necunoscută"))
+    website.update_offer(oid, action)
+    if action == "delete":
+        audit(s["user"], "site web: cerere ștearsă", oid, s["ip_now"])
+    return {"ok": True}
+
+
+# ============================ BACKUP ============================
+@app.get("/api/backup/jobs")
+def api_jobs(s=Depends(require_user)):
+    return {"jobs": backups.jobs(), "history": backups.history()}
+
+
+@app.post("/api/backup/job")
+async def api_save_job(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        job = backups.save_job(d)
+        audit(s["user"], "backup: job salvat", f"{job['name']}: {job['source']} → {job['dest']}", s["ip_now"])
+        return job
+    except (BackupError, ValueError) as e:
+        _err(e)
+
+
+@app.post("/api/backup/job/{job_id}/delete")
+def api_del_job(job_id: str, s=Depends(require_user)):
+    backups.delete_job(job_id)
+    audit(s["user"], "backup: job șters", job_id, s["ip_now"])
+    return {"ok": True}
+
+
+@app.post("/api/backup/job/{job_id}/run")
+def api_run_job(job_id: str, s=Depends(require_user)):
+    try:
+        backups.run_async(job_id)
+        audit(s["user"], "backup: rulare manuală", job_id, s["ip_now"])
+        return {"ok": True}
+    except BackupError as e:
+        _err(e)
+
+
+# ============================ PORNIRE ============================
+def run():
+    """Pornește serverul web; dacă din Setări se cere repornirea, îl pornește din nou (cu noul port/certificat)."""
+    import uvicorn
+    from . import runtime
+    while True:
+        cfg = load_config()
+        CONFIG.update(cfg)
+        kwargs = {"host": CONFIG["host"], "port": CONFIG["port"], "log_level": "warning", "proxy_headers": False}
+        if CONFIG["tls"]:
+            cert, key = resolve_path(CONFIG["cert_file"]), resolve_path(CONFIG["key_file"])
+            if not (cert.exists() and key.exists()):
+                raise SystemExit("Lipsește certificatul TLS. Rulează: python configurare.py")
+            kwargs.update(ssl_certfile=str(cert), ssl_keyfile=str(key))
+        scheme = "https" if CONFIG["tls"] else "http"
+        print(f"Server Manager pornit pe {scheme}://{CONFIG['host']}:{CONFIG['port']}")
+        runtime.restart_requested = False
+        runtime.server = uvicorn.Server(uvicorn.Config(app, **kwargs))
+        runtime.server.run()
+        if not runtime.restart_requested:
+            break
+        time.sleep(1)
+
+
+if __name__ == "__main__":
+    run()

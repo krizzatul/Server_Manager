@@ -1,0 +1,580 @@
+"""Site web: configurare Caddy (HTTPS automat), stare, certificat, DNS, statistici vizitatori,
+publicare versiuni noi și cererile de ofertă trimise din formularul site-ului.
+
+Rulare din linie de comandă (folosit de instalare-site.ps1):
+    python -m app.website --write-caddyfile
+"""
+import hashlib
+import io
+import json
+import os
+import secrets
+import shutil
+import socket
+import ssl
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+import zipfile
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import psutil
+
+from .config import BASE_DIR, CONFIG, DATA_DIR, IS_WINDOWS, read_json, write_json
+
+DEFAULT_SITE = {
+    "domain": "www.esurvey.ro",          # adresa principală
+    "aliases": ["esurvey.ro"],            # redirecționate spre cea principală
+    "email": "igm@esurvey.ro",           # pentru certificatele Let's Encrypt
+    "root": "site/www",
+    "caddy_dir": "caddy",
+    "task": "ServerManager-Web",
+    "public_ip": "",                       # opțional; altfel se află automat
+}
+OFFERS_FILE = DATA_DIR / "oferte.json"
+VERSIONS_DIR = BASE_DIR / "site" / "versiuni"
+_lock = threading.Lock()
+
+
+class SiteError(Exception):
+    pass
+
+
+def cfg() -> dict:
+    s = dict(DEFAULT_SITE)
+    s.update(CONFIG.get("site", {}))
+    return s
+
+
+def _abs(p: str) -> Path:
+    path = Path(p)
+    return path if path.is_absolute() else BASE_DIR / path
+
+
+def root_dir() -> Path:
+    return _abs(cfg()["root"])
+
+
+def caddy_dir() -> Path:
+    return _abs(cfg()["caddy_dir"])
+
+
+def caddy_exe() -> Path:
+    return caddy_dir() / ("caddy.exe" if IS_WINDOWS else "caddy")
+
+
+# ================================================================ Caddyfile
+def caddyfile() -> str:
+    s = cfg()
+    root = root_dir().as_posix()
+    logs = (caddy_dir() / "logs" / "access.log").as_posix()
+    panel = f"{'https' if CONFIG['tls'] else 'http'}://127.0.0.1:{CONFIG['port']}"
+    tls_skip = "\n\t\t\ttransport http {\n\t\t\t\ttls_insecure_skip_verify\n\t\t\t}" if CONFIG["tls"] else ""
+    aliases = [a for a in s["aliases"] if a and a != s["domain"]]
+    redirect = ""
+    if aliases:
+        redirect = f"{', '.join(aliases)} {{\n\tredir https://{s['domain']}{{uri}} permanent\n}}\n\n"
+    return f"""# Generat automat de Server Manager — modificările manuale se pierd la salvarea setărilor din panou.
+{{
+\temail {s['email']}
+\tadmin localhost:2019
+}}
+
+{redirect}{s['domain']} {{
+\troot * {root}
+\tencode zstd gzip
+
+\theader {{
+\t\tStrict-Transport-Security "max-age=31536000"
+\t\tX-Content-Type-Options "nosniff"
+\t\tX-Frame-Options "SAMEORIGIN"
+\t\tReferrer-Policy "strict-origin-when-cross-origin"
+\t\t-Server
+\t}}
+
+\t@static path *.jpg *.jpeg *.png *.webp *.svg *.css *.js *.woff2 *.ico
+\theader @static Cache-Control "public, max-age=604800"
+
+\t# formularul de ofertă al site-ului ajunge în Server Manager
+\thandle /api/oferta {{
+\t\trewrite * /public/oferta
+\t\treverse_proxy {panel} {{{tls_skip}
+\t\t}}
+\t}}
+
+\thandle {{
+\t\tfile_server
+\t}}
+
+\thandle_errors {{
+\t\t@notfound expression `{{err.status_code}} == 404`
+\t\thandle @notfound {{
+\t\t\trewrite * /404.html
+\t\t\tfile_server
+\t\t}}
+\t\thandle {{
+\t\t\trespond "{{err.status_code}} {{err.status_text}}"
+\t\t}}
+\t}}
+
+\tlog {{
+\t\toutput file {logs} {{
+\t\t\troll_size 20MiB
+\t\t\troll_keep 30
+\t\t}}
+\t\tformat json
+\t}}
+}}
+"""
+
+
+def write_caddyfile() -> Path:
+    d = caddy_dir()
+    (d / "logs").mkdir(parents=True, exist_ok=True)
+    path = d / "Caddyfile"
+    path.write_text(caddyfile(), encoding="utf-8")
+    return path
+
+
+def save_settings(d: dict):
+    import re
+    dom_re = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
+    domain = (d.get("domain") or "").strip().lower()
+    aliases = [a.strip().lower() for a in (d.get("aliases") or []) if a.strip()]
+    email = (d.get("email") or "").strip()
+    if not dom_re.match(domain) or any(not dom_re.match(a) for a in aliases):
+        raise SiteError("Domeniu invalid (ex: www.esurvey.ro).")
+    if not re.match(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$", email, re.I):
+        raise SiteError("Email invalid.")
+    pip = (d.get("public_ip") or "").strip()
+    if pip:
+        try:
+            import ipaddress
+            ipaddress.ip_address(pip)
+        except ValueError:
+            raise SiteError("IP public invalid.")
+    from .config import save_config
+    site = cfg()
+    site.update(domain=domain, aliases=aliases, email=email, public_ip=pip)
+    CONFIG["site"] = site
+    save_config(CONFIG)
+    write_caddyfile()
+    if IS_WINDOWS and caddy_exe().exists() and is_running():
+        reload()
+
+
+# ================================================================ control server web
+def is_running() -> bool:
+    for p in psutil.process_iter(["name"]):
+        if (p.info["name"] or "").lower() in ("caddy.exe", "caddy"):
+            return True
+    return False
+
+
+def _run(args, timeout=60):
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    r = subprocess.run(args, capture_output=True, timeout=timeout, cwd=str(caddy_dir()), creationflags=flags)
+    out = (r.stdout + r.stderr).decode("utf-8", errors="replace")
+    if r.returncode != 0:
+        lines = [l for l in out.splitlines() if l.strip()]
+        raise SiteError(" ".join(lines[-3:])[:600] or "Eroare la rularea Caddy")
+    return out
+
+
+def reload():
+    if not caddy_exe().exists():
+        raise SiteError("Serverul web nu este instalat. Rulează instalare-site.ps1.")
+    write_caddyfile()
+    _run([str(caddy_exe()), "reload", "--config", "Caddyfile", "--adapter", "caddyfile"])
+
+
+def control(action: str):
+    from .winops import WinOpsError, ps
+    if not IS_WINDOWS:
+        raise SiteError("Disponibil doar pe Windows.")
+    task = cfg()["task"]
+    try:
+        if action == "start":
+            ps("Start-ScheduledTask -TaskName $env:SM_T", {"T": task})
+        elif action == "stop":
+            ps("Stop-ScheduledTask -TaskName $env:SM_T; Get-Process caddy -ErrorAction SilentlyContinue | Stop-Process -Force", {"T": task})
+        elif action == "restart":
+            ps("Stop-ScheduledTask -TaskName $env:SM_T; Get-Process caddy -ErrorAction SilentlyContinue | Stop-Process -Force;"
+               "Start-Sleep -Seconds 1; Start-ScheduledTask -TaskName $env:SM_T", {"T": task})
+        elif action == "reload":
+            reload()
+        else:
+            raise SiteError("Acțiune necunoscută")
+    except WinOpsError as e:
+        raise SiteError(str(e))
+
+
+# ================================================================ certificat, DNS
+_cache: dict[str, tuple[float, object]] = {}
+
+
+def _cached(key, ttl, fn):
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    v = fn()
+    _cache[key] = (time.time(), v)
+    return v
+
+
+def cert_info() -> dict:
+    def load():
+        from cryptography import x509
+        dom = cfg()["domain"]
+        try:
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+            with socket.create_connection(("127.0.0.1", 443), timeout=3) as sock:
+                with ctx.wrap_socket(sock, server_hostname=dom) as s:
+                    der = s.getpeercert(binary_form=True)
+            c = x509.load_der_x509_certificate(der)
+            issuer = c.issuer.rfc4514_string()
+            org = next((a.value for a in c.issuer if a.oid.dotted_string == "2.5.4.10"), issuer)
+            exp = c.not_valid_after_utc if hasattr(c, "not_valid_after_utc") else c.not_valid_after
+            days = (exp.replace(tzinfo=None) - datetime.utcnow()).days
+            return {"ok": True, "issuer": org, "expires": exp.strftime("%Y-%m-%d"), "days": days,
+                    "valid": "Let's Encrypt" in org or "ZeroSSL" in org or "Google Trust" in org}
+        except Exception as e:
+            return {"ok": False, "error": str(e)[:200]}
+    return _cached("cert", 300, load)
+
+
+def public_ip() -> str:
+    pip = cfg().get("public_ip")
+    if pip:
+        return pip
+
+    def load():
+        for url in ("https://api.ipify.org", "https://ifconfig.me/ip"):
+            try:
+                with urllib.request.urlopen(url, timeout=5) as r:
+                    return r.read().decode().strip()
+            except Exception:
+                continue
+        return ""
+    return _cached("pip", 3600, load)
+
+
+def dns_check() -> dict:
+    def load():
+        s = cfg()
+        me = public_ip()
+        out = []
+        for d in [s["domain"]] + s["aliases"]:
+            try:
+                ips = sorted({a[4][0] for a in socket.getaddrinfo(d, 443, proto=socket.IPPROTO_TCP)})
+            except socket.gaierror:
+                ips = []
+            out.append({"domain": d, "ips": ips, "ok": bool(me) and me in ips})
+        return {"public_ip": me, "domains": out}
+    return _cached("dns", 120, load)
+
+
+# ================================================================ statistici vizitatori
+BOT_WORDS = ("bot", "spider", "crawl", "slurp", "curl", "wget", "python", "go-http", "headless", "scan", "facebookexternalhit", "preview")
+PAGE_EXT = ("", ".html", ".htm")
+
+
+def _log_files() -> list[Path]:
+    d = caddy_dir() / "logs"
+    if not d.exists():
+        return []
+    return sorted(d.glob("access*.log"), key=lambda p: p.stat().st_mtime)
+
+
+def _device(ua: str) -> str:
+    u = ua.lower()
+    if "ipad" in u or "tablet" in u:
+        return "Tabletă"
+    if "mobi" in u or "android" in u or "iphone" in u:
+        return "Telefon"
+    return "Calculator"
+
+
+def _source(ref: str, own: set[str]) -> str:
+    if not ref:
+        return "Direct"
+    host = (urlsplit(ref).hostname or "").lower()
+    if not host or host in own:
+        return ""
+    for key, name in (("google.", "Google"), ("bing.", "Bing"), ("facebook.", "Facebook"), ("instagram.", "Instagram"),
+                      ("whatsapp", "WhatsApp"), ("yahoo.", "Yahoo"), ("duckduckgo", "DuckDuckGo"), ("linkedin", "LinkedIn")):
+        if key in host:
+            return name
+    return host.removeprefix("www.")
+
+
+def stats(days: int = 30) -> dict:
+    def load():
+        s = cfg()
+        own = {s["domain"], *s["aliases"]}
+        since = time.time() - days * 86400
+        per_day_views = Counter()
+        per_day_visitors = defaultdict(set)
+        pages, sources, devices, notfound = Counter(), Counter(), Counter(), Counter()
+        recent = []
+        total_bytes = 0
+        for f in _log_files():
+            if f.stat().st_mtime < since:
+                continue
+            try:
+                fh = open(f, "r", encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            with fh:
+                for line in fh:
+                    try:
+                        e = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    ts = e.get("ts", 0)
+                    if ts < since:
+                        continue
+                    req = e.get("request", {})
+                    hdr = req.get("headers", {})
+                    ua = (hdr.get("User-Agent") or [""])[0]
+                    status = e.get("status", 0)
+                    total_bytes += e.get("size", 0) or 0
+                    path = urlsplit(req.get("uri", "/")).path
+                    if status == 404:
+                        notfound[path] += 1
+                    if req.get("method") != "GET" or status not in (200, 304):
+                        continue
+                    if any(w in ua.lower() for w in BOT_WORDS) or not ua:
+                        continue
+                    ext = os.path.splitext(path)[1].lower()
+                    if ext not in PAGE_EXT:
+                        continue
+                    ip = req.get("client_ip") or req.get("remote_ip", "")
+                    day = datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
+                    vid = hashlib.sha1(f"{ip}|{ua}".encode()).hexdigest()[:12]
+                    page = "/" if path in ("", "/", "/index.html") else path
+                    per_day_views[day] += 1
+                    per_day_visitors[day].add(vid)
+                    pages[page] += 1
+                    src = _source((hdr.get("Referer") or [""])[0], own)
+                    if src:
+                        sources[src] += 1
+                    devices[_device(ua)] += 1
+                    recent.append({"time": datetime.fromtimestamp(ts).isoformat(timespec="seconds"), "page": page,
+                                   "ip": ip, "device": _device(ua), "source": src or "Intern"})
+        today = datetime.now().date()
+        series = []
+        for i in range(days - 1, -1, -1):
+            d = (today - timedelta(days=i)).strftime("%Y-%m-%d")
+            series.append({"day": d, "views": per_day_views.get(d, 0), "visitors": len(per_day_visitors.get(d, ()))})
+        all_visitors = set().union(*per_day_visitors.values()) if per_day_visitors else set()
+        t = today.strftime("%Y-%m-%d")
+        week = {(today - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(7)}
+        return {
+            "series": series,
+            "today": {"views": per_day_views.get(t, 0), "visitors": len(per_day_visitors.get(t, ()))},
+            "week": {"views": sum(per_day_views[d] for d in week),
+                     "visitors": len(set().union(*[per_day_visitors.get(d, set()) for d in week]))},
+            "period": {"views": sum(per_day_views.values()), "visitors": len(all_visitors), "bytes": total_bytes},
+            "pages": [{"page": p, "views": c} for p, c in pages.most_common(20)],
+            "sources": [{"source": p, "views": c} for p, c in sources.most_common(12)],
+            "devices": [{"device": p, "views": c} for p, c in devices.most_common()],
+            "notfound": [{"path": p, "count": c} for p, c in notfound.most_common(15)],
+            "recent": recent[-200:][::-1],
+            "has_logs": bool(_log_files()),
+        }
+    return _cached(f"stats{days}", 60, load)
+
+
+# ================================================================ publicare versiuni
+def _site_files_summary() -> dict:
+    root = root_dir()
+    n = size = 0
+    last = 0.0
+    if root.exists():
+        for p in root.rglob("*"):
+            if p.is_file():
+                n += 1
+                st = p.stat()
+                size += st.st_size
+                last = max(last, st.st_mtime)
+    return {"files": n, "size": size, "modified": datetime.fromtimestamp(last).isoformat(timespec="minutes") if last else ""}
+
+
+def versions() -> list[dict]:
+    if not VERSIONS_DIR.exists():
+        return []
+    out = []
+    for p in sorted(VERSIONS_DIR.glob("*.zip"), reverse=True):
+        out.append({"name": p.name, "size": p.stat().st_size,
+                    "created": datetime.fromtimestamp(p.stat().st_mtime).isoformat(timespec="minutes")})
+    return out
+
+
+def _snapshot(label: str) -> Path | None:
+    root = root_dir()
+    if not root.exists() or not any(root.iterdir()):
+        return None
+    VERSIONS_DIR.mkdir(parents=True, exist_ok=True)
+    target = VERSIONS_DIR / f"{datetime.now().strftime('%Y-%m-%d_%H%M%S')}_{label}.zip"
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in root.rglob("*"):
+            if p.is_file():
+                z.write(p, p.relative_to(root).as_posix())
+    for old in sorted(VERSIONS_DIR.glob("*.zip"), reverse=True)[15:]:
+        old.unlink(missing_ok=True)
+    return target
+
+
+def _extract_to_root(data: bytes):
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        raise SiteError("Fișierul nu este o arhivă .zip validă.")
+    names = [n for n in z.namelist() if not n.endswith("/") and "__MACOSX" not in n]
+    if not names:
+        raise SiteError("Arhiva este goală.")
+    # dacă totul e într-un singur dosar, îl „deschidem”
+    prefix = ""
+    tops = {n.split("/", 1)[0] for n in names}
+    if len(tops) == 1 and all("/" in n for n in names):
+        prefix = tops.pop() + "/"
+    if (prefix + "index.html") not in names:
+        raise SiteError("Arhiva trebuie să conțină index.html (la rădăcină sau într-un singur dosar).")
+    total = sum(z.getinfo(n).file_size for n in names)
+    if total > 500 * 1024 * 1024:
+        raise SiteError("Arhiva depășește 500 MB după dezarhivare.")
+    root = root_dir()
+    tmp = root.parent / f".www_nou_{secrets.token_hex(3)}"
+    tmp.mkdir(parents=True)
+    try:
+        for n in names:
+            rel = n[len(prefix):]
+            dest = (tmp / rel).resolve()
+            if not str(dest).startswith(str(tmp.resolve()) + os.sep):
+                raise SiteError(f"Cale nepermisă în arhivă: {n}")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(n) as src, open(dest, "wb") as out:
+                shutil.copyfileobj(src, out)
+        old = root.parent / f".www_vechi_{secrets.token_hex(3)}"
+        if root.exists():
+            root.rename(old)
+        tmp.rename(root)
+        shutil.rmtree(old, ignore_errors=True)
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    _cache.clear()
+
+
+def deploy(data: bytes) -> dict:
+    with _lock:
+        snap = _snapshot("inainte-de-publicare")
+        _extract_to_root(data)
+        _ensure_404()
+        return {"backup": snap.name if snap else None, **_site_files_summary()}
+
+
+def restore(name: str) -> dict:
+    p = VERSIONS_DIR / Path(name).name
+    if not p.exists() or p.suffix != ".zip":
+        raise SiteError("Versiune inexistentă.")
+    with _lock:
+        data = p.read_bytes()
+        _snapshot("inainte-de-restaurare")
+        _extract_to_root(data)
+        _ensure_404()
+        return _site_files_summary()
+
+
+def _ensure_404():
+    """Adaugă o pagină 404 în stilul site-ului dacă versiunea publicată nu are."""
+    p = root_dir() / "404.html"
+    if p.exists():
+        return
+    p.write_text(PAGE_404, encoding="utf-8")
+
+
+PAGE_404 = """<!DOCTYPE html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pagina nu există – eSurvey GeoControl</title><link rel="icon" href="/img/favicon-32.png"><link rel="stylesheet" href="/css/site.css">
+<style>.nf{min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:40px 20px}
+.nf img{width:180px;height:auto;margin-bottom:24px}.nf h1{margin:0 0 10px}.nf p{margin:0 0 24px;opacity:.8}</style></head>
+<body><main class="nf"><img src="/img/logo.png" alt="eSurvey GeoControl"><h1>Pagina nu a fost găsită</h1>
+<p>Adresa accesată nu există sau a fost mutată.</p><a class="btn" href="/">Înapoi la prima pagină</a></main></body></html>
+"""
+
+
+def overview() -> dict:
+    s = cfg()
+    st = stats(30)
+    offers = read_json(OFFERS_FILE, [])
+    return {
+        "installed": caddy_exe().exists(),
+        "running": is_running(),
+        "windows": IS_WINDOWS,
+        "domain": s["domain"], "aliases": s["aliases"], "email": s["email"], "public_ip_cfg": s.get("public_ip", ""),
+        "root": str(root_dir()),
+        "site": _site_files_summary(),
+        "today": st["today"], "week": st["week"],
+        "offers_new": sum(1 for o in offers if not o.get("read")),
+        "offers_total": len(offers),
+    }
+
+
+# ================================================================ cereri de ofertă
+_offer_hits: dict[str, list[float]] = {}
+
+
+def add_offer(ip: str, d: dict) -> None:
+    now = time.time()
+    with _lock:
+        hits = [t for t in _offer_hits.get(ip, []) if now - t < 3600]
+        if len(hits) >= 5:
+            raise SiteError("Prea multe cereri. Vă rugăm să ne sunați.")
+        hits.append(now)
+        _offer_hits[ip] = hits
+    if d.get("botcheck"):
+        return  # robot: ignorăm în tăcere
+    clean = lambda k, n: str(d.get(k) or "").strip()[:n]
+    item = {
+        "id": secrets.token_hex(5),
+        "time": datetime.now().isoformat(timespec="seconds"),
+        "name": clean("Nume", 120), "phone": clean("Telefon", 40), "email": clean("email", 160),
+        "service": clean("Serviciu", 120), "message": clean("Mesaj", 4000), "ip": ip, "read": False,
+    }
+    if not item["name"] or not item["phone"]:
+        raise SiteError("Completați numele și telefonul.")
+    with _lock:
+        offers = read_json(OFFERS_FILE, [])
+        offers.insert(0, item)
+        write_json(OFFERS_FILE, offers[:2000])
+
+
+def list_offers() -> list[dict]:
+    return read_json(OFFERS_FILE, [])
+
+
+def update_offer(oid: str, action: str):
+    with _lock:
+        offers = read_json(OFFERS_FILE, [])
+        if action == "delete":
+            offers = [o for o in offers if o["id"] != oid]
+        else:
+            for o in offers:
+                if o["id"] == oid:
+                    o["read"] = action == "read"
+        write_json(OFFERS_FILE, offers)
+
+
+if __name__ == "__main__":
+    if "--write-caddyfile" in sys.argv:
+        print("Caddyfile scris în", write_caddyfile())
+        _ensure_404()

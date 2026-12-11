@@ -1,0 +1,175 @@
+"""Backup programat: arhivează un dosar în .zip la o oră fixă și păstrează ultimele N copii."""
+import os
+import secrets
+import threading
+import time
+import zipfile
+from datetime import datetime
+from pathlib import Path
+
+from .config import BACKUP_HISTORY_FILE, BACKUP_JOBS_FILE, read_json, write_json
+
+DAYS = ["Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du"]
+
+
+class BackupError(Exception):
+    pass
+
+
+class BackupManager:
+    def __init__(self):
+        self.running: dict[str, dict] = {}
+        self._lock = threading.Lock()
+
+    # ---------- joburi ----------
+    def jobs(self) -> list[dict]:
+        jobs = read_json(BACKUP_JOBS_FILE, [])
+        with self._lock:
+            for j in jobs:
+                j["running"] = self.running.get(j["id"])
+        return jobs
+
+    def save_job(self, d: dict) -> dict:
+        name = (d.get("name") or "").strip()
+        src = (d.get("source") or "").strip()
+        dst = (d.get("dest") or "").strip()
+        at = (d.get("time") or "02:00").strip()
+        days = [int(x) for x in d.get("days", list(range(7))) if 0 <= int(x) <= 6]
+        keep = int(d.get("keep") or 7)
+        if not name or not src or not dst:
+            raise BackupError("Completează numele, sursa și destinația.")
+        if not Path(src).exists():
+            raise BackupError("Dosarul sursă nu există.")
+        if Path(os.path.realpath(dst)).is_relative_to(Path(os.path.realpath(src))):
+            raise BackupError("Destinația nu poate fi în interiorul sursei.")
+        try:
+            hh, mm = map(int, at.split(":"))
+            assert 0 <= hh < 24 and 0 <= mm < 60
+        except Exception:
+            raise BackupError("Ora trebuie în format HH:MM.")
+        if not days:
+            raise BackupError("Alege cel puțin o zi.")
+        keep = max(1, min(keep, 365))
+        jobs = read_json(BACKUP_JOBS_FILE, [])
+        job_id = d.get("id")
+        job = next((j for j in jobs if j["id"] == job_id), None) if job_id else None
+        if job is None:
+            job = {"id": secrets.token_hex(4), "last_run": None, "last_status": None}
+            jobs.append(job)
+        job.update({"name": name, "source": src, "dest": dst, "time": f"{hh:02d}:{mm:02d}", "days": days,
+                    "keep": keep, "enabled": bool(d.get("enabled", True))})
+        write_json(BACKUP_JOBS_FILE, [{k: v for k, v in j.items() if k != "running"} for j in jobs])
+        return job
+
+    def delete_job(self, job_id: str):
+        jobs = [j for j in read_json(BACKUP_JOBS_FILE, []) if j["id"] != job_id]
+        write_json(BACKUP_JOBS_FILE, jobs)
+
+    def history(self) -> list[dict]:
+        return read_json(BACKUP_HISTORY_FILE, [])[:200]
+
+    # ---------- rulare ----------
+    def run_async(self, job_id: str, trigger="manual"):
+        job = next((j for j in read_json(BACKUP_JOBS_FILE, []) if j["id"] == job_id), None)
+        if not job:
+            raise BackupError("Job inexistent.")
+        with self._lock:
+            if job_id in self.running:
+                raise BackupError("Backup-ul rulează deja.")
+            self.running[job_id] = {"files": 0, "bytes": 0, "started": datetime.now().isoformat(timespec="seconds")}
+        threading.Thread(target=self._run, args=(job, trigger), daemon=True).start()
+
+    def _run(self, job: dict, trigger: str):
+        start = time.time()
+        src = Path(job["source"])
+        dest = Path(job["dest"])
+        stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+        safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in job["name"])
+        target = dest / f"{safe_name}_{stamp}.zip"
+        tmp = target.with_suffix(".zip.partial")
+        skipped = 0
+        status, error = "ok", ""
+        prog = self.running[job["id"]]
+        try:
+            dest.mkdir(parents=True, exist_ok=True)
+            with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as z:
+                if src.is_file():
+                    z.write(src, src.name)
+                    prog["files"] += 1
+                else:
+                    for root, dirs, files in os.walk(src):
+                        for fn in files:
+                            fp = Path(root) / fn
+                            try:
+                                z.write(fp, fp.relative_to(src.parent))
+                                prog["files"] += 1
+                                prog["bytes"] += fp.stat().st_size
+                            except (PermissionError, OSError):
+                                skipped += 1  # fișiere blocate/în uz
+            os.replace(tmp, target)
+            self._apply_retention(dest, safe_name, job["keep"])
+            if skipped:
+                status = "warning"
+                error = f"{skipped} fișiere nu au putut fi citite (blocate sau fără acces)."
+        except Exception as e:
+            status, error = "error", str(e)
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+        finally:
+            entry = {
+                "job": job["id"], "name": job["name"], "trigger": trigger, "status": status, "error": error,
+                "file": str(target) if status != "error" else "", "files": prog["files"],
+                "size": target.stat().st_size if status != "error" and target.exists() else 0,
+                "started": prog["started"], "duration": round(time.time() - start, 1),
+            }
+            hist = read_json(BACKUP_HISTORY_FILE, [])
+            hist.insert(0, entry)
+            write_json(BACKUP_HISTORY_FILE, hist[:500])
+            jobs = read_json(BACKUP_JOBS_FILE, [])
+            for j in jobs:
+                if j["id"] == job["id"]:
+                    j["last_run"] = prog["started"]
+                    j["last_status"] = status
+            write_json(BACKUP_JOBS_FILE, jobs)
+            with self._lock:
+                self.running.pop(job["id"], None)
+
+    @staticmethod
+    def _apply_retention(dest: Path, prefix: str, keep: int):
+        archives = sorted(
+            [p for p in dest.glob(f"{prefix}_*.zip") if p.is_file()],
+            key=lambda p: p.stat().st_mtime, reverse=True,
+        )
+        for old in archives[keep:]:
+            try:
+                old.unlink()
+            except OSError:
+                pass
+
+    # ---------- planificator ----------
+    def start_scheduler(self):
+        threading.Thread(target=self._scheduler, daemon=True, name="backup-scheduler").start()
+
+    def _scheduler(self):
+        last_fired: dict[str, str] = {}
+        while True:
+            try:
+                now = datetime.now()
+                key_now = now.strftime("%Y-%m-%d %H:%M")
+                for j in read_json(BACKUP_JOBS_FILE, []):
+                    if not j.get("enabled") or now.weekday() not in j.get("days", []):
+                        continue
+                    if now.strftime("%H:%M") == j["time"] and last_fired.get(j["id"]) != key_now:
+                        last_fired[j["id"]] = key_now
+                        try:
+                            self.run_async(j["id"], trigger="programat")
+                        except BackupError:
+                            pass
+            except Exception as e:
+                print("scheduler error:", e)
+            time.sleep(20)
+
+
+backups = BackupManager()
