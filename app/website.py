@@ -430,8 +430,14 @@ def _source(ref: str, own: set[str]) -> str:
     if not ref:
         return "Direct"
     host = (urlsplit(ref).hostname or "").lower()
-    if not host or host in own:
+    if not host or host in own or host == "localhost":
         return ""
+    try:
+        import ipaddress
+        if ipaddress.ip_address(host).is_private:
+            return ""     # din rețeaua locală
+    except ValueError:
+        pass
     for key, name in (("google.", "Google"), ("bing.", "Bing"), ("facebook.", "Facebook"), ("instagram.", "Instagram"),
                       ("whatsapp", "WhatsApp"), ("yahoo.", "Yahoo"), ("duckduckgo", "DuckDuckGo"), ("linkedin", "LinkedIn")):
         if key in host:
@@ -443,6 +449,14 @@ def stats(days: int = 30) -> dict:
     def load():
         s = cfg()
         own = {s["domain"], *s.get("direct", []), *s["aliases"]}
+        pub = CONFIG.get("public", {})
+        own |= {d for d in [pub.get("domain"), *pub.get("extra", [])] if d}
+        try:
+            me = public_ip()
+            if me:
+                own.add(me)
+        except Exception:
+            pass
         since = time.time() - days * 86400
         per_day_views = Counter()
         per_day_visitors = defaultdict(set)
@@ -471,6 +485,8 @@ def stats(days: int = 30) -> dict:
                     status = e.get("status", 0)
                     total_bytes += e.get("size", 0) or 0
                     path = urlsplit(req.get("uri", "/")).path
+                    if path.startswith("/.well-known/"):
+                        continue   # verificările Let's Encrypt și alte cereri tehnice, nu vizitatori
                     if status == 404:
                         notfound[path] += 1
                     if req.get("method") != "GET" or status not in (200, 304):

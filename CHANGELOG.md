@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.10.3
+- Statistici site: verificările Let's Encrypt (/.well-known/acme-challenge/…) nu mai sunt numărate ca vizite; accesările venite de pe IP-ul public al serverului, din rețeaua locală sau de pe domeniile proprii apar ca „Intern”, nu ca sursă externă.
+
 ## 1.10.2
 - Site web → Setări: câmp nou „Afișează site-ul și la” — domenii pe care site-ul apare direct, fără redirecționare (ex: esrv.go.ro). Panoul rămâne pe portul lui (esrv.go.ro:8443).
 
