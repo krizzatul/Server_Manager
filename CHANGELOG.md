@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.12.0
+- Aplicație nouă „Informații sistem” (grupul Sistem): configurația completă a calculatorului — procesor, module de memorie (sloturi, tip, viteză, cod), placă de bază, BIOS/UEFI, Secure Boot, TPM, plăci video și monitoare, discuri (stare, temperatură, uzură, ore de funcționare, erori), volume, plăci de rețea (IP, gateway, DNS, MAC), sunet și Windows. Buton „Descarcă raportul” (fișier text).
+
 ## 1.11.0
 - Statistici site: accesările de pe IP-urile marilor furnizori cloud (Amazon AWS, Google Cloud, Microsoft Azure, Oracle, DigitalOcean, Linode) sunt excluse — sunt roboți, chiar dacă se prezintă ca browser. Numărul lor apare lângă totaluri (detalii la trecerea cu mouse-ul). Listele oficiale de IP-uri se descarcă de pe server săptămânal (data/cloud_ranges.json).
 

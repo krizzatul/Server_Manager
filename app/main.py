@@ -13,7 +13,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import ark, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
+from . import ark, hardware, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
 from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
@@ -651,6 +651,14 @@ def _wu(fn, *a, **k):
     try:
         return fn(*a, **k)
     except winupdate.WUError as e:
+        _err(e)
+
+
+@app.get("/api/hardware")
+def api_hardware(refresh: int = 0, s=Depends(require_user)):
+    try:
+        return hardware.info(bool(refresh))
+    except winops.WinOpsError as e:
         _err(e)
 
 

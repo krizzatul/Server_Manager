@@ -91,6 +91,7 @@ const ICONS = {
   fisiere: ["#ffd24d", "#f0a400", `<path d="M11 20 a3 3 0 0 1 3 -3 h12 l4 5 h20 a3 3 0 0 1 3 3 v22 a3 3 0 0 1 -3 3 h-36 a3 3 0 0 1 -3 -3z" fill="#fff"/><rect x="11" y="27" width="42" height="3" fill="#f6c22a" opacity=".6"/>`],
   backup: ["#4b9bf0", "#1a5fbf", `<path d="M47 32 A15 15 0 1 1 41 20" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M36 13 L44 19 L36 25" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M32 25 V33 L37 37" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`],
   ark: ["#8bc34a", "#33691e", `<ellipse cx="32" cy="42" rx="10" ry="9" fill="#fff"/><ellipse cx="18.5" cy="27" rx="4.6" ry="8" transform="rotate(-28 18.5 27)" fill="#fff"/><ellipse cx="32" cy="19.5" rx="4.6" ry="8.5" fill="#fff"/><ellipse cx="45.5" cy="27" rx="4.6" ry="8" transform="rotate(28 45.5 27)" fill="#fff"/>`],
+  hw: ["#7a8796", "#46525f", `<rect x="19" y="19" width="26" height="26" rx="3" fill="none" stroke="#fff" stroke-width="4"/><rect x="27" y="27" width="10" height="10" rx="1.5" fill="#fff"/><path d="M25 12 V19 M32 12 V19 M39 12 V19 M25 45 V52 M32 45 V52 M39 45 V52 M12 25 H19 M12 32 H19 M12 39 H19 M45 25 H52 M45 32 H52 M45 39 H52" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>`],
   wu: ["#5b8def", "#2c4fb8", `<path d="M45 22 A15 15 0 0 0 19 25" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/><path d="M46 13 V23 H36" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 42 A15 15 0 0 0 45 39" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" opacity=".85"/><path d="M32 26 V40 M26 34 L32 40 L38 34" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`],
   bd: ["#5aa8a0", "#23706c", `<ellipse cx="32" cy="18" rx="15" ry="6" fill="#fff"/><path d="M17 18 V46 c0 3.3 6.7 6 15 6 s15-2.7 15-6 V18" fill="none" stroke="#fff" stroke-width="4"/><path d="M17 27.5 c0 3.3 6.7 6 15 6 s15-2.7 15-6 M17 37 c0 3.3 6.7 6 15 6 s15-2.7 15-6" fill="none" stroke="#fff" stroke-width="4"/>`],
   setari: ["#7d8aa0", "#4b5669", `<path d="M18 20 H46 M18 32 H46 M18 44 H46" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="26" cy="20" r="5" fill="#5e6a80" stroke="#fff" stroke-width="3.5"/><circle cx="39" cy="32" r="5" fill="#5e6a80" stroke="#fff" stroke-width="3.5"/><circle cx="29" cy="44" r="5" fill="#5e6a80" stroke="#fff" stroke-width="3.5"/>`],
@@ -311,7 +312,7 @@ $("#tasks").addEventListener("click", (e) => {
 // ============================================================ desktop, meniu, bară
 // Grupuri de aplicații (desktop și meniul principal)
 const GROUPS = [
-  { id: "sistem", title: "Sistem", apps: ["monitor", "wu", "procese", "servicii", "jurnal"] },
+  { id: "sistem", title: "Sistem", apps: ["monitor", "hw", "wu", "procese", "servicii", "jurnal"] },
   { id: "secur", title: "Securitate și rețea", apps: ["securitate", "firewall", "trafic"] },
   { id: "date", title: "Date", apps: ["fisiere", "backup"] },
   { id: "web", title: "Web", apps: ["site", "bd"] },
@@ -2268,6 +2269,139 @@ apps.wu = {
 };
 
 // ============================================================ APLICAȚIE: ARK Server Manager
+// ============================================================ Informații sistem (componentele calculatorului)
+const CHASSIS = { 3: "Desktop", 4: "Desktop compact", 5: "Pizza box", 6: "Mini tower", 7: "Tower", 8: "Portabil", 9: "Laptop", 10: "Notebook", 13: "All-in-one", 14: "Sub-notebook", 17: "Server (carcasă principală)", 23: "Server rack", 24: "Sealed-case PC", 30: "Tabletă", 31: "Convertibil", 35: "Mini PC", 36: "Stick PC" };
+const RAM_FORM = { 8: "DIMM", 12: "SO-DIMM" };
+apps.hw = {
+  title: "Informații sistem", icon: "hw", w: 1100, h: 740, tab: "rez",
+  tabs: [["rez", "Rezumat"], ["cpu", "Procesor"], ["ram", "Memorie"], ["placa", "Placă de bază și BIOS"], ["video", "Video și monitoare"], ["stoc", "Stocare"], ["retea", "Rețea"], ["alte", "Sunet"], ["os", "Windows"]],
+  init() {
+    this.root.classList.add("split");
+    this.root.innerHTML = `<div class="side"><div class="sh">Calculator</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}
+      <div style="padding:12px 16px;display:grid;gap:8px"><button id="hw_ref">Reîmprospătează</button><button id="hw_dl">Descarcă raportul</button></div></div><div class="content" id="body"></div>`;
+    this.root.addEventListener("click", (e) => { const tb = e.target.closest("[data-tab]"); if (tb) this.switchTab(tb.dataset.tab); });
+    this.$("#hw_ref").addEventListener("click", () => this.load(true));
+    this.$("#hw_dl").addEventListener("click", () => this.download());
+    this.switchTab("rez");
+    this.load(false);
+  },
+  switchTab(k) {
+    this.tab = k;
+    this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
+    this.render();
+  },
+  async load(refresh) {
+    this.$("#body").innerHTML = `<div class="upd-prog"><div class="spin"></div><div><b>Citesc componentele calculatorului…</b><div class="muted">Durează câteva secunde.</div></div></div>`;
+    try { this.d = await api(`/api/hardware?refresh=${refresh ? 1 : 0}`); }
+    catch (e) { this.$("#body").innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    this.render();
+  },
+  // rânduri etichetă/valoare; cele goale nu se afișează
+  kv(rows) {
+    const r = rows.filter(([, v]) => v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length));
+    return `<div class="kv2">${r.map(([k, v, raw]) => `<span>${esc(k)}</span><span>${raw ? v : esc(String(v))}</span>`).join("")}</div>`;
+  },
+  card(title, body, extra = "") { return `<div class="box" style="margin-bottom:12px"><h2 style="display:flex;gap:8px;align-items:center">${esc(title)}${extra}</h2>${body}</div>`; },
+  yesno(v) { return v === true ? '<span class="pill ok">da</span>' : v === false ? '<span class="pill warn">nu</span>' : ""; },
+  mhz(v) { return v ? (v >= 1000 ? `${(v / 1000).toFixed(2)} GHz` : `${v} MHz`) : ""; },
+  ramLine(m) { return [bytes(m.size, 0), m.type, m.configured || m.speed ? `${m.configured || m.speed} MT/s` : "", m.maker, m.part].filter(Boolean).join(" · "); },
+  render() {
+    const d = this.d, b = this.$("#body");
+    if (!d || !b) return;
+    const c = d.computer || {}, o = d.os || {}, bi = d.bios || {}, bo = d.board || {}, ram = d.ram || {};
+    const foot = `<p class="muted" style="font-size:12px;margin:6px 2px">Citit la ${new Date(d.collected * 1000).toLocaleString("ro-RO")}. Datele se păstrează 10 minute; „Reîmprospătează” le citește din nou.</p>`;
+    const health = (h) => !h ? "" : h === "Healthy" || h === "OK" ? '<span class="pill ok">sănătos</span>'
+      : h === "Warning" ? '<span class="pill warn">atenție</span>' : `<span class="pill bad">${esc(h === "Unhealthy" ? "defect" : h)}</span>`;
+    let html = "";
+    if (this.tab === "rez") {
+      const mods = ram.modules || [];
+      const groups = {};
+      mods.forEach((m) => { const k = this.ramLine({ ...m, maker: "", part: "" }); groups[k] = (groups[k] || 0) + 1; });
+      const ramTxt = `${bytes(ram.total, 0)}` + (mods.length ? ` (${Object.entries(groups).map(([k, n]) => `${n} × ${k}`).join(", ")})` : "") + (ram.slots ? ` · ${mods.length} din ${ram.slots} sloturi ocupate` : "");
+      html = this.card(c.name || "Calculator", this.kv([
+        ["Producător / model", [c.maker, c.model].filter(Boolean).join(" ")],
+        ["Tip", CHASSIS[c.chassis] || c.type],
+        ["Procesor", (d.cpus || []).map((x) => `${x.name} (${x.cores} nuclee / ${x.threads} fire)`).join("; ")],
+        ["Memorie RAM", ramTxt],
+        ["Placă de bază", [bo.maker, bo.model].filter(Boolean).join(" ")],
+        ["Placă video", (d.gpus || []).map((g) => g.name + (g.vram ? ` (${bytes(g.vram, 0)})` : "")).join("; ")],
+        ["Discuri", (d.disks || []).map((x) => `${x.name} ${bytes(x.size, 0)}${x.media && x.media !== "Unspecified" ? " " + x.media : ""}`).join("; ")],
+        ["Rețea", (d.nets || []).filter((n) => n.physical).map((n) => `${n.desc}${n.status === "Up" ? ` (${n.speed})` : " (deconectat)"}`).join("; ")],
+        ["Sistem de operare", [o.name, o.display, o.build ? `build ${o.build}${o.ubr ? "." + o.ubr : ""}` : ""].filter(Boolean).join(" · ")],
+        ["Firmware", [bi.uefi, bi.secure_boot === true ? "Secure Boot activ" : bi.secure_boot === false ? "Secure Boot inactiv" : "", bi.tpm ? `TPM ${String(bi.tpm.version || "").split(",")[0]}` : ""].filter(Boolean).join(" · ")],
+        ["Pornit de", duration(d.uptime)],
+      ]));
+    } else if (this.tab === "cpu") {
+      html = (d.cpus || []).map((x, i) => this.card(x.name || `Procesor ${i + 1}`, this.kv([
+        ["Producător", x.maker], ["Soclu", x.socket], ["Nuclee / fire", x.cores ? `${x.cores} / ${x.threads}` : ""],
+        ["Frecvență maximă", this.mhz(x.max_mhz)], ["Frecvență acum", this.mhz(x.cur_mhz)],
+        ["Cache L2", x.l2_kb ? bytes(x.l2_kb * 1024, 0) : ""], ["Cache L3", x.l3_kb ? bytes(x.l3_kb * 1024, 0) : ""],
+        ["Virtualizare în BIOS", this.yesno(x.virt), true], ["Încărcare", x.load !== null && x.load !== undefined ? `${x.load}%` : ""], ["ID procesor", x.id],
+      ]))).join("");
+    } else if (this.tab === "ram") {
+      const mods = ram.modules || [];
+      html = this.card("Memorie", this.kv([["Total utilizabil", bytes(ram.total, 1)], ["Sloturi", ram.slots ? `${mods.length} ocupate din ${ram.slots}` : ""], ["Maxim suportat", ram.max ? bytes(ram.max, 0) : ""]]))
+        + (mods.length ? `<div class="box" style="margin-bottom:12px"><h2>Module</h2><table class="tbl"><thead><tr><th>Slot</th><th>Capacitate</th><th>Tip</th><th>Viteză</th><th>Producător</th><th>Cod</th><th>Serie</th></tr></thead><tbody>
+          ${mods.map((m) => `<tr><td>${esc(m.slot || m.bank || "")}</td><td>${bytes(m.size, 0)}</td><td>${esc([m.type, RAM_FORM[m.form]].filter(Boolean).join(" "))}</td><td>${m.configured || m.speed ? `${m.configured || m.speed} MT/s${m.speed && m.configured && m.speed !== m.configured ? ` (max ${m.speed})` : ""}` : ""}</td><td>${esc(m.maker || "")}</td><td class="mono">${esc(m.part || "")}</td><td class="mono">${esc(m.serial || "")}</td></tr>`).join("")}</tbody></table></div>` : "");
+    } else if (this.tab === "placa") {
+      html = this.card("Calculator", this.kv([["Nume", c.name], ["Producător", c.maker], ["Model", c.model], ["Familie", c.family], ["Tip carcasă", CHASSIS[c.chassis] || ""], ["Serie", c.serial], ["Arhitectură", c.type], [c.part_of_domain ? "Domeniu" : "Grup de lucru", c.domain], ["Hypervisor activ", this.yesno(c.hypervisor), true]]))
+        + this.card("Placă de bază", this.kv([["Producător", bo.maker], ["Model", bo.model], ["Revizie", bo.version], ["Serie", bo.serial]]))
+        + this.card("BIOS / firmware", this.kv([["Producător", bi.maker], ["Versiune", bi.version], ["Data", bi.date ? bi.date.slice(0, 10) : ""], ["Mod", bi.uefi], ["Secure Boot", this.yesno(bi.secure_boot), true], ["SMBIOS", bi.smbios], ["TPM", bi.tpm ? `prezent, versiune ${bi.tpm.version}` : "nedetectat"], ["Serie", bi.serial]]));
+    } else if (this.tab === "video") {
+      html = (d.gpus || []).map((g) => this.card(g.name, this.kv([["Producător", g.maker], ["Memorie video", g.vram ? bytes(g.vram, 0) : ""], ["Rezoluție", g.res ? `${g.res}${g.hz ? ` @ ${g.hz} Hz` : ""}` : ""], ["Driver", g.driver], ["Data driverului", g.driver_date ? g.driver_date.slice(0, 10) : ""], ["Stare", g.status]]))).join("")
+        + ((d.monitors || []).length ? this.card("Monitoare", `<table class="tbl"><thead><tr><th>Monitor</th><th>Producător</th><th>An</th><th>Serie</th></tr></thead><tbody>${d.monitors.map((m) => `<tr><td>${esc(m.name || "monitor")}</td><td>${esc(m.maker || "")}</td><td>${esc(m.year || "")}</td><td class="mono">${esc(m.serial || "")}</td></tr>`).join("")}</tbody></table>`) : this.card("Monitoare", `<p class="muted">Niciun monitor conectat (sau serverul e folosit doar prin Remote Desktop).</p>`));
+    } else if (this.tab === "stoc") {
+      html = (d.disks || []).map((x) => this.card(`Disc ${x.num}: ${x.name}`, this.kv([
+        ["Capacitate", bytes(x.size, 1)], ["Tip", [x.media !== "Unspecified" ? x.media : "", x.bus].filter(Boolean).join(" · ")],
+        ["Partiții", (x.volumes || []).join(", ")], ["Temperatură", x.temp ? `${x.temp} °C${x.temp_max ? ` (maxim ${x.temp_max} °C)` : ""}` : ""],
+        ["Uzură", x.wear !== null && x.wear !== undefined ? `${x.wear}%` : ""], ["Ore de funcționare", x.hours ? `${x.hours.toLocaleString("ro-RO")} h (≈ ${(x.hours / 8760).toFixed(1)} ani)` : ""],
+        ["Erori citire / scriere", x.read_err !== null && x.read_err !== undefined ? `${x.read_err} / ${x.write_err ?? 0}` : ""],
+        ["Firmware", x.firmware], ["Serie", x.serial], ["Stare", x.status],
+      ]), " " + health(x.health))).join("")
+        + `<div class="box" style="margin-bottom:12px"><h2>Volume</h2><table class="tbl"><thead><tr><th>Literă</th><th>Etichetă</th><th>Sistem fișiere</th><th>Mărime</th><th>Liber</th><th style="width:22%">Ocupat</th><th>Stare</th></tr></thead><tbody>
+          ${(d.volumes || []).map((v) => { const used = v.size ? Math.round(100 - (v.free / v.size) * 100) : 0; return `<tr><td><b>${esc(v.letter)}</b></td><td>${esc(v.label || "")}</td><td>${esc(v.fs || "")}</td><td>${bytes(v.size)}</td><td>${bytes(v.free)}</td><td>${v.size ? pct(used) : ""}</td><td>${health(v.health)}</td></tr>`; }).join("")}</tbody></table></div>`;
+    } else if (this.tab === "retea") {
+      const nets = (d.nets || []).slice().sort((a, b) => (b.physical - a.physical) || ((b.status === "Up") - (a.status === "Up")));
+      html = nets.map((n) => this.card(n.name, this.kv([
+        ["Placă", n.desc], ["Stare", n.status === "Up" ? `<span class="pill ok">conectat</span> ${esc(n.speed || "")}` : `<span class="pill muted">${esc(n.status === "Disconnected" ? "deconectat" : n.status)}</span>`, true],
+        ["Adrese IP", (n.ips || []).join(", ")], ["Gateway", n.gateway], ["DNS", (n.dns || []).join(", ")], ["MAC", n.mac], ["Driver", n.driver],
+      ]), n.physical ? "" : ' <span class="pill muted">virtuală</span>')).join("");
+    } else if (this.tab === "alte") {
+      html = (d.sound || []).length ? this.card("Dispozitive audio", `<table class="tbl"><thead><tr><th>Dispozitiv</th><th>Producător</th><th>Stare</th></tr></thead><tbody>${d.sound.map((x) => `<tr><td>${esc(x.name)}</td><td>${esc(x.maker || "")}</td><td>${esc(x.status || "")}</td></tr>`).join("")}</tbody></table>`) : this.card("Sunet", `<p class="muted">Niciun dispozitiv audio.</p>`);
+    } else if (this.tab === "os") {
+      html = this.card(o.name || "Windows", this.kv([["Versiune", [o.display, o.version].filter(Boolean).join(" · ")], ["Build", o.build ? `${o.build}${o.ubr ? "." + o.ubr : ""}` : ""], ["Arhitectură", o.arch], ["Instalat la", o.installed], ["Ultima pornire", o.boot], ["Pornit de", duration(d.uptime)], ["Limbă", o.lang], ["Utilizator înregistrat", o.owner], ["Organizație", o.org], ["Dosar Windows", o.windir], ["ID produs", o.product_id]]));
+    }
+    b.innerHTML = (html || `<div class="empty">Nu există date.</div>`) + foot;
+  },
+  // raport text, ușor de trimis (ex: unui service sau furnizor)
+  download() {
+    const d = this.d;
+    if (!d) return toast("Datele nu sunt încă încărcate.", true);
+    const keep = this.tab;
+    const parts = [`Raport configurație — ${d.computer?.name || ""} — ${new Date().toLocaleString("ro-RO")}`, ""];
+    for (const [k, t] of this.tabs) {
+      this.tab = k; this.render();
+      const el = this.$("#body").cloneNode(true);
+      el.querySelectorAll("p.muted").forEach((p) => p.remove());
+      const lines = [];
+      el.querySelectorAll(".box").forEach((bx) => {
+        lines.push(`[${bx.querySelector("h2")?.textContent.trim() || ""}]`);
+        bx.querySelectorAll(".kv2").forEach((kv) => { const sp = [...kv.children]; for (let i = 0; i < sp.length; i += 2) lines.push(`  ${sp[i].textContent.trim()}: ${sp[i + 1]?.textContent.trim()}`); });
+        bx.querySelectorAll("table").forEach((tb) => tb.querySelectorAll("tr").forEach((tr) => lines.push("  " + [...tr.children].map((x) => x.textContent.trim()).join(" | "))));
+        lines.push("");
+      });
+      parts.push(`==== ${t.toUpperCase()} ====`, ...lines);
+    }
+    this.tab = keep; this.render();
+    const blob = new Blob([parts.join("\r\n")], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `configuratie-${(d.computer?.name || "server").replace(/[^\w-]/g, "")}.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  },
+};
+
 apps.ark = {
   title: "ARK Server Manager", icon: "ark", w: 1180, h: 760, tab: "srv", every: 5000,
   // Panoul ARK nu se afișează în fereastră: are alt certificat pe aceeași adresă, iar Chrome ar retrage
