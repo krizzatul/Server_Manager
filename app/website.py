@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 
 import psutil
 
+from . import cloudips
 from .config import BASE_DIR, CONFIG, DATA_DIR, IS_WINDOWS, read_json, write_json
 
 DEFAULT_SITE = {
@@ -460,7 +461,7 @@ def stats(days: int = 30) -> dict:
         since = time.time() - days * 86400
         per_day_views = Counter()
         per_day_visitors = defaultdict(set)
-        pages, sources, devices, notfound = Counter(), Counter(), Counter(), Counter()
+        pages, sources, devices, notfound, cloud = Counter(), Counter(), Counter(), Counter(), Counter()
         recent = []
         total_bytes = 0
         for f in _log_files():
@@ -497,6 +498,10 @@ def stats(days: int = 30) -> dict:
                     if ext not in PAGE_EXT:
                         continue
                     ip = req.get("client_ip") or req.get("remote_ip", "")
+                    prov = cloudips.provider(ip)
+                    if prov:
+                        cloud[prov] += 1   # roboți găzduiți în cloud (chiar dacă se prezintă ca browser)
+                        continue
                     day = datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
                     vid = hashlib.sha1(f"{ip}|{ua}".encode()).hexdigest()[:12]
                     page = "/" if path in ("", "/", "/index.html") else path
@@ -527,6 +532,7 @@ def stats(days: int = 30) -> dict:
             "sources": [{"source": p, "views": c} for p, c in sources.most_common(12)],
             "devices": [{"device": p, "views": c} for p, c in devices.most_common()],
             "notfound": [{"path": p, "count": c} for p, c in notfound.most_common(15)],
+            "cloud": [{"provider": p, "views": c} for p, c in cloud.most_common()],
             "recent": recent[-200:][::-1],
             "has_logs": bool(_log_files()),
         }

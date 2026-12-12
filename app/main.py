@@ -36,6 +36,7 @@ async def lifespan(_app):
         winupdate.start_scheduler()
         updater.finish_pending()
         updater.start_auto_check()
+        threading.Thread(target=lambda: website.cloudips.refresh(), daemon=True).start()
     publicaccess.resume()         # la fiecare pornire: termină/verifică trecerea pe adresa publică
     yield
 

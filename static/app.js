@@ -1137,7 +1137,12 @@ apps.site = {
     const d = await api("/api/site/stats?days=" + this.$("#vd").value);
     if (this.tab !== "viz") return;
     this.vs = d;
+    const cl = (d.cloud || []).reduce((n, x) => n + x.views, 0);
     this.$("#vtot").textContent = `${d.period.visitors} vizitatori · ${d.period.views} pagini · ${bytes(d.period.bytes)} transferați`;
+    if (cl) {
+      this.$("#vtot").textContent += ` · ${cl} accesări de la roboți din cloud excluse`;
+      this.$("#vtot").title = "Excluse din statistici: " + d.cloud.map((x) => `${x.provider} ${x.views}`).join(", ");
+    }
     const list = (arr, k, v) => arr.length ? `<table>${arr.map((x) => `<tr><td class="${k === "page" || k === "path" ? "mono" : ""}">${esc(x[k])}</td><td class="num">${x[v]}</td></tr>`).join("")}</table>` : `<div class="empty">—</div>`;
     this.$("#vp").innerHTML = list(d.pages, "page", "views");
     this.$("#vs").innerHTML = list(d.sources, "source", "views");
