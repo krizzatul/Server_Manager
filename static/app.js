@@ -2272,6 +2272,15 @@ apps.wu = {
 // ============================================================ Informații sistem (componentele calculatorului)
 const CHASSIS = { 3: "Desktop", 4: "Desktop compact", 5: "Pizza box", 6: "Mini tower", 7: "Tower", 8: "Portabil", 9: "Laptop", 10: "Notebook", 13: "All-in-one", 14: "Sub-notebook", 17: "Server (carcasă principală)", 23: "Server rack", 24: "Sealed-case PC", 30: "Tabletă", 31: "Convertibil", 35: "Mini PC", 36: "Stick PC" };
 const RAM_FORM = { 8: "DIMM", 12: "SO-DIMM" };
+// unele plăci (ex: Dell) dau producătorul memoriei ca un cod JEDEC (ex: 00CE063200CE = Samsung)
+const JEDEC = { CE: "Samsung", AD: "SK hynix", "2C": "Micron", "98": "Kingston", "9B": "Crucial", CB: "ADATA", CD: "G.Skill", "9E": "Corsair", "4F": "Transcend", "51": "Qimonda", "7F7F7F0B": "Nanya", "0B": "Nanya", "C1": "Infineon", "94": "Mushkin", "83": "Fairchild", "F1": "Toshiba" };
+function ramMaker(m) {
+  const v = String(m || "").trim();
+  if (!/^(0x)?[0-9A-F]{4,}$/i.test(v)) return v;
+  const h = v.replace(/^0x/i, "").toUpperCase();
+  const key = Object.keys(JEDEC).find((k) => h.startsWith("00" + k) || h.startsWith("80" + k) || h.startsWith("01" + k) || h.startsWith("02" + k) || h.startsWith("04" + k) || h.startsWith(k + "00") || h === k);
+  return key ? `${JEDEC[key]} (${v})` : v;
+}
 apps.hw = {
   title: "Informații sistem", icon: "hw", w: 1100, h: 740, tab: "rez",
   tabs: [["rez", "Rezumat"], ["cpu", "Procesor"], ["ram", "Memorie"], ["placa", "Placă de bază și BIOS"], ["video", "Video și monitoare"], ["stoc", "Stocare"], ["retea", "Rețea"], ["alte", "Sunet"], ["os", "Windows"]],
@@ -2304,7 +2313,7 @@ apps.hw = {
   card(title, body, extra = "") { return `<div class="box" style="margin-bottom:12px"><h2 style="display:flex;gap:8px;align-items:center">${esc(title)}${extra}</h2>${body}</div>`; },
   yesno(v) { return v === true ? '<span class="pill ok">da</span>' : v === false ? '<span class="pill warn">nu</span>' : ""; },
   mhz(v) { return v ? (v >= 1000 ? `${(v / 1000).toFixed(2)} GHz` : `${v} MHz`) : ""; },
-  ramLine(m) { return [bytes(m.size, 0), m.type, m.configured || m.speed ? `${m.configured || m.speed} MT/s` : "", m.maker, m.part].filter(Boolean).join(" · "); },
+  ramLine(m) { return [bytes(m.size, 0), m.type, m.configured || m.speed ? `${m.configured || m.speed} MT/s` : "", ramMaker(m.maker), m.part].filter(Boolean).join(" · "); },
   render() {
     const d = this.d, b = this.$("#body");
     if (!d || !b) return;
@@ -2321,14 +2330,15 @@ apps.hw = {
       html = this.card(c.name || "Calculator", this.kv([
         ["Producător / model", [c.maker, c.model].filter(Boolean).join(" ")],
         ["Tip", CHASSIS[c.chassis] || c.type],
-        ["Procesor", (d.cpus || []).map((x) => `${x.name} (${x.cores} nuclee / ${x.threads} fire)`).join("; ")],
+        ["Procesor", (() => { const g = {}; (d.cpus || []).forEach((x) => { const k = `${x.name} (${x.cores} nuclee / ${x.threads} fire)`; g[k] = (g[k] || 0) + 1; });
+          return Object.entries(g).map(([k, n]) => (n > 1 ? `${n} × ` : "") + k).join("; "); })()],
         ["Memorie RAM", ramTxt],
         ["Placă de bază", [bo.maker, bo.model].filter(Boolean).join(" ")],
         ["Placă video", (d.gpus || []).map((g) => g.name + (g.vram ? ` (${bytes(g.vram, 0)})` : "")).join("; ")],
         ["Discuri", (d.disks || []).map((x) => `${x.name} ${bytes(x.size, 0)}${x.media && x.media !== "Unspecified" ? " " + x.media : ""}`).join("; ")],
         ["Rețea", (d.nets || []).filter((n) => n.physical).map((n) => `${n.desc}${n.status === "Up" ? ` (${n.speed})` : " (deconectat)"}`).join("; ")],
         ["Sistem de operare", [o.name, o.display, o.build ? `build ${o.build}${o.ubr ? "." + o.ubr : ""}` : ""].filter(Boolean).join(" · ")],
-        ["Firmware", [bi.uefi, bi.secure_boot === true ? "Secure Boot activ" : bi.secure_boot === false ? "Secure Boot inactiv" : "", bi.tpm ? `TPM ${String(bi.tpm.version || "").split(",")[0]}` : ""].filter(Boolean).join(" · ")],
+        ["Firmware", [bi.maker && bi.version ? `BIOS ${bi.version}` : "", bi.uefi, bi.secure_boot === true ? "Secure Boot activ" : bi.secure_boot === false ? "Secure Boot inactiv" : "", bi.tpm ? `TPM ${String(bi.tpm.version || "").split(",")[0]}` : "fără TPM"].filter(Boolean).join(" · ")],
         ["Pornit de", duration(d.uptime)],
       ]));
     } else if (this.tab === "cpu") {
@@ -2336,19 +2346,19 @@ apps.hw = {
         ["Producător", x.maker], ["Soclu", x.socket], ["Nuclee / fire", x.cores ? `${x.cores} / ${x.threads}` : ""],
         ["Frecvență maximă", this.mhz(x.max_mhz)], ["Frecvență acum", this.mhz(x.cur_mhz)],
         ["Cache L2", x.l2_kb ? bytes(x.l2_kb * 1024, 0) : ""], ["Cache L3", x.l3_kb ? bytes(x.l3_kb * 1024, 0) : ""],
-        ["Virtualizare în BIOS", this.yesno(x.virt), true], ["Încărcare", x.load !== null && x.load !== undefined ? `${x.load}%` : ""], ["ID procesor", x.id],
+        ["Virtualizare în BIOS", x.virt === false && c.hypervisor ? '<span class="pill ok">activă</span> <span class="muted">(folosită de Hyper-V, de aceea Windows o raportează ca indisponibilă)</span>' : this.yesno(x.virt), true], ["Încărcare", x.load !== null && x.load !== undefined ? `${x.load}%` : ""], ["ID procesor", x.id],
       ]))).join("");
     } else if (this.tab === "ram") {
       const mods = ram.modules || [];
       html = this.card("Memorie", this.kv([["Total utilizabil", bytes(ram.total, 1)], ["Sloturi", ram.slots ? `${mods.length} ocupate din ${ram.slots}` : ""], ["Maxim suportat", ram.max ? bytes(ram.max, 0) : ""]]))
         + (mods.length ? `<div class="box" style="margin-bottom:12px"><h2>Module</h2><table class="tbl"><thead><tr><th>Slot</th><th>Capacitate</th><th>Tip</th><th>Viteză</th><th>Producător</th><th>Cod</th><th>Serie</th></tr></thead><tbody>
-          ${mods.map((m) => `<tr><td>${esc(m.slot || m.bank || "")}</td><td>${bytes(m.size, 0)}</td><td>${esc([m.type, RAM_FORM[m.form]].filter(Boolean).join(" "))}</td><td>${m.configured || m.speed ? `${m.configured || m.speed} MT/s${m.speed && m.configured && m.speed !== m.configured ? ` (max ${m.speed})` : ""}` : ""}</td><td>${esc(m.maker || "")}</td><td class="mono">${esc(m.part || "")}</td><td class="mono">${esc(m.serial || "")}</td></tr>`).join("")}</tbody></table></div>` : "");
+          ${mods.map((m) => `<tr><td>${esc(m.slot || m.bank || "")}</td><td>${bytes(m.size, 0)}</td><td>${esc([m.type, RAM_FORM[m.form]].filter(Boolean).join(" "))}</td><td>${m.configured || m.speed ? `${m.configured || m.speed} MT/s${m.speed && m.configured && m.speed !== m.configured ? ` (max ${m.speed})` : ""}` : ""}</td><td>${esc(ramMaker(m.maker))}</td><td class="mono">${esc(m.part || "")}</td><td class="mono">${esc(m.serial || "")}</td></tr>`).join("")}</tbody></table></div>` : "");
     } else if (this.tab === "placa") {
       html = this.card("Calculator", this.kv([["Nume", c.name], ["Producător", c.maker], ["Model", c.model], ["Familie", c.family], ["Tip carcasă", CHASSIS[c.chassis] || ""], ["Serie", c.serial], ["Arhitectură", c.type], [c.part_of_domain ? "Domeniu" : "Grup de lucru", c.domain], ["Hypervisor activ", this.yesno(c.hypervisor), true]]))
         + this.card("Placă de bază", this.kv([["Producător", bo.maker], ["Model", bo.model], ["Revizie", bo.version], ["Serie", bo.serial]]))
-        + this.card("BIOS / firmware", this.kv([["Producător", bi.maker], ["Versiune", bi.version], ["Data", bi.date ? bi.date.slice(0, 10) : ""], ["Mod", bi.uefi], ["Secure Boot", this.yesno(bi.secure_boot), true], ["SMBIOS", bi.smbios], ["TPM", bi.tpm ? `prezent, versiune ${bi.tpm.version}` : "nedetectat"], ["Serie", bi.serial]]));
+        + this.card("BIOS / firmware", this.kv([["Producător", bi.maker], ["Versiune", bi.version], ["Data", bi.date ? bi.date.slice(0, 10) : ""], ["Mod", bi.uefi], ["Secure Boot", bi.secure_boot === null || bi.secure_boot === undefined ? (/legacy/i.test(bi.uefi || "") ? "nu există în modul BIOS clasic" : "") : this.yesno(bi.secure_boot), true], ["SMBIOS", bi.smbios], ["TPM", bi.tpm ? `prezent, versiune ${bi.tpm.version}` : "nedetectat"], ["Serie", bi.serial]]));
     } else if (this.tab === "video") {
-      html = (d.gpus || []).map((g) => this.card(g.name, this.kv([["Producător", g.maker], ["Memorie video", g.vram ? bytes(g.vram, 0) : ""], ["Rezoluție", g.res ? `${g.res}${g.hz ? ` @ ${g.hz} Hz` : ""}` : ""], ["Driver", g.driver], ["Data driverului", g.driver_date ? g.driver_date.slice(0, 10) : ""], ["Stare", g.status]]))).join("")
+      html = (d.gpus || []).map((g) => this.card(g.name, this.kv([["Producător", g.maker], ["Memorie video", g.vram ? bytes(g.vram, 0) : ""], ["Rezoluție", g.res ? `${g.res}${g.hz >= 24 ? ` @ ${g.hz} Hz` : ""}` : ""], ["Driver", g.driver], ["Data driverului", g.driver_date ? g.driver_date.slice(0, 10) : ""], ["Stare", g.status]]))).join("")
         + ((d.monitors || []).length ? this.card("Monitoare", `<table class="tbl"><thead><tr><th>Monitor</th><th>Producător</th><th>An</th><th>Serie</th></tr></thead><tbody>${d.monitors.map((m) => `<tr><td>${esc(m.name || "monitor")}</td><td>${esc(m.maker || "")}</td><td>${esc(m.year || "")}</td><td class="mono">${esc(m.serial || "")}</td></tr>`).join("")}</tbody></table>`) : this.card("Monitoare", `<p class="muted">Niciun monitor conectat (sau serverul e folosit doar prin Remote Desktop).</p>`));
     } else if (this.tab === "stoc") {
       html = (d.disks || []).map((x) => this.card(`Disc ${x.num}: ${x.name}`, this.kv([
@@ -2357,9 +2367,9 @@ apps.hw = {
         ["Uzură", x.wear !== null && x.wear !== undefined ? `${x.wear}%` : ""], ["Ore de funcționare", x.hours ? `${x.hours.toLocaleString("ro-RO")} h (≈ ${(x.hours / 8760).toFixed(1)} ani)` : ""],
         ["Erori citire / scriere", x.read_err !== null && x.read_err !== undefined ? `${x.read_err} / ${x.write_err ?? 0}` : ""],
         ["Firmware", x.firmware], ["Serie", x.serial], ["Stare", x.status],
-      ]), " " + health(x.health))).join("")
+      ]) + (x.bus === "RAID" ? `<p class="muted" style="font-size:12px;margin:8px 0 0">Disc logic al controlerului RAID: Windows nu vede discurile fizice din spatele lui (temperatură, ore, stare SMART). Pe serverele Dell acestea se văd în iDRAC sau în Dell OpenManage.</p>` : ""), " " + health(x.health))).join("")
         + `<div class="box" style="margin-bottom:12px"><h2>Volume</h2><table class="tbl"><thead><tr><th>Literă</th><th>Etichetă</th><th>Sistem fișiere</th><th>Mărime</th><th>Liber</th><th style="width:22%">Ocupat</th><th>Stare</th></tr></thead><tbody>
-          ${(d.volumes || []).map((v) => { const used = v.size ? Math.round(100 - (v.free / v.size) * 100) : 0; return `<tr><td><b>${esc(v.letter)}</b></td><td>${esc(v.label || "")}</td><td>${esc(v.fs || "")}</td><td>${bytes(v.size)}</td><td>${bytes(v.free)}</td><td>${v.size ? pct(used) : ""}</td><td>${health(v.health)}</td></tr>`; }).join("")}</tbody></table></div>`;
+          ${(d.volumes || []).map((v) => { const used = v.size ? Math.round(100 - (v.free / v.size) * 100) : 0; return `<tr><td><b>${esc(v.letter)}</b></td><td>${esc(v.label || "")}</td><td>${esc(v.fs || "")}</td><td>${bytes(v.size)}</td><td>${bytes(v.free)}</td><td style="display:flex;align-items:center;gap:8px">${v.size ? `<div style="flex:1">${pct(used)}</div><span class="muted" style="font-size:12px;min-width:34px">${used}%</span>` : ""}</td><td>${health(v.health)}</td></tr>`; }).join("")}</tbody></table></div>`;
     } else if (this.tab === "retea") {
       const nets = (d.nets || []).slice().sort((a, b) => (b.physical - a.physical) || ((b.status === "Up") - (a.status === "Up")));
       html = nets.map((n) => this.card(n.name, this.kv([

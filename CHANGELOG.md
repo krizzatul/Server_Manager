@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.12.1
+- Informații sistem: producătorul modulelor RAM apare cu nume (Samsung, SK hynix, Micron…) în loc de codul JEDEC; procesoarele identice se grupează („2 × Xeon…”); modul firmware (UEFI / BIOS clasic) se detectează corect; memoria maximă nu mai e umflată de 1024 de ori pe serverele Dell; virtualizarea folosită de Hyper-V nu mai apare ca „nu”; procentul ocupat apare lângă bara volumelor; notă pentru discurile logice RAID (PERC).
+
 ## 1.12.0
 - Aplicație nouă „Informații sistem” (grupul Sistem): configurația completă a calculatorului — procesor, module de memorie (sloturi, tip, viteză, cod), placă de bază, BIOS/UEFI, Secure Boot, TPM, plăci video și monitoare, discuri (stare, temperatură, uzură, ore de funcționare, erori), volume, plăci de rețea (IP, gateway, DNS, MAC), sunet și Windows. Buton „Descarcă raportul” (fișier text).
 

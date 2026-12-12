@@ -27,6 +27,12 @@ $enc = Safe { Get-CimInstance Win32_SystemEnclosure }
 $sb  = Safe { Confirm-SecureBootUEFI -ErrorAction Stop }
 $tpm = Safe { Get-CimInstance -Namespace root\cimv2\security\microsofttpm -ClassName Win32_Tpm -ErrorAction Stop }
 $cv  = Safe { Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' }
+# 1 = BIOS clasic (Legacy), 2 = UEFI; dacă valoarea lipsește, ne uităm ce încărcător folosește Windows
+$fw = Safe { [int](Get-ItemProperty 'HKLM:\System\CurrentControlSet\Control' -Name PEFirmwareType -ErrorAction Stop).PEFirmwareType }
+if (-not $fw) {
+  $bl = Safe { (bcdedit /enum '{current}' | Select-String 'path') -join ' ' }
+  if ($bl -match 'winload\.efi') { $fw = 2 } elseif ($bl -match 'winload\.exe') { $fw = 1 }
+}
 
 $cpus = @(Get-CimInstance Win32_Processor | ForEach-Object { [ordered]@{
   name = "$($_.Name)".Trim(); maker = $_.Manufacturer; socket = $_.SocketDesignation; cores = $_.NumberOfCores
@@ -96,10 +102,10 @@ $out = [ordered]@{
     windir = $os.WindowsDirectory; product_id = $(if ($cv) { $cv.ProductId } else { $null }) }
   bios = [ordered]@{ maker = $bios.Manufacturer; version = $bios.SMBIOSBIOSVersion; date = (D $bios.ReleaseDate); serial = $bios.SerialNumber
     smbios = "$($bios.SMBIOSMajorVersion).$($bios.SMBIOSMinorVersion)"; secure_boot = $sb
-    uefi = $(Safe { @{1='BIOS (Legacy)';2='UEFI'}[[int](Get-ItemProperty 'HKLM:\System\CurrentControlSet\Control').PEFirmwareType] }); tpm = $(if ($tpm) { [ordered]@{ present = $true; enabled = $tpm.IsEnabled_InitialValue; version = $tpm.SpecVersion } } else { $null }) }
+    uefi = $fw; tpm = $(if ($tpm) { [ordered]@{ present = $true; enabled = $tpm.IsEnabled_InitialValue; version = $tpm.SpecVersion } } else { $null }) }
   board = [ordered]@{ maker = $bb.Manufacturer; model = $bb.Product; version = $bb.Version; serial = $bb.SerialNumber }
   cpus = $cpus
-  ram = [ordered]@{ total = [int64]$cs.TotalPhysicalMemory; modules = $ram; slots = $slots; max = $(if ($maxram) { [int64]$maxram * 1024 } else { $null }) }
+  ram = [ordered]@{ total = [int64]$cs.TotalPhysicalMemory; modules = $ram; slots = $slots; max_raw = $(if ($maxram) { [int64]$maxram } else { $null }) }
   gpus = $gpus; monitors = $mons; disks = $disks; volumes = $vols; nets = $nets; sound = $sound
 }
 [Console]::Out.Write(($out | ConvertTo-Json -Depth 6 -Compress))
@@ -162,6 +168,13 @@ def info(refresh: bool = False) -> dict:
                 n[key] = [] if v is None else (v if isinstance(v, list) else [v])
         mods = data.get("ram", {}).get("modules")
         data["ram"]["modules"] = [] if mods is None else (mods if isinstance(mods, list) else [mods])
+        bios = data.get("bios") or {}
+        bios["uefi"] = {1: "BIOS clasic (Legacy)", 2: "UEFI"}.get(bios.get("uefi"), bios.get("uefi"))
+        ram = data.get("ram") or {}
+        raw = ram.pop("max_raw", None)
+        if raw and "max" not in ram:
+            # MaxCapacityEx ar trebui să fie în KB, dar unele firmware-uri (ex: Dell) îl dau în octeți
+            ram["max"] = raw * 1024 if raw * 1024 <= 64 * 1024 ** 4 else raw
         data["uptime"] = time.time() - psutil.boot_time()
         _cache.update(t=time.time(), data=data)
         return {**data, "collected": _cache["t"]}
