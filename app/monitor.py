@@ -8,6 +8,7 @@ from datetime import datetime
 import psutil
 
 from .config import CONFIG
+from . import metrics
 
 
 class Monitor:
@@ -74,6 +75,10 @@ class Monitor:
                     self.nic_rates = nic_rates
                     self.processes = procs
                 last_net, last_disk, last_t = net, disk, now
+                try:
+                    metrics.record(now, (cpu, ram, rx_total, tx_total, dr, dw))
+                except Exception as e:
+                    print('metrics history error:', e)
             except Exception as e:  # colectorul nu are voie să moară
                 print("monitor error:", e)
 
