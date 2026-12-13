@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.15.2
+- Pictograme noi (negru cu roșu) pentru toate aplicațiile: Securitate, Firewall, Trafic și acces, Fișiere, Backup, Site web, Baze de date, ARK Server Manager și Setări; pictogramele grupului Sistem au aceeași mărime ca restul.
+
 ## 1.15.1
 - Pictograme noi (negru cu roșu) pentru aplicațiile din grupul Sistem: Monitor resurse, Informații sistem, Hardware (iDRAC), Windows Update, Procese, Servicii, Jurnal.
 
