@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from . import ark, hardware, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
-from . import auth
+from . import auth, metrics
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
 from .backup import BackupError, backups
@@ -170,6 +170,13 @@ def api_overview(s=Depends(require_user)):
 @app.get("/api/history")
 def api_history(s=Depends(require_user)):
     return monitor.get_history()
+
+
+@app.get("/api/history/persistent")
+def api_persistent_history(hours: int = 24, s=Depends(require_user)):
+    if hours not in (1, 24, 168, 720):
+        raise HTTPException(400, "Perioadă invalidă")
+    return metrics.history(hours)
 
 
 @app.get("/api/system-errors")
