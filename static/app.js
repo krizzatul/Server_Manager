@@ -466,6 +466,7 @@ apps.monitor = {
   title: "Monitor resurse", icon: "monitor", w: 980, h: 680, every: 2000,
   init() {
     this.root.innerHTML = `<div class="cards" id="cards"></div>
+      <div class="toolbar">Istoric: <select id="metricPeriod"><option value="0">Live (30 min)</option><option value="1">1 oră</option><option value="24">24 ore</option><option value="168">7 zile</option><option value="720">30 zile</option></select><span id="metricStatus"></span></div>
       <div class="charts">
         <div class="chart"><div class="head"><b>Procesor și memorie</b><span><i class="dot" style="background:#1a73d9"></i>CPU</span><span><i class="dot" style="background:#20a66a"></i>RAM</span></div><canvas id="c1"></canvas></div>
         <div class="chart"><div class="head"><b>Rețea</b><span><i class="dot" style="background:var(--rx)"></i>Primit</span><span><i class="dot" style="background:var(--tx)"></i>Trimis</span></div><canvas id="c2"></canvas></div>
@@ -473,6 +474,7 @@ apps.monitor = {
       </div>
       <h2>Volume</h2><div class="cards" id="disks"></div>
       <h2>Erori de sistem (ultimele 24 h)</h2><div id="errs" class="table-wrap"><div class="empty">Se încarcă…</div></div>`;
+    this.$("#metricPeriod").addEventListener("change", () => { this.h = null; this.refresh().catch(e => toast(e.message, true)); });
     this.errTable = makeTable([
       { k: "time", t: "Ora", f: (r) => fmtTime(r.time), cls: "mono" },
       { k: "log", t: "Jurnal" }, { k: "source", t: "Sursă" }, { k: "id", t: "ID", num: true },
@@ -489,8 +491,11 @@ apps.monitor = {
     drawChart(this.$("#c3"), [{ data: h.disk_r, color: "#e39a12" }, { data: h.disk_w, color: "#e0453a" }], { fmt: (v) => bytes(v, 0) + "/s" });
   },
   async refresh() {
-    const [o, h] = await Promise.all([api("/api/overview"), api("/api/history")]);
+    const period = this.$("#metricPeriod").value;
+    const [o, h] = await Promise.all([api("/api/overview"), api(period === "0" ? "/api/history" : "/api/history/persistent?hours=" + period)]);
+    if (!this.$("#metricPeriod") || this.$("#metricPeriod").value !== period) return;
     this.h = h;
+    this.$("#metricStatus").textContent = h.t.length ? `${new Date(h.t[0]*1000).toLocaleString("ro-RO")} — ${new Date(h.t[h.t.length-1]*1000).toLocaleString("ro-RO")} · ${h.t.length} puncte` : "Nu există încă date.";
     this.$("#cards").innerHTML = `
       <div class="card"><div class="label">Procesor</div><div class="value">${o.cpu.toFixed(0)}%</div><div class="sub">${o.cpu_count} nuclee logice</div>${pct(o.cpu)}</div>
       <div class="card"><div class="label">Memorie</div><div class="value">${o.ram_percent.toFixed(0)}%</div><div class="sub">${bytes(o.ram_used)} din ${bytes(o.ram_total)}</div>${pct(o.ram_percent)}</div>
