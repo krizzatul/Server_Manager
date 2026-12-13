@@ -353,6 +353,12 @@ def block(ip: str, reason: str, count: int = 0, hours: int | None = None, by: st
         st["history"].insert(0, {"time": now.isoformat(timespec="seconds"), "ip": ip, "action": "blocat", "reason": reason, "count": count, "by": by})
         _save_state(st)
     auth.audit(by, "blocare automată" if by == "automat" else "blocare IP", f"{ip} — {reason} ({count})", "")
+    if by == "automat":
+        try:
+            from . import alerts
+            alerts.on_block(ip, reason)
+        except Exception:
+            pass
     return True
 
 

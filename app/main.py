@@ -9,11 +9,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import psutil
+from starlette.concurrency import run_in_threadpool
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import ark, hardware, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
+from . import alerts, ark, hardware, idrac, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
 from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
@@ -36,6 +37,8 @@ async def lifespan(_app):
         winupdate.start_scheduler()
         updater.finish_pending()
         updater.start_auto_check()
+        alerts.start()
+        idrac.start_poller()
         threading.Thread(target=lambda: website.cloudips.refresh(), daemon=True).start()
     publicaccess.resume()         # la fiecare pornire: termină/verifică trecerea pe adresa publică
     yield
@@ -111,6 +114,10 @@ async def api_login(request: Request):
     token = create_session(user, ip, request.headers.get("user-agent", ""))
     prev = auth.record_login(user, ip)
     audit(user, "login", "", ip)
+    try:
+        alerts.on_login(user, ip)
+    except Exception:
+        pass
     resp = JSONResponse({"ok": True, "previous": prev})
     resp.set_cookie(SESSION_COOKIE, token, httponly=True, secure=CONFIG["secure_cookies"], samesite="strict",
                     max_age=CONFIG["session_minutes"] * 60)
@@ -652,6 +659,85 @@ def _wu(fn, *a, **k):
         return fn(*a, **k)
     except winupdate.WUError as e:
         _err(e)
+
+
+# ============================ ALERTE ============================
+@app.get("/api/alerts")
+def api_alerts(s=Depends(require_user)):
+    return {**alerts.public_cfg(), "history": alerts.history()}
+
+
+@app.post("/api/alerts")
+async def api_alerts_save(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    if alerts.needs_code(d) and not auth.verify_code(s["user"], str(d.get("code", ""))):
+        _err(Exception("Cod 2FA greșit."))
+    try:
+        return alerts.save(d, s["user"])
+    except alerts.AlertError as e:
+        _err(e)
+
+
+@app.post("/api/alerts/test")
+async def api_alerts_test(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    try:
+        return await run_in_threadpool(alerts.test, str(d.get("channel", "")))
+    except alerts.AlertError as e:
+        _err(e)
+
+
+# ============================ iDRAC ============================
+@app.get("/api/idrac")
+def api_idrac(s=Depends(require_user)):
+    return {"config": idrac.public_cfg(), **idrac.status()}
+
+
+@app.get("/api/idrac/summary")
+def api_idrac_summary(refresh: int = 0, s=Depends(require_user)):
+    try:
+        return idrac.summary(bool(refresh))
+    except idrac.IdracError as e:
+        _err(e)
+
+
+@app.get("/api/idrac/storage")
+def api_idrac_storage(refresh: int = 0, s=Depends(require_user)):
+    try:
+        return idrac.storage(bool(refresh))
+    except idrac.IdracError as e:
+        _err(e)
+
+
+@app.get("/api/idrac/sel")
+def api_idrac_sel(refresh: int = 0, s=Depends(require_user)):
+    try:
+        return idrac.sel(bool(refresh))
+    except idrac.IdracError as e:
+        _err(e)
+
+
+@app.post("/api/idrac/config")
+async def api_idrac_config(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    if not auth.verify_code(s["user"], str(d.get("code", ""))):
+        _err(Exception("Cod 2FA greșit."))
+    try:
+        return await run_in_threadpool(idrac.save, d, s["user"])
+    except idrac.IdracError as e:
+        _err(e)
+
+
+@app.post("/api/idrac/accept-cert")
+async def api_idrac_cert(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    if not auth.verify_code(s["user"], str(d.get("code", ""))):
+        _err(Exception("Cod 2FA greșit."))
+    try:
+        return await run_in_threadpool(idrac.accept_new_cert, s["user"])
+    except idrac.IdracError as e:
+        _err(e)
+
 
 
 @app.get("/api/hardware")

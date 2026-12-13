@@ -91,6 +91,7 @@ const ICONS = {
   fisiere: ["#ffd24d", "#f0a400", `<path d="M11 20 a3 3 0 0 1 3 -3 h12 l4 5 h20 a3 3 0 0 1 3 3 v22 a3 3 0 0 1 -3 3 h-36 a3 3 0 0 1 -3 -3z" fill="#fff"/><rect x="11" y="27" width="42" height="3" fill="#f6c22a" opacity=".6"/>`],
   backup: ["#4b9bf0", "#1a5fbf", `<path d="M47 32 A15 15 0 1 1 41 20" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M36 13 L44 19 L36 25" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M32 25 V33 L37 37" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`],
   ark: ["#8bc34a", "#33691e", `<ellipse cx="32" cy="42" rx="10" ry="9" fill="#fff"/><ellipse cx="18.5" cy="27" rx="4.6" ry="8" transform="rotate(-28 18.5 27)" fill="#fff"/><ellipse cx="32" cy="19.5" rx="4.6" ry="8.5" fill="#fff"/><ellipse cx="45.5" cy="27" rx="4.6" ry="8" transform="rotate(28 45.5 27)" fill="#fff"/>`],
+  idrac: ["#3f7fbf", "#1f4f86", `<rect x="12" y="14" width="40" height="10" rx="2.5" fill="#fff"/><rect x="12" y="27" width="40" height="10" rx="2.5" fill="#fff" opacity=".9"/><rect x="12" y="40" width="40" height="10" rx="2.5" fill="#fff" opacity=".8"/><circle cx="45" cy="19" r="2" fill="#22c55e"/><circle cx="45" cy="32" r="2" fill="#22c55e"/><circle cx="45" cy="45" r="2" fill="#f59e0b"/><path d="M17 19h14M17 32h14M17 45h14" stroke="#1f4f86" stroke-width="2.5" stroke-linecap="round"/>`],
   hw: ["#7a8796", "#46525f", `<rect x="19" y="19" width="26" height="26" rx="3" fill="none" stroke="#fff" stroke-width="4"/><rect x="27" y="27" width="10" height="10" rx="1.5" fill="#fff"/><path d="M25 12 V19 M32 12 V19 M39 12 V19 M25 45 V52 M32 45 V52 M39 45 V52 M12 25 H19 M12 32 H19 M12 39 H19 M45 25 H52 M45 32 H52 M45 39 H52" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>`],
   wu: ["#5b8def", "#2c4fb8", `<path d="M45 22 A15 15 0 0 0 19 25" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/><path d="M46 13 V23 H36" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 42 A15 15 0 0 0 45 39" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" opacity=".85"/><path d="M32 26 V40 M26 34 L32 40 L38 34" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`],
   bd: ["#5aa8a0", "#23706c", `<ellipse cx="32" cy="18" rx="15" ry="6" fill="#fff"/><path d="M17 18 V46 c0 3.3 6.7 6 15 6 s15-2.7 15-6 V18" fill="none" stroke="#fff" stroke-width="4"/><path d="M17 27.5 c0 3.3 6.7 6 15 6 s15-2.7 15-6 M17 37 c0 3.3 6.7 6 15 6 s15-2.7 15-6" fill="none" stroke="#fff" stroke-width="4"/>`],
@@ -316,7 +317,7 @@ $("#tasks").addEventListener("click", (e) => {
 // ============================================================ desktop, meniu, bară
 // Grupuri de aplicații (desktop și meniul principal)
 const GROUPS = [
-  { id: "sistem", title: "Sistem", apps: ["monitor", "hw", "wu", "procese", "servicii", "jurnal"] },
+  { id: "sistem", title: "Sistem", apps: ["monitor", "hw", "idrac", "wu", "procese", "servicii", "jurnal"] },
   { id: "secur", title: "Securitate și rețea", apps: ["securitate", "firewall", "trafic"] },
   { id: "date", title: "Date", apps: ["fisiere", "backup"] },
   { id: "web", title: "Web", apps: ["site", "bd"] },
@@ -470,6 +471,7 @@ const widgets = {
 // ============================================================ ASPECT „PANOU”: temă închisă, meniu în stânga, Dashboard
 // Aplicațiile sunt aceleași ca pe desktop; aici fereastra activă ocupă toată zona din dreapta meniului.
 const isPanel = () => document.body.classList.contains("panel");
+function setLayoutCards() { if (typeof dash !== "undefined") { dash.idT = 0; dash.idrac?.().catch(() => {}); } }
 const LAYOUT_ICONS = {
   desktop: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M12.5 9h5M12.5 13h5"/></svg>`,
   panel: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="6.5" y="7.5" width="4" height="4" rx=".8"/><rect x="13.5" y="7.5" width="4" height="4" rx=".8"/><rect x="6.5" y="13" width="11" height="3.5" rx=".8"/></svg>`,
@@ -532,7 +534,25 @@ function ring(p, label, sub, color = "var(--accent)") {
 const level = (p) => (p > 95 ? ["bad", "Critic"] : p > 85 ? ["warn", "Ridicat"] : ["ok", "Optim"]);
 
 const dash = {
-  started: false, diskPage: 0, hw: null,
+  started: false, diskPage: 0, hw: null, idT: 0,
+  async idrac() {
+    if (Date.now() - this.idT < 30000) return;
+    this.idT = Date.now();
+    const d = await api("/api/idrac");
+    const card = $(".d-idrac"), on = d.config.enabled && d.summary;
+    card.hidden = !on; $(".dgrid").classList.toggle("has-idrac", !!on);
+    if (!on) return;
+    const s = d.summary, temps = s.temps || [];
+    const inlet = temps.find((t) => /inlet/i.test(t.name)), hot = temps.slice().sort((a, b) => b.value - a.value)[0];
+    const cap = s.power_cap || Math.max(...(s.psus || []).map((p) => p.watts || 0), 0) || 750;
+    $("#d_id_name").textContent = `${s.model || "iDRAC"} · stare ${s.health || "—"}`;
+    $("#d_id_ring").innerHTML = ring(s.power ? (s.power / cap) * 100 : 0, `${s.power ?? "—"}W`, "consum", "#f59e0b");
+    const bad = (x) => x.health && x.health !== "OK";
+    const lv = s.health === "Critical" ? "bad" : s.health === "Warning" ? "warn" : "ok";
+    $("#d_id_foot").innerHTML = `<div class="d-st"><i class="dot ${lv}"></i>${s.health === "OK" ? "Totul OK" : esc(s.health || "necunoscut")}</div>
+      ${inlet ? `<div class="d-row"><span>Temperatură intrare</span><b>${inlet.value} °C</b></div>` : ""}${hot ? `<div class="d-row"><span>${esc(hot.name)}</span><b>${hot.value} °C</b></div>` : ""}
+      <div class="d-row muted"><span>${(s.fans || []).length} ventilatoare${(s.fans || []).some(bad) ? " (probleme!)" : ""}</span><span>${(s.psus || []).length} surse${(s.psus || []).some(bad) ? " (probleme!)" : ""}</span></div>`;
+  },
   init() {
     if (this.started) return;
     this.started = true;
@@ -543,6 +563,7 @@ const dash = {
       <div class="dcard d-ram" data-open="monitor"><div class="dh"><div><div class="dt">Memorie</div><div class="dk" id="d_ram_name">…</div></div><div id="d_ram_ring"></div></div><div id="d_ram_foot"></div></div>
       <div class="dcard d-disk"><div class="dh"><div style="flex:1;min-width:0"><div class="dt">Stocare <span class="d-pager"><button data-pg="-1">‹</button><span id="d_pg"></span><button data-pg="1">›</button></span></div><div class="dk" id="d_disk_name"></div></div><div id="d_disk_ring"></div></div><div id="d_disk_foot"></div></div>
       <div class="dcard d-net" data-open="trafic"><div class="dh"><div><div class="dt">Rețea</div><div class="dk" id="d_net_name"></div></div><div class="d-rates" id="d_rates"></div></div><canvas id="d_net"></canvas></div>
+      <div class="dcard d-idrac" data-open="idrac" hidden><div class="dh"><div><div class="dt">Hardware</div><div class="dk" id="d_id_name">iDRAC</div></div><div id="d_id_ring"></div></div><div id="d_id_foot"></div></div>
       <div class="dcard d-hist" data-open="monitor"><div class="dh"><div><div class="dt">Încărcare</div><div class="dk">CPU și memorie, ultimele minute</div></div><div class="d-rates"><span><i class="dot" style="background:var(--accent)"></i>CPU</span><span><i class="dot" style="background:#22c55e"></i>RAM</span></div></div><canvas id="d_hist"></canvas></div>
     </div>`;
     $("#dash").addEventListener("click", (e) => {
@@ -597,6 +618,7 @@ const dash = {
     $("#d_rates").innerHTML = `<span style="color:#38bdf8">↓ ${rate(o.rx)}</span><span style="color:#a855f7">↑ ${rate(o.tx)}</span>`;
     drawChart($("#d_net"), [{ data: h.rx.slice(-120), color: "#38bdf8" }, { data: h.tx.slice(-120), color: "#a855f7" }], { axis: false });
     drawChart($("#d_hist"), [{ data: h.cpu.slice(-120), color: "#8b5cf6" }, { data: (h.ram || []).slice(-120), color: "#22c55e" }], { axis: false, max: 100 });
+    this.idrac().catch(() => {});
     // starea generală
     const worstDisk = Math.max(0, ...disks.map((d) => d.percent));
     const items = [
@@ -1565,7 +1587,7 @@ function askCode(text) {
 // ============================================================ APLICAȚIE: Setări
 apps.setari = {
   title: "Setări", icon: "setari", w: 980, h: 680, tab: "general",
-  tabs: [["general", "General"], ["users", "Utilizatori"], ["access", "Acces și securitate"], ["roots", "Dosare în Fișiere"], ["update", "Actualizări"], ["system", "Sistem"]],
+  tabs: [["general", "General"], ["users", "Utilizatori"], ["access", "Acces și securitate"], ["roots", "Dosare în Fișiere"], ["notif", "Notificări"], ["update", "Actualizări"], ["system", "Sistem"]],
   init() {
     this.root.classList.add("split");
     this.root.innerHTML = `<div class="side"><div class="sh">Setări</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}</div><div class="content" id="body"></div>`;
@@ -1916,6 +1938,73 @@ apps.setari = {
       if (tries > 120) { clearInterval(t); m.remove(); toast("Durează neobișnuit de mult. Reîncarcă pagina peste un minut.", true); }
     }, 2000);
   },
+  // ---------- notificări (Discord / email)
+  init_notif() {
+    this.$("#body").innerHTML = `<div class="box"><h2>Discord</h2>
+        <div class="form-row"><label>Activ</label><label class="sw"><input type="checkbox" id="n_d_en"> trimite alertele pe Discord</label></div>
+        <div class="form-row"><label>Webhook</label><input id="n_d_wh" placeholder="https://discord.com/api/webhooks/…" autocomplete="off"></div>
+        <div class="form-row"><span></span><div class="hint" id="n_d_hint">Pe serverul tău de Discord: setările canalului → Integrări → Webhook-uri → Webhook nou → Copiază URL-ul. Adresa e secretă: cine o are poate scrie în canal.</div></div>
+        <div class="toolbar" style="margin:6px 0 0"><button class="primary" id="n_d_save">Salvează</button><button id="n_d_test">Trimite un mesaj de test</button><button class="danger" id="n_d_del">Șterge webhook-ul</button></div></div>
+      <div class="box" style="margin-top:12px"><h2>Email</h2>
+        <div class="form-row"><label>Activ</label><label class="sw"><input type="checkbox" id="n_e_en"> trimite alertele pe email</label></div>
+        <div class="form-row"><label>Server SMTP</label><div style="display:flex;gap:8px"><input id="n_e_host" placeholder="ex: smtp.gmail.com" style="flex:1"><input id="n_e_port" type="number" style="width:90px"><select id="n_e_sec"><option value="starttls">STARTTLS</option><option value="ssl">SSL/TLS</option><option value="none">fără criptare</option></select></div></div>
+        <div class="form-row"><label>Utilizator</label><input id="n_e_user" autocomplete="off"></div>
+        <div class="form-row"><label>Parolă</label><input id="n_e_pass" type="password" autocomplete="new-password"></div>
+        <div class="form-row"><label>Expeditor</label><input id="n_e_from" placeholder="implicit: utilizatorul"></div>
+        <div class="form-row"><label>Destinatari</label><input id="n_e_to" placeholder="ex: igm@esurvey.ro (mai mulți: separați prin virgulă)"></div>
+        <div class="form-row"><span></span><div class="hint">La Gmail: activează verificarea în doi pași și folosește o „parolă de aplicație”, port 587 cu STARTTLS. Pentru un cont pe domeniul tău, datele SMTP le găsești la furnizorul de email.</div></div>
+        <div class="toolbar" style="margin:6px 0 0"><button class="primary" id="n_e_save">Salvează</button><button id="n_e_test">Trimite un email de test</button></div></div>
+      <div class="box" style="margin-top:12px"><h2>Ce să fie anunțat</h2>
+        <div class="form-row"><label>Prag spațiu pe disc</label><div><input id="n_thr" type="number" min="50" max="99" style="width:80px"> % ocupat</div></div>
+        <div id="n_ev" class="ev-list"></div></div>
+      <div class="box" style="margin-top:12px"><h2>Ultimele alerte trimise</h2><div id="n_hist"></div></div>`;
+    const $ = (q) => this.$(q);
+    $("#n_d_save").addEventListener("click", async () => {
+      const wh = $("#n_d_wh").value.trim();
+      const code = await askCode("Schimbi destinația alertelor Discord.");
+      if (!code) return;
+      try { await act(() => post("/api/alerts", { discord: { enabled: $("#n_d_en").checked, webhook: wh }, code }), "Salvat."); this.refresh(); } catch {}
+    });
+    $("#n_d_del").addEventListener("click", async () => {
+      const code = await askCode("Ștergi webhook-ul Discord.");
+      if (!code) return;
+      try { await act(() => post("/api/alerts", { discord: { remove: true }, code }), "Webhook șters."); this.refresh(); } catch {}
+    });
+    $("#n_e_save").addEventListener("click", async () => {
+      const email = { enabled: $("#n_e_en").checked, host: $("#n_e_host").value, port: $("#n_e_port").value, security: $("#n_e_sec").value,
+        user: $("#n_e_user").value, from: $("#n_e_from").value, to: $("#n_e_to").value };
+      if ($("#n_e_pass").value) email.password = $("#n_e_pass").value;
+      const code = await askCode("Schimbi setările de email pentru alerte.");
+      if (!code) return;
+      try { await act(() => post("/api/alerts", { email, code }), "Salvat."); $("#n_e_pass").value = ""; this.refresh(); } catch {}
+    });
+    for (const ch of ["d", "e"]) $(`#n_${ch}_test`).addEventListener("click", async (e) => {
+      e.target.disabled = true;
+      try { await act(() => post("/api/alerts/test", { channel: ch === "d" ? "discord" : "email" }), "Mesaj de test trimis."); } catch {}
+      e.target.disabled = false; this.refresh();
+    });
+    $("#n_ev").addEventListener("change", (e) => {
+      const cb = e.target.closest("[data-ev]"); if (!cb) return;
+      act(() => post("/api/alerts", { events: { [cb.dataset.ev]: cb.checked } }), "Salvat.").catch(() => {});
+    });
+    $("#n_thr").addEventListener("change", () => act(() => post("/api/alerts", { disk_threshold: +$("#n_thr").value }), "Salvat.").catch(() => {}));
+  },
+  async refresh_notif() {
+    const d = await api("/api/alerts"), $ = (q) => this.$(q);
+    $("#n_d_en").checked = d.discord.enabled;
+    $("#n_d_wh").placeholder = d.discord.configured ? `${d.discord.webhook_masked} (salvat — scrie unul nou doar ca să-l schimbi)` : "https://discord.com/api/webhooks/…";
+    $("#n_d_del").hidden = !d.discord.configured;
+    const e = d.email;
+    $("#n_e_en").checked = e.enabled; $("#n_e_host").value = e.host; $("#n_e_port").value = e.port; $("#n_e_sec").value = e.security;
+    $("#n_e_user").value = e.user; $("#n_e_from").value = e.from; $("#n_e_to").value = e.to;
+    $("#n_e_pass").placeholder = e.has_password ? "•••••• (salvată — scrie alta doar ca s-o schimbi)" : "";
+    $("#n_thr").value = d.disk_threshold;
+    $("#n_ev").innerHTML = d.catalog.map((x) => `<label class="ev"><input type="checkbox" data-ev="${x.id}" ${d.events[x.id] ? "checked" : ""}><span><b>${esc(x.title)}</b><small>${esc(x.desc)}</small></span></label>`).join("");
+    const res = (r) => Object.entries(r || {}).map(([k, v]) => `<span class="pill ${v === "ok" ? "ok" : "bad"}" title="${esc(v)}">${esc(k)}${v === "ok" ? "" : ": eroare"}</span>`).join(" ");
+    $("#n_hist").innerHTML = d.history.length ? `<table class="tbl"><thead><tr><th style="width:140px">Ora</th><th>Alertă</th><th style="width:200px">Trimisă pe</th></tr></thead><tbody>${d.history.slice(0, 40).map((h) =>
+      `<tr><td class="mono">${fmtTime(h.time)}</td><td><b>${esc(h.title)}</b><div class="muted" style="font-size:12px">${esc(h.text.slice(0, 160))}</div></td><td>${res(h.result)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">Nicio alertă trimisă încă.</p>`;
+  },
+
   // ---------- sistem
   init_system() {
     this.$("#body").innerHTML = `<div class="box"><div style="display:flex;gap:18px;align-items:flex-start"><img src="/static/icon-192.png" alt="" width="96" height="96" style="flex:none">
@@ -2422,6 +2511,105 @@ apps.wu = {
 };
 
 // ============================================================ APLICAȚIE: ARK Server Manager
+// ============================================================ APLICAȚIE: iDRAC (stare hardware Dell)
+const hpill = (h) => !h ? "" : h === "OK" ? '<span class="pill ok">OK</span>' : h === "Warning" ? '<span class="pill warn">Avertizare</span>'
+  : h === "Critical" ? '<span class="pill bad">Critic</span>' : `<span class="pill muted">${esc(h)}</span>`;
+apps.idrac = {
+  title: "Hardware (iDRAC)", icon: "idrac", w: 1100, h: 740, tab: "stare", every: 60000,
+  tabs: [["stare", "Stare și senzori"], ["disc", "Discuri fizice"], ["sel", "Jurnal hardware"], ["conn", "Conexiune"]],
+  init() {
+    this.root.classList.add("split");
+    this.root.innerHTML = `<div class="side"><div class="sh">iDRAC</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}
+      <div style="padding:12px 16px"><button id="id_ref" style="width:100%">Citește din nou</button></div></div><div class="content" id="body"></div>`;
+    this.root.addEventListener("click", (e) => { const tb = e.target.closest("[data-tab]"); if (tb) this.switchTab(tb.dataset.tab); });
+    this.$("#id_ref").addEventListener("click", () => this.refresh(true));
+    api("/api/idrac").then((d) => { this.info = d; this.switchTab(d.config.enabled ? "stare" : "conn"); }).catch((e) => toast(e.message, true));
+  },
+  switchTab(k) {
+    this.tab = k;
+    this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
+    this.refresh();
+  },
+  tick() { return this.tab === "stare" ? this.refresh() : null; },
+  loading(t) { this.$("#body").innerHTML = `<div class="upd-prog"><div class="spin"></div><div><b>${t}</b><div class="muted">iDRAC răspunde în câteva secunde.</div></div></div>`; },
+  fail(e) {
+    const cert = /certificat/i.test(e.message);
+    this.$("#body").innerHTML = `<div class="notice">${esc(e.message)}</div>${cert ? '<button id="id_acc">Acceptă certificatul nou…</button>' : ""}`;
+    if (cert) this.$("#id_acc").addEventListener("click", async () => {
+      const code = await askCode("Accepți noul certificat al iDRAC-ului. Fă asta doar dacă știi de ce s-a schimbat (actualizare iDRAC, certificat nou).");
+      if (!code) return;
+      try { await act(() => post("/api/idrac/accept-cert", { code }), "Certificat acceptat."); this.refresh(true); } catch {}
+    });
+  },
+  async refresh(force = false) {
+    if (!this.info) return;
+    if (this.tab === "conn") return this.renderConn();
+    if (!this.info.config.enabled) return this.renderConn();
+    const t = this.tab;
+    try {
+      if (t === "stare") { if (!this.sum || force) this.loading("Citesc senzorii…"); this.sum = await api(`/api/idrac/summary?refresh=${force ? 1 : 0}`); if (this.tab === t) this.renderState(); }
+      if (t === "disc") { this.loading("Citesc discurile fizice…"); const d = await api(`/api/idrac/storage?refresh=${force ? 1 : 0}`); if (this.tab === t) this.renderDisks(d); }
+      if (t === "sel") { this.loading("Citesc jurnalul hardware…"); const d = await api(`/api/idrac/sel?refresh=${force ? 1 : 0}`); if (this.tab === t) this.renderSel(d); }
+    } catch (e) { if (this.tab === t) this.fail(e); }
+  },
+  renderState() {
+    const d = this.sum;
+    const temps = d.temps.map((x) => { const top = x.crit || 100, p = Math.min(100, (x.value / top) * 100);
+      return `<tr><td>${esc(x.name)}</td><td style="width:40%"><div class="bar ${x.warn && x.value >= x.warn ? "warn" : ""}"><div style="width:${p}%"></div></div></td><td class="num"><b>${x.value} °C</b></td><td class="num muted">${x.warn ? x.warn + " / " : ""}${x.crit ?? "—"} °C</td><td>${hpill(x.health)}</td></tr>`; }).join("");
+    const fans = d.fans.map((f) => `<tr><td>${esc(f.name)}</td><td class="num"><b>${f.rpm != null ? f.rpm.toLocaleString("ro-RO") + " RPM" : f.pct != null ? f.pct + "%" : "—"}</b></td><td>${hpill(f.health)}</td></tr>`).join("");
+    const psus = d.psus.map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.model || "")}</td><td class="num">${p.watts ? p.watts + " W" : ""}</td><td class="num">${p.output_w != null ? p.output_w + " W" : ""}</td><td class="num">${p.input_v != null ? p.input_v + " V" : ""}</td><td>${hpill(p.health)}</td></tr>`).join("");
+    const subs = Object.entries(d.subsystems || {}).filter(([, v]) => v).map(([k, v]) => `<span style="margin-right:14px">${esc(k)} ${hpill(v)}</span>`).join("");
+    this.$("#body").innerHTML = `<div class="site-head"><div class="globe">${icon("idrac")}</div><div class="sh-main"><b style="font-size:16px">${esc([d.maker, d.model].filter(Boolean).join(" "))}</b> ${hpill(d.health)}
+        <div class="muted">Service Tag <span class="mono">${esc(d.service_tag || "—")}</span> · BIOS ${esc(d.bios || "—")} · ${esc(d.idrac_model || "iDRAC")} ${esc(d.idrac_fw || "")} · alimentare ${d.power_state === "On" ? "pornită" : esc(d.power_state || "—")}</div>
+        <div style="margin-top:6px">${subs}</div></div></div>
+      <div class="cards" style="margin-top:12px">
+        <div class="card"><div class="label">Consum acum</div><div class="value">${d.power ?? "—"} W</div><div class="sub">${d.power_avg ? `medie ${d.power_avg} W · maxim ${d.power_max} W` : ""}</div></div>
+        <div class="card"><div class="label">Temperatura cea mai mare</div><div class="value">${d.temps.length ? Math.max(...d.temps.map((x) => x.value)) + " °C" : "—"}</div><div class="sub">${esc(d.temps.slice().sort((a, b) => b.value - a.value)[0]?.name || "")}</div></div>
+        <div class="card"><div class="label">Ventilatoare</div><div class="value">${d.fans.length}</div><div class="sub">${d.fans.filter((f) => f.health && f.health !== "OK").length ? "cu probleme" : "toate OK"}</div></div>
+        <div class="card"><div class="label">Surse de alimentare</div><div class="value">${d.psus.length}</div><div class="sub">${d.psus.filter((p) => p.health && p.health !== "OK").length ? "cu probleme" : "toate OK"}</div></div></div>
+      <div class="box" style="margin-top:12px"><h2>Temperaturi</h2>${temps ? `<table class="tbl"><thead><tr><th>Senzor</th><th></th><th class="num">Acum</th><th class="num">Avertizare / critic</th><th>Stare</th></tr></thead><tbody>${temps}</tbody></table>` : '<p class="muted">Niciun senzor raportat.</p>'}</div>
+      <div class="grid2" style="margin-top:12px"><div class="box"><h2>Ventilatoare</h2>${fans ? `<table class="tbl"><tbody>${fans}</tbody></table>` : '<p class="muted">—</p>'}</div>
+        <div class="box"><h2>Surse de alimentare</h2>${psus ? `<table class="tbl"><thead><tr><th>Sursă</th><th>Model</th><th class="num">Capacitate</th><th class="num">Ieșire</th><th class="num">Intrare</th><th>Stare</th></tr></thead><tbody>${psus}</tbody></table>` : '<p class="muted">—</p>'}</div></div>
+      <p class="muted" style="font-size:12px;margin-top:10px">Citit la ${new Date(d.time * 1000).toLocaleTimeString("ro-RO")}; se actualizează la fiecare minut.</p>`;
+  },
+  renderDisks(d) {
+    this.$("#body").innerHTML = d.controllers.map((c) => `<div class="box" style="margin-bottom:12px"><h2 style="display:flex;gap:8px;align-items:center">${esc(c.model || c.name)} ${hpill(c.health)}<span class="muted" style="font-weight:400;font-size:12px">${c.firmware ? "firmware " + esc(c.firmware) : ""}</span></h2>
+      ${c.volumes.length ? `<table class="tbl" style="margin-bottom:10px"><thead><tr><th>Volum RAID</th><th>Tip</th><th class="num">Mărime</th><th>Stare</th></tr></thead><tbody>${c.volumes.map((v) => `<tr><td>${esc(v.name)}</td><td>${esc(v.raid || "")}</td><td class="num">${v.size ? bytes(v.size) : ""}</td><td>${hpill(v.health)}</td></tr>`).join("")}</tbody></table>` : ""}
+      ${c.drives.length ? `<table class="tbl"><thead><tr><th>Disc</th><th>Model</th><th class="num">Mărime</th><th>Tip</th><th class="num">Viață rămasă</th><th>Serie</th><th>Stare</th></tr></thead><tbody>${c.drives.map((x) => `<tr><td>${esc(x.name)}${x.hotspare ? ' <span class="pill muted">rezervă</span>' : ""}</td><td>${esc([x.maker, x.model].filter(Boolean).join(" "))}</td><td class="num">${x.size ? bytes(x.size, 0) : ""}</td><td>${esc([x.media, x.protocol, x.rpm ? x.rpm + " rpm" : ""].filter(Boolean).join(" · "))}</td><td class="num">${x.life_left != null ? x.life_left + "%" : "—"}</td><td class="mono">${esc(x.serial || "")}</td><td>${hpill(x.health)}${x.failure_predicted ? ' <span class="pill bad">defecțiune prezisă</span>' : ""}</td></tr>`).join("")}</tbody></table>` : '<p class="muted">Niciun disc raportat.</p>'}</div>`).join("") || `<div class="empty">Niciun controler de stocare raportat de iDRAC.</div>`;
+  },
+  renderSel(list) {
+    const sev = (s) => s === "Critical" ? '<span class="pill bad">Critic</span>' : s === "Warning" ? '<span class="pill warn">Avertizare</span>' : `<span class="pill ok">${esc(s || "Info")}</span>`;
+    this.$("#body").innerHTML = list.length ? `<div class="table-wrap fill"><table><thead><tr><th style="width:150px">Ora</th><th style="width:110px">Gravitate</th><th>Mesaj</th></tr></thead><tbody>${list.slice(0, 300).map((e) =>
+      `<tr><td class="mono">${esc((e.time || "").replace("T", " ").slice(0, 19))}</td><td>${sev(e.severity)}</td><td>${esc(e.message || "")}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">Jurnalul hardware e gol.</div>`;
+  },
+  renderConn() {
+    const c = this.info.config;
+    this.$("#body").innerHTML = `<div class="box"><h2>Conectare la iDRAC</h2>
+      <p class="muted" style="margin-top:0">iDRAC e placa de administrare a serverului Dell (are port de rețea separat, marcat „iDRAC” în spatele serverului). Din ea panoul citește temperaturile, ventilatoarele, sursele de alimentare, discurile fizice din RAID și jurnalul de erori hardware.</p>
+      <div class="form-row"><label>Adresă iDRAC</label><input id="i_host" placeholder="ex: 192.168.50.120" value="${esc(c.host)}"></div>
+      <div class="form-row"><label>Utilizator</label><input id="i_user" placeholder="ex: root" value="${esc(c.user)}" autocomplete="off"></div>
+      <div class="form-row"><label>Parolă</label><input id="i_pass" type="password" autocomplete="new-password" placeholder="${c.has_password ? "•••••• (salvată — scrie alta doar ca s-o schimbi)" : ""}"></div>
+      <div class="form-row"><span></span><div class="hint">Recomandat: creează în iDRAC un utilizator separat cu rolul „Read Only”, doar pentru panou. Parola se păstrează doar pe server.</div></div>
+      ${c.fingerprint ? `<div class="form-row"><label>Certificat fixat</label><span class="mono" style="font-size:11px;word-break:break-all">${esc(c.fingerprint.match(/.{2}/g).join(":"))}</span></div>` : ""}
+      <div class="toolbar" style="margin:8px 0 0"><button class="primary" id="i_save">${c.enabled ? "Salvează" : "Conectează"}</button>${c.enabled ? '<button class="danger" id="i_off">Dezactivează</button>' : ""}</div></div>
+      <div class="notice info" style="margin-top:12px">La prima conectare panoul reține amprenta certificatului iDRAC și refuză orice alt certificat după aceea. Interogarea se face direct de pe server, deci iDRAC-ul trebuie să fie în aceeași rețea cu BLADE; nu e nevoie de nicio redirecționare de port în router.</div>`;
+    this.$("#i_save").addEventListener("click", async (e) => {
+      const code = await askCode("Salvezi conexiunea la iDRAC.");
+      if (!code) return;
+      e.target.disabled = true; e.target.textContent = "Mă conectez…";
+      try {
+        const cfg = await act(() => post("/api/idrac/config", { host: this.$("#i_host").value, user: this.$("#i_user").value, password: this.$("#i_pass").value, enabled: true, code }), "Conectat la iDRAC.");
+        this.info.config = cfg; this.sum = null; this.switchTab("stare"); setLayoutCards();
+      } catch { e.target.disabled = false; e.target.textContent = "Conectează"; }
+    });
+    this.$("#i_off")?.addEventListener("click", async () => {
+      const code = await askCode("Dezactivezi citirea din iDRAC.");
+      if (!code) return;
+      try { this.info.config = await act(() => post("/api/idrac/config", { host: c.host, user: c.user, enabled: false, code }), "Dezactivat."); this.renderConn(); setLayoutCards(); } catch {}
+    });
+  },
+};
+
 // ============================================================ Informații sistem (componentele calculatorului)
 const CHASSIS = { 3: "Desktop", 4: "Desktop compact", 5: "Pizza box", 6: "Mini tower", 7: "Tower", 8: "Portabil", 9: "Laptop", 10: "Notebook", 13: "All-in-one", 14: "Sub-notebook", 17: "Server (carcasă principală)", 23: "Server rack", 24: "Sealed-case PC", 30: "Tabletă", 31: "Convertibil", 35: "Mini PC", 36: "Stick PC" };
 const RAM_FORM = { 8: "DIMM", 12: "SO-DIMM" };

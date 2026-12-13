@@ -460,3 +460,15 @@ body.panel .menu-bg { left: var(--sb-w); }
 }
 body.panel button.danger { color: #f87171; border-color: rgba(239, 68, 68, .4); }
 body.panel button.danger:hover { background: rgba(239, 68, 68, .15); color: #fca5a5; }
+
+/* Notificări: lista de evenimente */
+.ev-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 14px; margin-top: 10px; }
+.ev { display: flex; gap: 10px; align-items: flex-start; padding: 7px 8px; border-radius: 6px; cursor: pointer; }
+.ev:hover { background: var(--hover); }
+.ev input { margin-top: 3px; }
+.ev span { display: flex; flex-direction: column; }
+.ev small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+/* Dashboard: cardul iDRAC lângă graficul de încărcare */
+.dgrid.has-idrac .d-hist { grid-column: span 3; }
+@media (max-width: 1250px) { .dgrid.has-idrac .d-hist { grid-column: span 2; } }
+@media (max-width: 820px) { .dgrid.has-idrac .d-hist { grid-column: auto; } }

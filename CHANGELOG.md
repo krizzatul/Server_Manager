@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.14.0
+- Alerte pe Discord și pe email (Setări → Notificări): conectare de pe un IP nou, atacator blocat, disc aproape plin (prag reglabil), procesor sau memorie la limită 10 minute, serverul a pornit, panoul a repornit după o eroare, server web oprit, ARK Manager oprit, actualizări (panou / Windows) și problemele hardware din iDRAC. Mesaj și la rezolvarea problemei, reamintire la 12 ore, maxim 30 de mesaje pe oră. Butoane de test și istoricul alertelor trimise. Schimbarea destinațiilor cere codul 2FA; webhook-ul și parola nu se mai trimit înapoi în browser.
+- Aplicație nouă „Hardware (iDRAC)”: starea serverului Dell citită prin Redfish — temperaturi, ventilatoare, consum, surse de alimentare, discurile fizice din RAID (stare, durată de viață, defecțiuni prezise), volumele RAID și jurnalul hardware. Certificatul iDRAC e fixat la prima conectare. Card „Hardware” în Dashboard.
+
 ## 1.13.0
 - Aspect nou „Panou”: temă închisă, meniu fix în stânga cu toate aplicațiile, aplicația activă pe tot ecranul și un Dashboard cu carduri live (CPU, memorie, stocare pe volume, rețea, încărcare, starea generală). Pe telefon meniul se deschide din butonul din stânga sus.
 - Desktopul în stil Synology rămâne. Butonul din bara de sus comută între aspecte în browserul curent; aspectul implicit se alege din Setări → General.
