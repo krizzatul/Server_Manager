@@ -32,7 +32,7 @@ def _save():
 
 # ============================================================ aspect (public: folosit și de pagina de login)
 def ui() -> dict:
-    u = {"title": "", "wallpaper": "albastru", "widgets": True, "group_icons": True, "layout": "desktop"}
+    u = {"title": "", "wallpaper": "albastru", "widgets": True, "group_icons": True}
     u.update(CONFIG.get("ui", {}))
     u["custom"] = _wallpaper_path() is not None
     u["display_title"] = u["title"] or "Server Manager"
@@ -46,8 +46,7 @@ def save_ui(d: dict) -> dict:
     if wp not in WALLPAPERS and not (wp == "custom" and _wallpaper_path()):
         raise SettingsError("Fundal necunoscut.")
     CONFIG["ui"] = {"title": title, "wallpaper": wp, "widgets": bool(d.get("widgets", u["widgets"])),
-                    "group_icons": bool(d.get("group_icons", u["group_icons"])),
-                    "layout": "panel" if d.get("layout", u["layout"]) == "panel" else "desktop"}
+                    "group_icons": bool(d.get("group_icons", u["group_icons"]))}
     _save()
     return ui()
 
