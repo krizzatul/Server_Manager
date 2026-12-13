@@ -1,12 +1,16 @@
 "use strict";
 // ============================================================ utilitare
 const $ = (s, el = document) => el.querySelector(s);
+// țara unui IP: cod + nume în română (ex: „RO România”)
+const _ccNames = (() => { try { return new Intl.DisplayNames(["ro"], { type: "region" }); } catch { return null; } })();
+const ccName = (cc) => { if (!cc || cc === "?") return "necunoscută"; try { return _ccNames?.of(cc) || cc; } catch { return cc; } };
+const ccTag = (cc) => cc ? `<span class="cc" title="${ccName(cc)}">${cc === "?" ? "??" : cc}</span>` : "";
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 function bytes(n, dec = 1) {
   if (!n) return "0 B";
   const u = ["B", "KB", "MB", "GB", "TB"];
-  const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), u.length - 1);
+  const i = Math.max(0, Math.min(Math.floor(Math.log(n) / Math.log(1024)), u.length - 1));
   return (n / 1024 ** i).toFixed(i ? dec : 0) + " " + u[i];
 }
 const rate = (n) => bytes(n) + "/s";
@@ -848,6 +852,9 @@ apps.trafic = {
   init_trafic() {
     this.$("#body").innerHTML = `
       <div class="chart"><div class="head"><b>Trafic total (ultimele 30 min)</b><span><i class="dot" style="background:var(--rx)"></i>Primit</span><span><i class="dot" style="background:var(--tx)"></i>Trimis</span></div><canvas id="cn" style="height:180px"></canvas></div>
+      <div class="box" style="margin-top:12px"><h2 style="display:flex;justify-content:space-between">Trafic pe zile <span class="muted" style="font-weight:400;font-size:12.5px" id="dsum"></span></h2>
+        <div class="daybars two" id="dbars"><div class="empty">Istoricul se adună de acum înainte, minut cu minut.</div></div>
+        <div class="muted" style="font-size:12px;margin-top:6px"><i class="dot" style="background:var(--rx)"></i> primit · <i class="dot" style="background:var(--tx)"></i> trimis</div></div>
       <h2>Plăci de rețea</h2><div class="table-wrap" id="nics"></div>`;
     this.tn = makeTable([
       { k: "name", t: "Placă" }, { k: "ips", t: "IP", f: (r) => `<span class="mono">${esc(r.ips.join(", "))}</span>` },
@@ -860,6 +867,16 @@ apps.trafic = {
   async refresh_trafic() {
     const [n, h] = await Promise.all([api("/api/network"), api("/api/history")]);
     if (this.tab !== "trafic") return;
+    if (!this.dT || Date.now() - this.dT > 60000) {
+      this.dT = Date.now();
+      api("/api/traffic/daily?days=30").then((d) => {
+        if (this.tab !== "trafic" || !d.days.length) return;
+        const max = Math.max(1, ...d.days.map((x) => Math.max(x.rx, x.tx)));
+        const sr = d.days.reduce((a, x) => a + x.rx, 0), st = d.days.reduce((a, x) => a + x.tx, 0);
+        this.$("#dsum").textContent = `ultimele ${d.days.length} zile: ↓ ${bytes(sr)} · ↑ ${bytes(st)}`;
+        this.$("#dbars").innerHTML = d.days.map((x) => `<div class="db" title="${x.day}: ↓ ${bytes(x.rx)} · ↑ ${bytes(x.tx)}"><i style="height:${Math.round((x.rx / max) * 100)}%;background:var(--rx)"></i><i style="height:${Math.round((x.tx / max) * 100)}%;background:var(--tx)"></i><span>${x.day.slice(8)}</span></div>`).join("");
+      }).catch(() => {});
+    }
     drawChart(this.$("#cn"), [{ data: h.rx, color: "#1a73d9" }, { data: h.tx, color: "#9a55e0" }], { fmt: (v) => bytes(v, 0) + "/s" });
     this.tn.render(this.$("#nics"), n.nics);
   },
@@ -875,6 +892,7 @@ apps.trafic = {
     ], { sort: "port", dir: 1 });
     this.te = makeTable([
       { k: "process", t: "Proces" }, { k: "local", t: "Local", cls: "mono" }, { k: "remote", t: "La distanță", cls: "mono" },
+      { k: "cc", t: "Țară", f: (r) => r.cc ? `${ccTag(r.cc)}${esc(ccName(r.cc))}` : "" },
       { k: "external", t: "Tip", f: (r) => r.external ? '<span class="pill warn">Internet</span>' : '<span class="pill muted">Rețea locală</span>' },
       { k: "_", t: "", cls: "actions", f: (r) => r.external ? `<button class="small danger" data-block="${esc(r.remote_ip)}">Blochează IP</button>` : "" },
     ], { sort: "process", dir: 1 });
@@ -904,7 +922,7 @@ apps.trafic = {
       { k: "time", t: "Ora", f: (r) => fmtTime(r.time), cls: "mono" },
       { k: "ok", t: "Rezultat", f: (r) => r.ok ? '<span class="pill ok">Reușit</span>' : '<span class="pill bad">Eșuat</span>' },
       { k: "user", t: "Utilizator", f: (r) => esc((r.domain && r.domain !== "-" ? r.domain + "\\" : "") + (r.user || "")) },
-      { k: "ip", t: "IP", cls: "mono" }, { k: "type_name", t: "Tip" },
+      { k: "ip", t: "IP", cls: "mono", f: (r) => `${ccTag(r.cc)}${esc(r.ip || "")}` }, { k: "type_name", t: "Tip" },
     ], { sort: "time", dir: -1 });
     this.$("#hrs").addEventListener("change", () => this.refresh());
     this.$("#okf").addEventListener("change", () => this.showLogon());
@@ -921,7 +939,7 @@ apps.trafic = {
       this.logon = d;
       this.$("#lc").innerHTML = `<div class="card"><div class="label">Autentificări eșuate</div><div class="value" style="color:${d.failed_count ? "var(--bad)" : "inherit"}">${d.failed_count}</div></div>
         <div class="card"><div class="label">Autentificări reușite (rețea / RDP)</div><div class="value">${d.ok_count}</div></div>`;
-      this.$("#tip").innerHTML = d.top_failed_ips.length ? `<table>${d.top_failed_ips.map((x) => `<tr><td class="mono">${esc(x.ip)}</td><td class="num">${x.count}</td>
+      this.$("#tip").innerHTML = d.top_failed_ips.length ? `<table>${d.top_failed_ips.map((x) => `<tr><td class="mono">${ccTag(x.cc)}${esc(x.ip)}</td><td class="num">${x.count}</td>
         <td class="actions">${x.ip && x.ip !== "-" ? `<button class="small danger" data-block="${esc(x.ip)}">Blochează</button>` : ""}</td></tr>`).join("")}</table>` : `<div class="empty">Niciun eșec.</div>`;
       this.$("#tus").innerHTML = d.top_failed_users.length ? `<table>${d.top_failed_users.map((x) => `<tr><td>${esc(x.user)}</td><td class="num">${x.count}</td></tr>`).join("")}</table>` : `<div class="empty">—</div>`;
       this.showLogon();
@@ -929,11 +947,11 @@ apps.trafic = {
   },
 
   init_blocked() {
-    this.$("#body").innerHTML = `${notWin()}<div id="bwarn"></div><div class="grid2"><div class="box"><h2>IP-uri blocate cel mai des</h2><div id="bip"></div></div>
-      <div class="box"><h2>Porturi țintite</h2><div id="bport"></div></div></div>
+    this.$("#body").innerHTML = `${notWin()}<div id="bwarn"></div><div class="grid3"><div class="box"><h2>IP-uri blocate cel mai des</h2><div id="bip"></div></div>
+      <div class="box"><h2>Din ce țări</h2><div id="bcc"></div></div><div class="box"><h2>Porturi țintite</h2><div id="bport"></div></div></div>
       <h2>Ultimele conexiuni blocate</h2><div class="table-wrap" id="bl"><div class="empty">Se încarcă…</div></div>`;
     this.tb = makeTable([
-      { k: "time", t: "Ora", cls: "mono" }, { k: "src", t: "De la", cls: "mono" }, { k: "sport", t: "Port sursă", num: true },
+      { k: "time", t: "Ora", cls: "mono" }, { k: "src", t: "De la", cls: "mono", f: (r) => `${ccTag(r.cc)}${esc(r.src)}` }, { k: "sport", t: "Port sursă", num: true },
       { k: "dst", t: "Către", cls: "mono" }, { k: "dport", t: "Port", num: true }, { k: "proto", t: "Protocol" },
       { k: "dir", t: "Direcție", f: (r) => r.dir === "RECEIVE" ? "Intrare" : r.dir === "SEND" ? "Ieșire" : "" },
     ], { sort: "time", dir: -1 });
@@ -943,7 +961,8 @@ apps.trafic = {
       const d = await api("/api/access/blocked");
       if (this.tab !== "blocked") return;
       this.$("#bwarn").innerHTML = d.logging ? "" : `<div class="notice">Jurnalizarea conexiunilor blocate este oprită, deci nu avem date. <button class="small" data-log="1">Pornește jurnalizarea</button></div>`;
-      this.$("#bip").innerHTML = d.top_ips.length ? `<table>${d.top_ips.map((x) => `<tr><td class="mono">${esc(x.ip)}</td><td class="num">${x.count}</td><td class="actions"><button class="small danger" data-block="${esc(x.ip)}">Blochează permanent</button></td></tr>`).join("")}</table>` : `<div class="empty">—</div>`;
+      this.$("#bip").innerHTML = d.top_ips.length ? `<table>${d.top_ips.map((x) => `<tr><td class="mono">${ccTag(x.cc)}${esc(x.ip)}</td><td class="num">${x.count}</td><td class="actions"><button class="small danger" data-block="${esc(x.ip)}">Blochează permanent</button></td></tr>`).join("")}</table>` : `<div class="empty">—</div>`;
+      this.$("#bcc").innerHTML = d.countries.length ? `<table>${d.countries.map((x) => `<tr><td>${ccTag(x.cc)}${esc(ccName(x.cc))}</td><td class="num">${x.count}</td></tr>`).join("")}</table>` : `<div class="empty">—</div>`;
       this.$("#bport").innerHTML = d.top_ports.length ? `<table>${d.top_ports.map((x) => `<tr><td class="mono">${esc(x.port)}</td><td class="num">${x.count}</td></tr>`).join("")}</table>` : `<div class="empty">—</div>`;
       this.tb.render(this.$("#bl"), d.recent);
     } catch (e) { this.$("#bl").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
@@ -1363,7 +1382,7 @@ apps.site = {
 apps.securitate = {
   title: "Securitate", icon: "securitate", w: 1060, h: 720, tab: "check", every: 20000,
   tick() { if (this.tab !== "check") return this.refresh(); },
-  tabs: [["check", "Verificare sistem"], ["ab", "Blocare automată"], ["acc", "Cont și sesiuni"]],
+  tabs: [["check", "Verificare sistem"], ["ab", "Blocare automată"], ["att", "Istoric atacuri"], ["acc", "Cont și sesiuni"]],
   init() {
     this.root.classList.add("split");
     this.root.innerHTML = `<div class="side"><div class="sh">Securitate</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}</div><div class="content" id="body"></div>`;
@@ -1437,6 +1456,31 @@ apps.securitate = {
     }
   },
 
+  // ---------- istoric atacuri
+  init_att() {
+    this.$("#body").innerHTML = `<div class="toolbar">Perioada: <select id="at_d"><option value="7">7 zile</option><option value="30" selected>30 de zile</option><option value="90">90 de zile</option><option value="365">un an</option></select></div>
+      <div class="cards" id="at_c"></div>
+      <div class="box" style="margin-top:12px"><h2>IP-uri blocate pe zile</h2><div id="at_days" class="daybars"></div></div>
+      <div class="grid2" style="margin-top:12px"><div class="box"><h2>Din ce țări vin</h2><div id="at_cc"></div></div><div class="box"><h2>Motive</h2><div id="at_r"></div></div></div>
+      <h2>Ultimele blocări</h2><div class="table-wrap" id="at_l" style="max-height:320px"></div>`;
+    this.$("#at_d").addEventListener("change", () => this.refresh());
+  },
+  async refresh_att() {
+    const d = await api("/api/security/attacks?days=" + this.$("#at_d").value);
+    if (this.tab !== "att") return;
+    const top = d.countries[0];
+    this.$("#at_c").innerHTML = `<div class="card"><div class="label">IP-uri blocate în perioadă</div><div class="value">${d.total}</div></div>
+      <div class="card"><div class="label">De la început</div><div class="value">${d.all_time}</div></div>
+      <div class="card"><div class="label">Cele mai multe din</div><div class="value" style="font-size:20px">${top ? esc(ccName(top.cc)) : "—"}</div><div class="sub">${top ? top.count + " IP-uri" : ""}</div></div>`;
+    const max = Math.max(1, ...d.per_day.map((x) => x.count));
+    this.$("#at_days").innerHTML = d.per_day.map((x) => `<div class="db" title="${x.day}: ${x.count}"><i style="height:${Math.round((x.count / max) * 100)}%"></i><span>${d.per_day.length <= 31 ? x.day.slice(8) : ""}</span></div>`).join("");
+    const list = (arr, lab) => arr.length ? `<table>${arr.map((x) => `<tr><td>${lab(x)}</td><td class="num">${x.count}</td><td style="width:40%">${pct(x.count / arr[0].count * 100)}</td></tr>`).join("")}</table>` : `<div class="empty">Nimic în această perioadă.</div>`;
+    this.$("#at_cc").innerHTML = list(d.countries, (x) => `${ccTag(x.cc || "?")}${esc(ccName(x.cc))}`);
+    this.$("#at_r").innerHTML = list(d.reasons, (x) => esc(x.reason));
+    this.$("#at_l").innerHTML = d.recent.length ? `<table><thead><tr><th>Ora</th><th>IP</th><th>Țară</th><th>Motiv</th></tr></thead><tbody>${d.recent.map((x) =>
+      `<tr><td class="mono">${fmtTime(x.time)}</td><td class="mono">${esc(x.ip)}</td><td>${x.cc ? esc(ccName(x.cc)) : ""}</td><td>${esc(x.reason)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">Niciun IP blocat încă.</div>`;
+  },
+
   // ---------- blocare automată
   init_ab() {
     this.$("#body").innerHTML = `${notWin()}<div class="box"><h2>Setări</h2>
@@ -1451,12 +1495,12 @@ apps.securitate = {
       <h2>Sub observație (eșecuri în fereastra curentă)</h2><div id="ab_watch"></div>
       <h2>Istoric</h2><div class="table-wrap" id="ab_hist" style="max-height:260px"></div>`;
     this.tbl = makeTable([
-      { k: "ip", t: "IP", cls: "mono" }, { k: "reason", t: "Motiv" }, { k: "since", t: "Din", f: (r) => fmtTime(r.since), cls: "mono" },
+      { k: "ip", t: "IP", cls: "mono", f: (r) => `${ccTag(r.cc)}${esc(r.ip)}` }, { k: "reason", t: "Motiv" }, { k: "since", t: "Din", f: (r) => fmtTime(r.since), cls: "mono" },
       { k: "expires", t: "Până la", f: (r) => (r.expires ? fmtTime(r.expires) : "permanent"), cls: "mono" }, { k: "by", t: "De către" },
       { k: "_", t: "", cls: "actions", f: (r) => `<button class="small" data-unblock="${esc(r.ip)}">Deblochează</button>` },
     ], { sort: "since", dir: -1, empty: "Niciun IP blocat." });
     this.thi = makeTable([
-      { k: "time", t: "Ora", f: (r) => fmtTime(r.time), cls: "mono" }, { k: "ip", t: "IP", cls: "mono" },
+      { k: "time", t: "Ora", f: (r) => fmtTime(r.time), cls: "mono" }, { k: "ip", t: "IP", cls: "mono", f: (r) => `${ccTag(r.cc)}${esc(r.ip)}` },
       { k: "action", t: "Acțiune", f: (r) => r.action === "blocat" ? '<span class="pill bad">blocat</span>' : '<span class="pill ok">deblocat</span>' },
       { k: "reason", t: "Motiv" }, { k: "by", t: "De către" },
     ], { sort: "time", dir: -1, empty: "Nimic încă." });
@@ -1480,7 +1524,7 @@ apps.securitate = {
       : d.status.last_run ? `Ultima verificare: ${fmtTime(d.status.last_run)} (se verifică în fiecare minut).` : "";
     this.tbl.render(this.$("#ab_bl"), d.blocked);
     this.thi.render(this.$("#ab_hist"), d.history);
-    this.$("#ab_watch").innerHTML = d.status.watching.length ? `<table>${d.status.watching.map((w) => `<tr><td class="mono">${esc(w.ip)}</td><td class="num">${w.count} / ${c.threshold}</td></tr>`).join("")}</table>` : `<div class="empty">Nicio încercare eșuată recentă.</div>`;
+    this.$("#ab_watch").innerHTML = d.status.watching.length ? `<table>${d.status.watching.map((w) => `<tr><td class="mono">${ccTag(w.cc)}${esc(w.ip)}</td><td class="num">${w.count} / ${c.threshold}</td></tr>`).join("")}</table>` : `<div class="empty">Nicio încercare eșuată recentă.</div>`;
   },
 
   // ---------- cont și sesiuni

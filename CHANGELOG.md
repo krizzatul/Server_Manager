@@ -1,5 +1,13 @@
 # Noutăți Server Manager
 
+## 1.18.0
+- Securitate, etapa 3:
+  - Țara fiecărui IP (din baza DB-IP descărcată la Blocare pe țări): la conexiunile active, autentificările Windows, conexiunile blocate de firewall și la IP-urile blocate automat; casete noi „Din ce țări”.
+  - Trafic și acces → Trafic: istoric pe zile (primit / trimis, ultimele 30 de zile), adunat minut cu minut.
+  - Securitate → Istoric atacuri: IP-uri blocate pe zile, din ce țări vin, motivele (parole greșite / scanarea panoului) și ultimele blocări; istoricul se păstrează pe termen lung.
+  - Alerte noi: port nou deschis pe toate interfețele și conectare Remote Desktop de pe o adresă din internet (cu țara).
+- Reparat: graficul de trafic afișa „undefined” la valori sub 1 B/s.
+
 ## 1.17.0
 - Securitate, etapa 2 — aplicația Firewall are acum trei taburi:
   - „Reguli”: lista de până acum, plus butonul „Doar LAN” care restrânge dintr-un clic o regulă deschisă spre oricine la rețeaua locală.

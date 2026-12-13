@@ -367,3 +367,14 @@ img.ico { display: block; object-fit: contain; }
 .citems { margin-top: 8px; font-size: 12.5px; max-width: 640px; }
 .wbody.split > .content.flexcol { display: flex; flex-direction: column; min-height: 0; }
 .wbody.split > .content.flexcol > .table-wrap.grow { min-height: 200px; }
+
+/* țara unui IP */
+.cc { display: inline-block; min-width: 22px; padding: 0 4px; margin-right: 6px; border-radius: 4px; background: var(--panel2); border: 1px solid var(--line);
+  font: 600 10.5px/16px system-ui, sans-serif; color: var(--muted); text-align: center; vertical-align: 1px; }
+/* grafice cu bare pe zile */
+.daybars { display: flex; align-items: flex-end; gap: 3px; height: 150px; padding-bottom: 18px; position: relative; }
+.daybars .db { flex: 1; height: 100%; display: flex; align-items: flex-end; gap: 1px; position: relative; min-width: 4px; }
+.daybars .db i { flex: 1; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 1px; }
+.daybars .db span { position: absolute; bottom: -17px; left: 0; right: 0; text-align: center; font-size: 10px; color: var(--muted); }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 900px) { .grid3 { grid-template-columns: 1fr; } }

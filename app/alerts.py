@@ -47,6 +47,8 @@ EVENTS = {
     "idrac_fan_psu": ("Hardware: ventilatoare și surse", True, "Un ventilator sau o sursă de alimentare are o problemă (ex: sursă deconectată)."),
     "idrac_drive": ("Hardware: discuri fizice", True, "Un disc din RAID e defect, prezice o defecțiune sau și-a consumat durata de viață."),
     "idrac_sel": ("Hardware: jurnal de erori", True, "Intrare nouă de tip critic/avertizare în jurnalul hardware iDRAC."),
+    "new_port": ("Port nou deschis", True, "Un program a început să asculte pe un port nou, pe toate interfețele (ex: un serviciu instalat sau un program nedorit)."),
+    "rdp_login": ("Conectare Remote Desktop din internet", True, "Cineva s-a conectat prin Remote Desktop de pe o adresă din afara rețelei locale."),
     "idrac_down": ("iDRAC nu răspunde", False, "Panoul nu se mai poate conecta la iDRAC de peste 10 minute."),
 }
 SEV_COLOR = {"crit": 0xEF4444, "warn": 0xF59E0B, "info": 0x3B82F6, "ok": 0x22C55E}
@@ -343,7 +345,79 @@ def _check(st: dict):
                   resolved="ARK Manager rulează din nou.")
     except Exception:
         pass
+    _check_ports(st)
+    _check_rdp(st)
     _check_idrac(st)
+
+
+def _check_ports(st: dict):
+    """Porturi TCP noi pe care se ascultă pe toate interfețele (cele dinamice, 49152+, se ignoră)."""
+    cur = {}
+    for c in psutil.net_connections(kind="tcp"):
+        if c.status != psutil.CONN_LISTEN or not c.laddr:
+            continue
+        ip, port = c.laddr.ip, c.laddr.port
+        if port >= 49152 or ip.startswith("127.") or ip == "::1":
+            continue
+        try:
+            name = psutil.Process(c.pid).name() if c.pid else "System"
+        except Exception:
+            name = "?"
+        cur[str(port)] = name
+    known = st.get("ports_known")
+    if known is None:
+        st["ports_known"] = cur   # prima rulare: doar învățăm porturile existente
+        return
+    for port, name in cur.items():
+        if port not in known:
+            known[port] = name
+            notify("new_port", f"Port nou deschis: {port} ({name})",
+                   f"Programul {name} ascultă acum pe portul {port}, pe toate interfețele. Dacă nu știi de unde vine, verifică-l în Procese "
+                   f"și în Firewall → Deschis spre internet.", "warn", [["Port", port], ["Program", name]])
+
+
+_RDP_SCRIPT = r"""
+$since = (Get-Date).AddMinutes(-[int]$env:SM_MIN)
+$ev = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4624; StartTime = $since } -ErrorAction SilentlyContinue
+@($ev | ForEach-Object {
+  $x = [xml]$_.ToXml(); $d = @{}; foreach ($n in $x.Event.EventData.Data) { $d[$n.Name] = $n.'#text' }
+  if ($d.LogonType -eq '10') { [pscustomobject]@{ id = $_.RecordId; time = $_.TimeCreated.ToString('s'); user = $d.TargetUserName; ip = $d.IpAddress } }
+}) | ConvertTo-Json -Compress
+"""
+
+
+def _check_rdp(st: dict):
+    if not IS_WINDOWS or not cfg()["events"].get("rdp_login"):
+        return
+    import ipaddress
+    from .winops import _as_list, ps
+    try:
+        items = _as_list(ps(_RDP_SCRIPT, {"MIN": 5}, timeout=60))
+    except Exception:
+        return
+    seen = set(st.get("rdp_seen", []))
+    for e in items:
+        if not e or e.get("id") in seen:
+            continue
+        seen.add(e.get("id"))
+        ip = e.get("ip") or ""
+        try:
+            a = ipaddress.ip_address(ip)
+            if a.is_private or a.is_loopback or a.is_link_local:
+                continue
+        except ValueError:
+            continue
+        cc = ""
+        try:
+            from . import geoip
+            cc = geoip.country(ip) or ""
+        except Exception:
+            pass
+        notify("rdp_login", f"Conectare Remote Desktop din internet: {e.get('user')}",
+               f"Utilizatorul {e.get('user')} s-a conectat prin Remote Desktop de pe {ip}{' (' + cc + ')' if cc else ''}. "
+               "Dacă nu ai fost tu, deconectează sesiunea, schimbă parola și restrânge RDP din Firewall.",
+               "warn", [["Utilizator", e.get("user")], ["IP", ip], ["Țară", cc or "—"], ["Ora", e.get("time")]])
+    st["rdp_seen"] = list(seen)[-500:]
 
 
 def _check_idrac(st: dict):

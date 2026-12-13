@@ -608,6 +608,7 @@ def block(ip: str, reason: str, count: int = 0, hours: int | None = None, by: st
         st["history"].insert(0, {"time": now.isoformat(timespec="seconds"), "ip": ip, "action": "blocat", "reason": reason, "count": count, "by": by})
         _save_state(st)
     auth.audit(by, "blocare automată" if by == "automat" else "blocare IP", f"{ip} — {reason} ({count})", "")
+    _log_attack(ip, reason, by)
     if by == "automat":
         try:
             from . import alerts
@@ -627,6 +628,41 @@ def unblock(ip: str, by: str = "automat", why: str = "expirat"):
         st["blocked"].pop(ip, None)
         st["history"].insert(0, {"time": datetime.now().isoformat(timespec="seconds"), "ip": ip, "action": "deblocat", "reason": why, "count": 0, "by": by})
         _save_state(st)
+
+
+ATTACK_FILE = DATA_DIR / "attacks.json"
+
+
+def _log_attack(ip: str, reason: str, by: str):
+    """Istoric lung al blocărilor (pentru statistici pe zile și țări)."""
+    try:
+        from . import geoip
+        cc = geoip.country(ip) if geoip.available() else None
+    except Exception:
+        cc = None
+    with _ab_lock:
+        h = read_json(ATTACK_FILE, [])
+        h.insert(0, {"time": datetime.now().isoformat(timespec="seconds"), "ip": ip, "reason": reason, "by": by, "cc": cc})
+        write_json(ATTACK_FILE, h[:20000])
+
+
+def attack_stats(days: int = 30) -> dict:
+    from collections import Counter
+    from . import geoip
+    h = read_json(ATTACK_FILE, [])
+    since = (datetime.now() - timedelta(days=days)).isoformat()
+    recent = [x for x in h if x["time"] >= since]
+    for x in recent:
+        if not x.get("cc") and geoip.available():
+            x["cc"] = geoip.country(x["ip"])
+    per_day = Counter(x["time"][:10] for x in recent)
+    day_list = [((datetime.now() - timedelta(days=i)).date().isoformat()) for i in range(days - 1, -1, -1)]
+    kind = lambda r: "scanare panou" if "scanare" in r else "parole greșite" if "autentific" in r else "manual" if not r else "altele"
+    return {"total": len(recent), "all_time": len(h),
+            "per_day": [{"day": d, "count": per_day.get(d, 0)} for d in day_list],
+            "countries": [{"cc": c or "", "count": n} for c, n in Counter(x.get("cc") for x in recent).most_common(15)],
+            "reasons": [{"reason": r, "count": n} for r, n in Counter(kind(x.get("reason") or "") for x in recent).most_common()],
+            "recent": recent[:100]}
 
 
 def ab_overview() -> dict:
