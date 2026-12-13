@@ -211,7 +211,7 @@ def exposure(r: dict) -> list:
             prog_ok = prog == "any" or (path and prog == path) or (prog == "system" and l.get("proc") == "System")
             if port_ok and prog_ok and _remote_is_public(ru.get("remote")):
                 seen.add((port, l.get("proc")))
-                out.append({"port": port, "proc": l.get("proc") or "", "rule": ru.get("display") or ru.get("name"),
+                out.append({"port": port, "proc": l.get("proc") or "", "rule": ru.get("display") or ru.get("name"), "rule_name": ru.get("name"),
                             "risky": RISKY_PORTS.get(port)})
                 break
     out.sort(key=lambda x: (not x["risky"], x["port"]))

@@ -14,7 +14,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import alerts, ark, hardware, idrac, ratelimit, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
+from . import alerts, ark, geoblock, geoip, hardware, idrac, ratelimit, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
 from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
@@ -39,6 +39,7 @@ async def lifespan(_app):
         updater.start_auto_check()
         alerts.start()
         idrac.start_poller()
+        geoblock.monthly()
         threading.Thread(target=lambda: website.cloudips.refresh(), daemon=True).start()
     publicaccess.resume()         # la fiecare pornire: termină/verifică trecerea pe adresa publică
     yield
@@ -770,6 +771,62 @@ async def api_idrac_cert(request: Request, s=Depends(require_user)):
     except idrac.IdracError as e:
         _err(e)
 
+
+
+# ============================ FIREWALL: expunere și blocare pe țări ============================
+@app.get("/api/firewall/exposure")
+def api_fw_exposure(force: bool = False, s=Depends(require_user)):
+    try:
+        raw = security._raw(force)
+    except (winops.WinOpsError, security.SecurityError) as e:
+        _err(e)
+    items = security.exposure(raw)
+    for it in items:
+        it["country_note"] = None
+    return {"items": items, "rdp_port": raw.get("rdpPort"), "protected": winops.protected_rules(), "time": time.time()}
+
+
+@app.post("/api/firewall/rule/restrict")
+async def api_fw_restrict(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    name = str(d.get("name", ""))
+    if not security._is_private(s["ip_now"]):
+        _err(Exception("Ești conectat din afara rețelei locale — fă această schimbare din birou, ca să nu-ți tai singur accesul."))
+    try:
+        winops.firewall_rule_restrict(name)
+    except winops.WinOpsError as e:
+        _err(e)
+    security._cache.pop("raw", None)
+    audit(s["user"], "firewall: regulă restrânsă la rețeaua locală", str(d.get("display") or name), s["ip_now"])
+    return {"ok": True}
+
+
+@app.get("/api/firewall/geo")
+def api_geo(s=Depends(require_user)):
+    st = geoblock.status()
+    st["you"] = {"ip": s["ip_now"], "country": geoip.country(s["ip_now"]) if geoip.available() else None}
+    st["countries"] = geoip.countries() if geoip.available() else {}
+    return st
+
+
+@app.post("/api/firewall/geo/download")
+async def api_geo_download(s=Depends(require_user)):
+    try:
+        await run_in_threadpool(geoip.download)
+    except geoip.GeoError as e:
+        _err(e)
+    return geoblock.status()
+
+
+@app.post("/api/firewall/geo")
+async def api_geo_save(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    if not auth.verify_code(s["user"], str(d.get("code", ""))):
+        _err(Exception("Cod 2FA greșit."))
+    try:
+        return await run_in_threadpool(geoblock.save, d, s["user"], s["ip_now"])
+    except (geoblock.GeoBlockError, geoip.GeoError) as e:
+        _err(e)
 
 
 @app.get("/api/hardware")

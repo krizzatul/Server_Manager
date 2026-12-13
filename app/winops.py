@@ -170,6 +170,8 @@ def protected_rules() -> list[str]:
 
 
 def _protect(name: str):
+    if name.startswith("SM-Geo-"):
+        raise WinOpsError("Regulile de blocare pe țări se administrează din Firewall → Blocare pe țări.")
     if name == CONFIG["panel_firewall_rule"]:
         raise WinOpsError("Regula care permite accesul la panou nu poate fi modificată de aici (te-ai bloca singur).")
     if name in PROTECTED_WEB_RULES:
@@ -230,6 +232,17 @@ def firewall_rule_create(d: dict) -> str:
                 "ADDR": remote_addr, "PROTO": protocol, "PORT": local_port, "PROG": program})
     _invalidate("fw")
     return name
+
+
+def firewall_rule_restrict(name: str):
+    """Restrânge o regulă care permite intrarea la rețeaua locală (nu se mai poate ajunge la port din internet)."""
+    _protect(name)
+    if name.startswith("SM-Geo-"):
+        raise WinOpsError("Regulile de blocare pe țări se administrează din tabul „Blocare pe țări”.")
+    ps("$r = Get-NetFirewallRule -Name $env:SM_NAME -ErrorAction Stop; "
+       "if ($r.Direction -ne 'Inbound' -or $r.Action -ne 'Allow') { throw 'Doar regulile care permit intrarea pot fi restrânse.' }; "
+       "Set-NetFirewallRule -Name $env:SM_NAME -RemoteAddress LocalSubnet", {"NAME": name})
+    _invalidate("fw")
 
 
 def firewall_set_logging(enable: bool):

@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.17.0
+- Securitate, etapa 2 — aplicația Firewall are acum trei taburi:
+  - „Reguli”: lista de până acum, plus butonul „Doar LAN” care restrânge dintr-un clic o regulă deschisă spre oricine la rețeaua locală.
+  - „Deschis spre internet”: porturile pe care serverul ascultă și pe care firewall-ul le permite de oriunde, cu programul, regula și marcajul porturilor riscante; fiecare se poate restrânge la rețeaua locală.
+  - „Blocare pe țări”: (1) acces doar din țările alese (implicit panoul și Remote Desktop; restul internetului e blocat pe acele porturi, rețeaua locală și IP-urile de încredere rămân permise) și (2) țări blocate complet, pe toate porturile. Folosește baza gratuită DB-IP, descărcată pe server și actualizată lunar, odată cu regulile. Panoul refuză o configurație care ți-ar bloca propriul IP; aplicarea cere codul 2FA.
+
 ## 1.16.0
 - Securitate, etapa 1:
   - Limitarea cererilor spre panou (max. 900/minut pe IP) și oprirea scanerelor: un IP public cu 40 de cereri suspecte în 10 minute (adrese inexistente, fără sesiune) e oprit 15 minute și trimis blocării automate din firewall. IP-urile din rețeaua locală nu sunt blocate niciodată.
