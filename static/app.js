@@ -149,7 +149,7 @@ function drawChart(canvas, series, { max = null, fmt = (v) => v, axis = true } =
   const g = canvas.getContext("2d");
   g.scale(dpr, dpr);
   const n = Math.max(...series.map((s) => s.data.length), 2);
-  const top = max ?? Math.max(1, ...series.flatMap((s) => s.data)) * 1.15;
+  const top = max ?? Math.max(1, ...series.flatMap((s) => s.data).filter(Number.isFinite)) * 1.15;
   const padL = axis ? 64 : 0, pt = axis ? 8 : 2, ph = h - pt - 2;
   g.font = "11px Segoe UI, sans-serif";
   g.fillStyle = "#8a94a6"; g.strokeStyle = "#e9edf2"; g.lineWidth = 1;
@@ -163,11 +163,22 @@ function drawChart(canvas, series, { max = null, fmt = (v) => v, axis = true } =
     if (!d.length) continue;
     const x = (i) => padL + ((w - padL) * (i + n - d.length)) / (n - 1);
     const y = (v) => pt + ph - (ph * Math.min(v, top)) / top;
-    g.beginPath();
-    d.forEach((v, i) => (i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v))));
-    g.strokeStyle = s.color; g.lineWidth = 1.6; g.stroke();
-    g.lineTo(x(d.length - 1), pt + ph); g.lineTo(x(0), pt + ph); g.closePath();
-    g.fillStyle = s.color + "26"; g.fill();
+    let start = 0;
+    while (start < d.length) {
+      if (!Number.isFinite(d[start])) { start++; continue; }
+      let end = start;
+      while (end + 1 < d.length && Number.isFinite(d[end + 1])) end++;
+      g.beginPath(); g.moveTo(x(start), y(d[start]));
+      for (let i = start + 1; i <= end; i++) g.lineTo(x(i), y(d[i]));
+      g.strokeStyle = s.color; g.lineWidth = 1.6; g.stroke();
+      if (start === end) {
+        g.fillStyle = s.color; g.beginPath(); g.arc(x(start), y(d[start]), 2, 0, Math.PI * 2); g.fill();
+      } else {
+        g.lineTo(x(end), pt + ph); g.lineTo(x(start), pt + ph); g.closePath();
+        g.fillStyle = s.color + "26"; g.fill();
+      }
+      start = end + 1;
+    }
   }
 }
 
@@ -494,7 +505,15 @@ apps.monitor = {
     const period = this.$("#metricPeriod").value;
     const [o, h] = await Promise.all([api("/api/overview"), api(period === "0" ? "/api/history" : "/api/history/persistent?hours=" + period)]);
     if (!this.$("#metricPeriod") || this.$("#metricPeriod").value !== period) return;
-    this.h = h;
+    if (period !== "0" && h.t.length) {
+      const step = {1:60, 24:300, 168:1800, 720:7200}[period];
+      const end = Math.floor(Date.now()/1000/step)*step;
+      const start = end - Number(period)*3600 + step;
+      const indices = new Map(h.t.map((t,i) => [t,i]));
+      const times = Array.from({length:Number(period)*3600/step}, (_,i) => start+i*step);
+      this.h = {t:times};
+      for (const k of ["cpu","ram","rx","tx","disk_r","disk_w"]) this.h[k] = times.map(t => h[k][indices.get(t)] ?? null);
+    } else this.h = h;
     this.$("#metricStatus").textContent = h.t.length ? `${new Date(h.t[0]*1000).toLocaleString("ro-RO")} — ${new Date(h.t[h.t.length-1]*1000).toLocaleString("ro-RO")} · ${h.t.length} puncte` : "Nu există încă date.";
     this.$("#cards").innerHTML = `
       <div class="card"><div class="label">Procesor</div><div class="value">${o.cpu.toFixed(0)}%</div><div class="sub">${o.cpu_count} nuclee logice</div>${pct(o.cpu)}</div>
