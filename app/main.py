@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from . import ark, hardware, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
-from . import auth, metrics
+from . import auth, metrics, sensors
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
 from .backup import BackupError, backups
@@ -659,6 +659,11 @@ def _wu(fn, *a, **k):
         return fn(*a, **k)
     except winupdate.WUError as e:
         _err(e)
+
+
+@app.get("/api/hardware/sensors")
+def api_sensors(s=Depends(require_user)):
+    return sensors.info()
 
 
 @app.get("/api/hardware")
