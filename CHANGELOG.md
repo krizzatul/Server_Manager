@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.15.3
+- Pictograme: eliminate dungile verticale de pe margini (strălucirea pictogramelor vecine din imaginea originală).
+
 ## 1.15.2
 - Pictograme noi (negru cu roșu) pentru toate aplicațiile: Securitate, Firewall, Trafic și acces, Fișiere, Backup, Site web, Baze de date, ARK Server Manager și Setări; pictogramele grupului Sistem au aceeași mărime ca restul.
 
