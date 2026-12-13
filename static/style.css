@@ -360,3 +360,8 @@ img.ico { display: block; object-fit: contain; }
 .site-head .globe img.ico, .sec-head .globe img.ico { width: 48px; height: 48px; }
 .dicon .gtile img.ico { width: 19px; height: 19px; filter: none; }
 .menu .mg-apps .dicon img.ico { width: 56px; height: 56px; }
+
+/* Securitate: verificări grupate pe categorii */
+.ccat { display: flex; justify-content: space-between; align-items: center; margin: 18px 2px 6px; font-size: 14px; }
+.ccat:first-child { margin-top: 4px; }
+.citems { margin-top: 8px; font-size: 12.5px; max-width: 640px; }

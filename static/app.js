@@ -1297,10 +1297,18 @@ apps.securitate = {
       this.$("#stitle").textContent = d.bad ? `${d.bad} probleme importante, ${d.warn} recomandări` : d.warn ? `${d.warn} recomandări` : "Totul arată bine";
       this.$("#ssub").textContent = `Verificat la ${fmtTime(d.time)} · scor din 100`;
       const ic = { ok: "✓", warn: "!", bad: "✕", info: "i" };
-      this.$("#clist").innerHTML = d.checks.map((c) => `<div class="check ${c.status}">
+      const items = (c) => c.items && c.items.length ? `<table class="tbl citems"><thead><tr><th>Port</th><th>Program</th><th>Regula din firewall</th><th></th></tr></thead><tbody>${c.items.map((x) =>
+        `<tr><td class="mono">${x.port}</td><td>${esc(x.proc)}</td><td>${esc(x.rule)}</td><td>${x.risky ? `<span class="pill bad">${esc(x.risky)}</span>` : ""}</td></tr>`).join("")}</tbody></table>` : "";
+      const one = (c) => `<div class="check ${c.status}">
           <div class="cic">${ic[c.status]}</div>
-          <div class="cmain"><b>${esc(c.title)}</b><div class="cdet">${esc(c.detail)}</div><div class="cwhy">${esc(c.why)}</div></div>
-          ${c.fix ? `<button class="${c.status === "bad" ? "primary" : ""}" data-fix="${c.fix}">${esc(c.fix_label)}</button>` : ""}</div>`).join("");
+          <div class="cmain"><b>${esc(c.title)}</b><div class="cdet">${esc(c.detail)}</div><div class="cwhy">${esc(c.why)}</div>${items(c)}</div>
+          ${c.fix ? `<button class="${c.status === "bad" ? "primary" : ""}" data-fix="${c.fix}">${esc(c.fix_label)}</button>` : ""}</div>`;
+      const cats = (d.categories || [""]).filter((k) => d.checks.some((c) => (c.cat || "") === k));
+      this.$("#clist").innerHTML = cats.map((k) => {
+        const list = d.checks.filter((c) => (c.cat || "") === k);
+        const nb = list.filter((c) => c.status === "bad").length, nw = list.filter((c) => c.status === "warn").length;
+        return `${k ? `<div class="ccat"><b>${esc(k)}</b><span>${nb ? `<span class="pill bad">${nb} probleme</span> ` : ""}${nw ? `<span class="pill warn">${nw} recomandări</span>` : ""}${!nb && !nw ? '<span class="pill ok">totul în regulă</span>' : ""}</span></div>` : ""}${list.map(one).join("")}`;
+      }).join("");
     } catch (e) {
       this.$("#stitle").textContent = "Verificarea nu a putut rula"; this.$("#ssub").textContent = e.message; this.$("#score").textContent = "—";
     }

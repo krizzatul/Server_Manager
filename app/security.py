@@ -52,6 +52,41 @@ $pr = Get-NetFirewallRule -Name $env:SM_PANEL -ErrorAction SilentlyContinue
 $r.panelRule = if ($pr) { (($pr | Get-NetFirewallAddressFilter).RemoteAddress -join ',') } else { '' }
 try { $ap = auditpol /get /subcategory:"{0CCE9215-69AE-11D9-BED3-505054503030}" /r | Where-Object { $_ } | ConvertFrom-Csv } catch { $ap = $null }
 $r.auditLogon = if ($ap) { [string]($ap | Select-Object -First 1).'Inclusion Setting' } else { '' }
+function T($b) { try { & $b } catch { $null } }
+$sc = T { Get-SmbServerConfiguration -ErrorAction Stop }
+$r.smbSign = if ($sc) { [bool]$sc.RequireSecuritySignature } else { $null }
+$r.llmnr = T { (Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' -ErrorAction Stop).EnableMulticast }
+function Proto($n) { T { (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Protocols\$n\Server" -ErrorAction Stop).Enabled } }
+$r.tls = @{ ssl3 = (Proto 'SSL 3.0'); tls10 = (Proto 'TLS 1.0'); tls11 = (Proto 'TLS 1.1') }
+$sp = T { Get-Service Spooler -ErrorAction Stop }
+$r.spooler = if ($sp) { @{ status = [string]$sp.Status; start = [string]$sp.StartType; shared = @(T { Get-Printer -ErrorAction Stop | Where-Object { $_.Shared } }).Count } } else { $null }
+$rg = T { Get-Service RemoteRegistry -ErrorAction Stop }
+$r.remoteReg = if ($rg) { @{ status = [string]$rg.Status; start = [string]$rg.StartType } } else { $null }
+$wr = T { Get-Service WinRM -ErrorAction Stop }
+$r.winrm = if ($wr) { [string]$wr.Status } else { $null }
+$r.ps2 = T { [bool](Get-WindowsFeature PowerShell-V2 -ErrorAction Stop).Installed }
+if ($null -eq $r.ps2) { $r.ps2 = T { (Get-WindowsOptionalFeature -Online -FeatureName MicrosoftWindowsPowerShellV2Root -ErrorAction Stop).State -eq 'Enabled' } }
+$lsa = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' -ErrorAction SilentlyContinue
+$r.runAsPPL = $lsa.RunAsPPL
+$r.restrictAnon = $lsa.RestrictAnonymous
+$r.lmCompat = $lsa.LmCompatibilityLevel
+$r.wdigest = T { (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest' -ErrorAction Stop).UseLogonCredential }
+$r.autorun = T { (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer' -ErrorAction Stop).NoDriveTypeAutoRun }
+$r.fwProfiles = @(Get-NetFirewallProfile | ForEach-Object { @{ name = $_.Name; inbound = [string]$_.DefaultInboundAction; logBlocked = [string]$_.LogBlocked } })
+$mp = T { Get-MpPreference -ErrorAction Stop }
+$r.mpPrefs = if ($mp) { @{ pua = [int]$mp.PUAProtection; maps = [int]$mp.MAPSReporting } } else { $null }
+# porturile pe care ascultă serverul și regulile de firewall care le permit
+$r.listen = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
+  $pid0 = $_.OwningProcess; $pr = T { Get-Process -Id $pid0 -ErrorAction Stop }
+  @{ addr = [string]$_.LocalAddress; port = [int]$_.LocalPort; proc = $(if ($pr) { $pr.ProcessName } else { '' }); path = $(if ($pr) { [string]$pr.Path } else { '' }) } })
+$rules = @{}
+Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow -ErrorAction SilentlyContinue | ForEach-Object { $rules[$_.InstanceID] = @{ name = $_.Name; display = $_.DisplayName } }
+$pf = @{}; Get-NetFirewallPortFilter -All -ErrorAction SilentlyContinue | ForEach-Object { if ($rules.ContainsKey($_.InstanceID)) { $pf[$_.InstanceID] = $_ } }
+$af = @{}; Get-NetFirewallAddressFilter -All -ErrorAction SilentlyContinue | ForEach-Object { if ($rules.ContainsKey($_.InstanceID)) { $af[$_.InstanceID] = $_ } }
+$ap = @{}; Get-NetFirewallApplicationFilter -All -ErrorAction SilentlyContinue | ForEach-Object { if ($rules.ContainsKey($_.InstanceID)) { $ap[$_.InstanceID] = $_ } }
+$r.allowRules = @($rules.Keys | ForEach-Object { $k = $_
+  @{ name = $rules[$k].name; display = $rules[$k].display; proto = [string]$pf[$k].Protocol; ports = (@($pf[$k].LocalPort) -join ',');
+     remote = (@($af[$k].RemoteAddress) -join ','); program = [string]$ap[$k].Program } })
 [pscustomobject]$r | ConvertTo-Json -Depth 6 -Compress
 """
 
@@ -73,7 +108,114 @@ FIXES = {
     "audit_logon": ('auditpol /set /subcategory:"{0CCE9215-69AE-11D9-BED3-505054503030}" /success:enable /failure:enable | Out-Null; '
                     "if ($LASTEXITCODE) { throw 'auditpol a eșuat' }", "Activează auditarea"),
     "panel_local": ("Set-NetFirewallRule -Name $env:SM_PANEL -RemoteAddress LocalSubnet", "Panou doar din rețeaua locală"),
+    "smb_sign": ("Set-SmbServerConfiguration -RequireSecuritySignature $true -Force", "Cere semnarea SMB"),
+    "llmnr_off": ("if (-not (Test-Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient')) { New-Item -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' -Force | Out-Null }; "
+                  "Set-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' -Name EnableMulticast -Value 0 -Type DWord",
+                  "Dezactivează LLMNR"),
+    "tls_old_off": ("foreach ($p in 'SSL 2.0','SSL 3.0','TLS 1.0','TLS 1.1') { $k = \"HKLM:\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\$p\\Server\"; "
+                    "if (-not (Test-Path $k)) { New-Item -Path $k -Force | Out-Null }; Set-ItemProperty $k -Name Enabled -Value 0 -Type DWord; Set-ItemProperty $k -Name DisabledByDefault -Value 1 -Type DWord }",
+                    "Dezactivează SSL 3, TLS 1.0 și 1.1"),
+    "spooler_off": ("Stop-Service Spooler -Force -ErrorAction SilentlyContinue; Set-Service Spooler -StartupType Disabled", "Oprește Print Spooler"),
+    "remotereg_off": ("Stop-Service RemoteRegistry -Force -ErrorAction SilentlyContinue; Set-Service RemoteRegistry -StartupType Disabled",
+                      "Dezactivează Remote Registry"),
+    "winrm_local": ("Get-NetFirewallPortFilter -Protocol TCP | Where-Object { $_.LocalPort -contains '5985' -or $_.LocalPort -contains '5986' } | Get-NetFirewallRule | "
+                    "Where-Object { $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' -and $_.Action -eq 'Allow' } | Set-NetFirewallRule -RemoteAddress LocalSubnet",
+                    "WinRM doar din rețeaua locală"),
+    "ps2_off": ("try { Uninstall-WindowsFeature PowerShell-V2 -ErrorAction Stop | Out-Null } catch { "
+                "Disable-WindowsOptionalFeature -Online -FeatureName MicrosoftWindowsPowerShellV2Root -NoRestart -ErrorAction Stop | Out-Null }",
+                "Elimină PowerShell 2.0"),
+    "wdigest_off": ("$k = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\WDigest'; if (-not (Test-Path $k)) { New-Item -Path $k -Force | Out-Null }; "
+                    "Set-ItemProperty $k -Name UseLogonCredential -Value 0 -Type DWord", "Dezactivează WDigest"),
+    "lsa_ppl": ("Set-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Lsa' -Name RunAsPPL -Value 1 -Type DWord", "Activează protecția LSA"),
+    "restrict_anon": ("Set-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Lsa' -Name RestrictAnonymous -Value 1 -Type DWord",
+                      "Interzice listarea anonimă"),
+    "ntlmv2": ("Set-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Lsa' -Name LmCompatibilityLevel -Value 5 -Type DWord", "Doar NTLMv2"),
+    "autorun_off": ("$k = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer'; if (-not (Test-Path $k)) { New-Item -Path $k -Force | Out-Null }; "
+                    "Set-ItemProperty $k -Name NoDriveTypeAutoRun -Value 255 -Type DWord", "Dezactivează AutoRun"),
+    "fw_block_default": ("Set-NetFirewallProfile -All -DefaultInboundAction Block", "Blochează implicit conexiunile intrate"),
+    "fw_log": ("Set-NetFirewallProfile -All -LogBlocked True -LogMaxSizeKilobytes 16384", "Activează jurnalul firewall"),
+    "defender_extra": ("Set-MpPreference -PUAProtection Enabled -MAPSReporting Advanced -SubmitSamplesConsent SendSafeSamples",
+                       "Activează protecția din cloud și PUA"),
+    "risky_local": ("$ports = ([string]$env:SM_PORTS).Split(',') | Where-Object { $_ }; if (-not $ports) { return }; "
+                    "Get-NetFirewallPortFilter -Protocol TCP | Where-Object { $f = $_; @($ports | Where-Object { $f.LocalPort -contains $_ }).Count } | Get-NetFirewallRule | "
+                    "Where-Object { $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' -and $_.Action -eq 'Allow' -and $_.Name -ne $env:SM_PANEL } | "
+                    "Set-NetFirewallRule -RemoteAddress LocalSubnet",
+                    "Restrânge porturile riscante la rețeaua locală"),
 }
+
+# porturi care nu ar trebui să fie accesibile din internet
+RISKY_PORTS = {21: "FTP", 23: "Telnet", 135: "RPC", 139: "NetBIOS", 445: "Partajare fișiere (SMB)", 1433: "SQL Server",
+               3306: "MariaDB/MySQL", 3389: "Remote Desktop", 5432: "PostgreSQL", 5900: "VNC", 5985: "WinRM", 5986: "WinRM",
+               6379: "Redis", 9200: "Elasticsearch", 11211: "Memcached", 27017: "MongoDB"}
+
+
+CATEGORY = {
+    "exposure": "Rețea și firewall", "firewall": "Rețea și firewall", "fw_default": "Rețea și firewall", "fw_log": "Rețea și firewall",
+    "smb1": "Rețea și firewall", "smb_sign": "Rețea și firewall", "llmnr": "Rețea și firewall", "tls_old": "Rețea și firewall",
+    "rdp": "Acces la distanță", "rdp_nla": "Acces la distanță", "rdp_exposed": "Acces la distanță", "winrm": "Acces la distanță",
+    "remote_reg": "Acces la distanță", "panel": "Server Manager", "panel_routes": "Server Manager", "panel_rate": "Server Manager",
+    "autoblock": "Server Manager", "guest": "Conturi și parole", "builtin_admin": "Conturi și parole", "admins": "Conturi și parole",
+    "lockout": "Conturi și parole", "minpw": "Conturi și parole", "ntlm": "Conturi și parole", "wdigest": "Conturi și parole",
+    "lsa_ppl": "Conturi și parole", "restrict_anon": "Conturi și parole", "audit": "Conturi și parole",
+    "defender": "Protecție Windows", "defender_extra": "Protecție Windows", "updates": "Protecție Windows", "uac": "Protecție Windows",
+    "ps2": "Protecție Windows", "autorun": "Protecție Windows", "spooler": "Protecție Windows", "backup": "Date și backup",
+}
+CAT_ORDER = ["Rețea și firewall", "Acces la distanță", "Conturi și parole", "Protecție Windows", "Server Manager", "Date și backup", "Altele"]
+
+
+def _remote_is_public(remote: str) -> bool:
+    """True dacă o regulă permite și adrese din internet (nu doar rețeaua locală / adrese private)."""
+    parts = [x.strip() for x in (remote or "").split(",") if x.strip()]
+    if not parts:
+        return True
+    for x in parts:
+        xl = x.lower()
+        if xl in ("any", "*", "internet", "defaultgateway"):
+            return True
+        if xl in ("localsubnet", "localsubnet4", "localsubnet6", "intranet", "dns", "dhcp", "wins", "playtonet", "rmtintranet"):
+            continue
+        try:
+            first = x.split("-")[0].split("/")[0]
+            if not ipaddress.ip_address(first).is_private:
+                return True
+        except ValueError:
+            return True
+    return False
+
+
+def _norm_path(p: str) -> str:
+    p = p.strip().lower()
+    for var, val in (("%systemroot%", "c:\\windows"), ("%windir%", "c:\\windows"), ("%programfiles(x86)%", "c:\\program files (x86)"),
+                     ("%programfiles%", "c:\\program files"), ("%systemdrive%", "c:")):
+        p = p.replace(var, val)
+    return p
+
+
+def exposure(r: dict) -> list:
+    """Porturile TCP pe care ascultă serverul pe toate interfețele și pe care firewall-ul le permite din internet."""
+    rules = r.get("allowRules") or []
+    seen, out = set(), []
+    for l in r.get("listen") or []:
+        addr = (l.get("addr") or "").lower()
+        if addr.startswith("127.") or addr in ("::1",):
+            continue
+        port, path = int(l.get("port") or 0), _norm_path(l.get("path") or "")
+        if (port, l.get("proc")) in seen:
+            continue
+        for ru in rules:
+            if (ru.get("proto") or "Any").upper() not in ("TCP", "ANY"):
+                continue
+            ports = [x.strip() for x in (ru.get("ports") or "Any").split(",")]
+            port_ok = "Any" in ports or str(port) in ports or any("-" in x and x.split("-")[0].isdigit() and int(x.split("-")[0]) <= port <= int(x.split("-")[1]) for x in ports)
+            prog = _norm_path(ru.get("program") or "Any")
+            prog_ok = prog == "any" or (path and prog == path) or (prog == "system" and l.get("proc") == "System")
+            if port_ok and prog_ok and _remote_is_public(ru.get("remote")):
+                seen.add((port, l.get("proc")))
+                out.append({"port": port, "proc": l.get("proc") or "", "rule": ru.get("display") or ru.get("name"),
+                            "risky": RISKY_PORTS.get(port)})
+                break
+    out.sort(key=lambda x: (not x["risky"], x["port"]))
+    return out
 
 _cache: dict = {}
 
@@ -98,9 +240,9 @@ def checks(force=False) -> dict:
     r = _raw(force)
     out = []
 
-    def add(id, title, status, detail, why, fix=None, warn=None):
-        out.append({"id": id, "title": title, "status": status, "detail": detail, "why": why,
-                    "fix": fix, "fix_label": FIXES[fix][1] if fix else None, "fix_warning": warn})
+    def add(id, title, status, detail, why, fix=None, warn=None, items=None):
+        out.append({"id": id, "title": title, "status": status, "detail": detail, "why": why, "cat": CATEGORY.get(id, "Altele"),
+                    "fix": fix, "fix_label": FIXES[fix][1] if fix else None, "fix_warning": warn, "items": items})
 
     # --- firewall
     off = [p["name"] for p in r.get("fw", []) if p.get("enabled") != "True"]
@@ -198,6 +340,118 @@ def checks(force=False) -> dict:
         "panel_local" if _is_any(pr) else None,
         "Dacă acum ești conectat la panou din afara rețelei locale, vei pierde accesul." if _is_any(pr) else None)
 
+    # --- expunere spre internet
+    exp = exposure(r)
+    risky = [e for e in exp if e["risky"] and e["port"] != r.get("rdpPort")]
+    _cache["risky_ports"] = sorted({str(e["port"]) for e in risky})
+    expected = {int(CONFIG["port"]), 80, 443, int(CONFIG.get("public", {}).get("port") or 0)}
+    other = [e for e in exp if not e["risky"] and e["port"] not in expected]
+    add("exposure", "Porturi deschise spre internet", "bad" if risky else "warn" if other else "ok",
+        (f"{len(risky)} porturi riscante permise de oriunde: " + ", ".join(f"{e['port']} ({e['risky']})" for e in risky)) if risky else
+        (f"{len(exp)} porturi permise de oriunde; verifică dacă toate trebuie să fie publice" if other else
+         "Doar porturile panoului și ale site-ului sunt permise de oriunde"),
+        "Firewall-ul Windows permite aceste porturi de la orice adresă. Sunt accesibile din internet dacă routerul le redirecționează "
+        "(sau dacă serverul are IP public direct). Serviciile ca partajarea de fișiere, baza de date, WinRM sau RDP nu trebuie să fie publice.",
+        "risky_local" if risky else None,
+        "Serviciile respective vor merge doar din rețeaua locală (ex: partajarea de fișiere sau baza de date nu vor mai fi accesibile din afară)." if risky else None,
+        items=exp)
+
+    # --- protocoale și servicii de rețea
+    if r.get("smbSign") is not None:
+        add("smb_sign", "Semnarea SMB (partajarea de fișiere)", "ok" if r["smbSign"] else "warn", "Obligatorie" if r["smbSign"] else "Neobligatorie",
+            "Fără semnare, cineva din rețea poate intercepta și modifica traficul de partajare a fișierelor (atacuri „relay”).",
+            None if r["smbSign"] else "smb_sign", "Dispozitivele foarte vechi (ex: NAS-uri sau imprimante de dinainte de 2010) s-ar putea să nu mai acceseze partajările.")
+    llmnr_off = str(r.get("llmnr")) == "0"
+    add("llmnr", "LLMNR (rezolvare de nume în rețeaua locală)", "ok" if llmnr_off else "warn", "Dezactivat" if llmnr_off else "Activ",
+        "LLMNR permite unui atacator din rețea să se dea drept alt calculator și să fure parole (atacul „Responder”). DNS-ul obișnuit îl înlocuiește complet.",
+        None if llmnr_off else "llmnr_off")
+    t = r.get("tls") or {}
+    old_on = [n for k, n in (("ssl3", "SSL 3.0"), ("tls10", "TLS 1.0"), ("tls11", "TLS 1.1")) if str(t.get(k)) != "0"]
+    add("tls_old", "Protocoale de criptare vechi", "warn" if old_on else "ok",
+        ("Permise: " + ", ".join(old_on)) if old_on else "Doar TLS 1.2 și mai noi",
+        "SSL 3.0, TLS 1.0 și 1.1 au slăbiciuni cunoscute. Windows le acceptă implicit pentru Remote Desktop și alte servicii.",
+        "tls_old_off" if old_on else None,
+        "Necesită repornirea serverului. Clienții foarte vechi (Windows 7 neactualizat, programe vechi) nu se vor mai putea conecta." if old_on else None)
+    sp = r.get("spooler")
+    if sp:
+        running = sp.get("status") == "Running"
+        add("spooler", "Serviciul de imprimare (Print Spooler)", "warn" if running and not sp.get("shared") else "ok" if not running else "info",
+            "Pornit" + (f", {sp['shared']} imprimante partajate" if sp.get("shared") else ", nicio imprimantă partajată") if running else "Oprit",
+            "Print Spooler a avut vulnerabilități grave (PrintNightmare). Pe un server care nu partajează imprimante e mai sigur oprit.",
+            "spooler_off" if running and not sp.get("shared") else None, "Nu vei mai putea tipări direct de pe server.")
+    rg = r.get("remoteReg")
+    if rg:
+        on = rg.get("status") == "Running" or rg.get("start") not in ("Disabled",)
+        st_ro = {"Running": "Pornit", "Stopped": "Oprit"}.get(rg.get("status"), rg.get("status"))
+        start_ro = {"Automatic": "automată", "Manual": "manuală (pornește la cerere)", "Disabled": "dezactivată"}.get(rg.get("start"), rg.get("start"))
+        add("remote_reg", "Remote Registry", "warn" if on else "ok", f"{st_ro}, pornire {start_ro}",
+            "Permite citirea registrului Windows prin rețea. Nu e necesar pe un server administrat local sau prin acest panou.",
+            "remotereg_off" if on else None)
+    if r.get("winrm") == "Running":
+        wexp = [e for e in exp if e["port"] in (5985, 5986)]
+        add("winrm", "WinRM (administrare PowerShell la distanță)", "warn" if wexp else "ok",
+            "Pornit și permis de oriunde" if wexp else "Pornit, restrâns",
+            "WinRM permite rularea de comenzi pe server prin rețea. Dacă nu îl folosești din afară, restrânge-l la rețeaua locală.",
+            "winrm_local" if wexp else None)
+
+    # --- protecția Windows
+    if r.get("ps2") is not None:
+        add("ps2", "PowerShell 2.0", "warn" if r["ps2"] else "ok", "Instalat" if r["ps2"] else "Eliminat",
+            "Versiunea veche de PowerShell nu are jurnalizare și e folosită de atacatori ca să ocolească antivirusul.", "ps2_off" if r["ps2"] else None)
+    wd = str(r.get("wdigest"))
+    add("wdigest", "WDigest (parole în memorie)", "bad" if wd == "1" else "ok", "Activ — parolele stau în clar în memorie" if wd == "1" else "Dezactivat",
+        "Cu WDigest activ, un atacator care ajunge pe server poate citi parolele în clar (ex: cu Mimikatz).", "wdigest_off" if wd == "1" else None)
+    ppl = str(r.get("runAsPPL")) in ("1", "2")
+    add("lsa_ppl", "Protecția procesului LSA", "ok" if ppl else "warn", "Activă" if ppl else "Inactivă",
+        "Protejează procesul care ține parolele și tichetele de autentificare împotriva programelor care încearcă să le citească.",
+        None if ppl else "lsa_ppl", "Necesită repornirea serverului.")
+    ra = str(r.get("restrictAnon")) in ("1", "2")
+    add("restrict_anon", "Acces anonim la lista de conturi și partajări", "ok" if ra else "warn", "Interzis" if ra else "Permis parțial",
+        "Fără restricție, oricine din rețea poate afla numele conturilor și partajărilor fără parolă — primul pas al unui atac.",
+        None if ra else "restrict_anon")
+    lm = int(r["lmCompat"]) if str(r.get("lmCompat") or "").isdigit() else 3
+    add("ntlm", "Autentificare NTLM", "ok" if lm >= 5 else "warn", f"Nivel {lm}" + (" (doar NTLMv2)" if lm >= 5 else " (se acceptă și LM/NTLMv1 vechi)"),
+        "Versiunile vechi LM și NTLMv1 se sparg în câteva minute. Windows modern folosește oricum NTLMv2.",
+        None if lm >= 5 else "ntlmv2", "Dispozitivele foarte vechi (de dinainte de Windows Vista) nu se vor mai putea autentifica.")
+    ar = str(r.get("autorun"))
+    add("autorun", "Pornirea automată de pe stick-uri (AutoRun)", "ok" if ar == "255" else "warn", "Dezactivată" if ar == "255" else "Permisă",
+        "Un stick USB infectat poate rula programe singur la introducere.", None if ar == "255" else "autorun_off")
+    fwp = r.get("fwProfiles") or []
+    allow_in = [p["name"] for p in fwp if (p.get("inbound") or "").lower() == "allow"]
+    add("fw_default", "Firewall — conexiuni intrate nepermise explicit", "bad" if allow_in else "ok",
+        ("Permise implicit pe profilul: " + ", ".join(allow_in)) if allow_in else "Blocate implicit",
+        "Implicit, firewall-ul trebuie să blocheze orice conexiune intrată care nu are o regulă care s-o permită.",
+        "fw_block_default" if allow_in else None, "Programele care primeau conexiuni fără regulă (rar) se vor opri până le adaugi o regulă.")
+    nolog = [p["name"] for p in fwp if p.get("logBlocked") != "True"]
+    add("fw_log", "Jurnalul conexiunilor blocate", "warn" if nolog else "ok", "Dezactivat" if nolog else "Activ pe toate profilurile",
+        "Jurnalul arată cine încearcă să se conecteze și e blocat — util pentru a vedea atacurile și pentru statisticile din Trafic și acces.",
+        "fw_log" if nolog else None)
+    mpp = r.get("mpPrefs")
+    if mpp:
+        weak = mpp.get("pua") != 1 or mpp.get("maps") == 0
+        add("defender_extra", "Antivirus — protecție din cloud și programe nedorite", "warn" if weak else "ok",
+            ("Programe nedorite (PUA): " + ("blocate" if mpp.get("pua") == 1 else "nu se blochează") + " · protecție din cloud: " +
+             ("activă" if mpp.get("maps") else "oprită")),
+            "Protecția din cloud recunoaște amenințările noi în câteva secunde, iar PUA blochează programele care nu sunt viruși, dar fac rău (adware, mineri).",
+            "defender_extra" if weak else None)
+
+    # --- panoul
+    try:
+        from . import ratelimit
+        from .main import route_audit
+        ra_ = route_audit()
+        add("panel_routes", "Rutele panoului", "bad" if ra_["unprotected"] else "ok",
+            ("Fără autentificare: " + ", ".join(ra_["unprotected"])) if ra_["unprotected"] else
+            f"Toate cele {ra_['total'] - ra_['public']} rute cer autentificare (în afară de {ra_['public']} publice: login, imagini, formularul site-ului)",
+            "Fiecare funcție a panoului trebuie să ceară autentificare. Verificarea se face automat la fiecare versiune.")
+        rs = ratelimit.status()
+        add("panel_rate", "Limitarea cererilor spre panou", "ok",
+            f"Max. {rs['api_per_min']} cereri/minut pe IP · scanerele ({rs['probe_limit']} cereri suspecte în {rs['probe_window_min']} min) sunt oprite"
+            + (f" · {len(rs['banned'])} oprite acum" if rs["banned"] else ""),
+            "Oprește încercările automate de a ghici adrese sau parole ale panoului și le trimite blocării automate din firewall.")
+    except Exception:
+        pass
+
     # --- backup
     jobs = backups.jobs()
     ok_jobs = [j for j in jobs if j.get("enabled") and j.get("last_status") in ("ok", "warning") and j.get("last_run")
@@ -224,7 +478,7 @@ def checks(force=False) -> dict:
     out.sort(key=lambda c: order[c["status"]])
     scored = [c for c in out if c["status"] != "info"]
     score = round(100 * sum(1 for c in scored if c["status"] == "ok") / max(len(scored), 1))
-    return {"checks": out, "score": score, "bad": sum(c["status"] == "bad" for c in out),
+    return {"checks": out, "categories": CAT_ORDER, "score": score, "bad": sum(c["status"] == "bad" for c in out),
             "warn": sum(c["status"] == "warn" for c in out), "time": datetime.now().isoformat(timespec="seconds")}
 
 
@@ -233,14 +487,15 @@ def apply_fix(fix_id: str, user_ip: str):
         raise SecurityError("Disponibil doar pe Windows.")
     if fix_id not in FIXES:
         raise SecurityError("Reparație necunoscută.")
-    if fix_id in ("panel_local", "rdp_local") and not _is_private(user_ip):
+    if fix_id in ("panel_local", "rdp_local", "risky_local", "winrm_local") and not _is_private(user_ip):
         raise SecurityError("Ești conectat din afara rețelei locale — această schimbare te-ar deconecta. Fă-o din birou.")
     raw = _cache.get("raw", (0, {}))[1]
     try:
-        ps(FIXES[fix_id][0], {"PANEL": CONFIG["panel_firewall_rule"], "RDPPORT": raw.get("rdpPort", 3389)}, timeout=180)
+        ps(FIXES[fix_id][0], {"PANEL": CONFIG["panel_firewall_rule"], "RDPPORT": raw.get("rdpPort", 3389),
+                              "PORTS": ",".join(_cache.get("risky_ports", []))}, timeout=300)
     except WinOpsError as e:
         raise SecurityError(str(e))
-    _cache.clear()
+    _cache.pop("raw", None)
 
 
 def _is_private(ip: str) -> bool:
@@ -404,6 +659,11 @@ def _ab_cycle():
     for ip, n in counts.items():
         if n >= c["threshold"] and ip not in blocked:
             block(ip, f"{n} autentificări eșuate în {c['window_minutes']} min", n)
+    # scanere: multe cereri spre adrese inexistente sau protejate ale panoului
+    from . import ratelimit
+    for ip, n in ratelimit.recent_probes(ratelimit.PROBE_WINDOW).items():
+        if ip not in blocked:
+            block(ip, f"{n} cereri suspecte spre panou (scanare)", n)
 
 
 def start_autoblock():

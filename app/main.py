@@ -14,7 +14,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import alerts, ark, hardware, idrac, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
+from . import alerts, ark, hardware, idrac, ratelimit, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
 from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
@@ -49,18 +49,50 @@ app = FastAPI(title="Server Manager", docs_url=None, redoc_url=None, openapi_url
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    resp = await call_next(request)
+    ip = auth.client_ip(request)
+    path = request.url.path
+    wait = ratelimit.check(ip, path)
+    if wait:
+        resp = JSONResponse({"detail": "Prea multe cereri. Încearcă din nou peste câteva secunde."}, status_code=429,
+                            headers={"Retry-After": str(wait)})
+    else:
+        resp = await call_next(request)
+        ratelimit.note(ip, path, resp.status_code)
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+    resp.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    resp.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    resp.headers["X-Permitted-Cross-Domain-Policies"] = "none"
     resp.headers["Content-Security-Policy"] = (
-        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'"
+        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; "
+        "base-uri 'none'; form-action 'self'; object-src 'none'"
     )
     if CONFIG["secure_cookies"]:
         resp.headers["Strict-Transport-Security"] = "max-age=31536000"
     if request.url.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"
     return resp
+
+
+# Singurele rute care răspund fără autentificare. Orice altă rută trebuie să ceară sesiune (require_user);
+# testul tests/test_securitate.py și verificarea din aplicația Securitate pică dacă apare una nouă neprotejată.
+PUBLIC_ROUTES = {("GET", "/"), ("GET", "/login"), ("GET", "/favicon.ico"), ("POST", "/api/login"),
+                 ("GET", "/ui/public"), ("GET", "/ui/wallpaper"), ("POST", "/public/oferta")}
+
+
+def route_audit() -> dict:
+    from fastapi.routing import APIRoute
+    total, unprotected = 0, []
+    for r in app.routes:
+        if not isinstance(r, APIRoute):
+            continue
+        for meth in r.methods:
+            total += 1
+            if auth.require_user not in [d.call for d in r.dependant.dependencies] and (meth, r.path) not in PUBLIC_ROUTES:
+                unprotected.append(f"{meth} {r.path}")
+    return {"total": total, "public": len(PUBLIC_ROUTES), "unprotected": sorted(unprotected)}
 
 
 def _err(e: Exception, status=400):

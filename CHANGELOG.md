@@ -1,5 +1,13 @@
 # Noutăți Server Manager
 
+## 1.16.0
+- Securitate, etapa 1:
+  - Limitarea cererilor spre panou (max. 900/minut pe IP) și oprirea scanerelor: un IP public cu 40 de cereri suspecte în 10 minute (adrese inexistente, fără sesiune) e oprit 15 minute și trimis blocării automate din firewall. IP-urile din rețeaua locală nu sunt blocate niciodată.
+  - Antete de securitate suplimentare (Permissions-Policy, COOP/CORP, CSP mai strict).
+  - Verificare automată că nicio rută a panoului nu e accesibilă fără autentificare (în aplicația Securitate și în tests/test_securitate.py).
+  - Verificări noi, cu reparare dintr-un clic: porturi riscante deschise spre internet (cu lista porturilor și a regulilor), semnarea SMB, LLMNR, SSL 3/TLS 1.0/1.1, Print Spooler, Remote Registry, WinRM, PowerShell 2.0, WDigest, protecția LSA, acces anonim, NTLMv2, AutoRun, acțiunea implicită a firewall-ului, jurnalul firewall, protecția din cloud și PUA a antivirusului.
+  - Verificările sunt grupate pe categorii.
+
 ## 1.15.3
 - Pictograme: eliminate dungile verticale de pe margini (strălucirea pictogramelor vecine din imaginea originală).
 
