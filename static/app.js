@@ -483,8 +483,11 @@ apps.monitor = {
         <div class="chart"><div class="head"><b>Rețea</b><span><i class="dot" style="background:var(--rx)"></i>Primit</span><span><i class="dot" style="background:var(--tx)"></i>Trimis</span></div><canvas id="c2"></canvas></div>
         <div class="chart"><div class="head"><b>Disc</b><span><i class="dot" style="background:#e39a12"></i>Citire</span><span><i class="dot" style="background:#e0453a"></i>Scriere</span></div><canvas id="c3"></canvas></div>
       </div>
+      <h2>Senzori hardware</h2><div id="sensorStatus">Se încarcă…</div><div class="cards" id="sensorCards"></div>
       <h2>Volume</h2><div class="cards" id="disks"></div>
       <h2>Erori de sistem (ultimele 24 h)</h2><div id="errs" class="table-wrap"><div class="empty">Se încarcă…</div></div>`;
+    this.sensorLast = 0;
+    this.sensorBusy = false;
     this.$("#metricPeriod").addEventListener("change", () => { this.h = null; this.refresh().catch(e => toast(e.message, true)); });
     this.errTable = makeTable([
       { k: "time", t: "Ora", f: (r) => fmtTime(r.time), cls: "mono" },
@@ -501,7 +504,24 @@ apps.monitor = {
     drawChart(this.$("#c2"), [{ data: h.rx, color: "#1a73d9" }, { data: h.tx, color: "#9a55e0" }], { fmt: (v) => bytes(v, 0) + "/s" });
     drawChart(this.$("#c3"), [{ data: h.disk_r, color: "#e39a12" }, { data: h.disk_w, color: "#e0453a" }], { fmt: (v) => bytes(v, 0) + "/s" });
   },
+  async refreshSensors() {
+    if (this.sensorBusy || Date.now() - this.sensorLast < 30000) return;
+    this.sensorBusy = true;
+    const root = this.root;
+    try {
+      const d = await api("/api/hardware/sensors");
+      if (this.root !== root || !root.isConnected) return;
+      this.$("#sensorStatus").textContent = d.readings.length ? "Ultima citire: " + fmtTime(d.collected) : "Senzori indisponibili — verificați furnizorul hardware.";
+      this.$("#sensorCards").innerHTML = d.readings.map(r => `<div class="card"><div class="label">${esc(r.name)}</div><div class="value">${r.value.toFixed(1)} ${esc(r.unit)}</div><div class="sub">${esc(r.source)}</div></div>`).join("");
+    } catch (e) {
+      if (this.root === root && root.isConnected) {
+        this.$("#sensorStatus").textContent = "Citire indisponibilă";
+        this.$("#sensorCards").innerHTML = "";
+      }
+    } finally { this.sensorLast = Date.now(); this.sensorBusy = false; }
+  },
   async refresh() {
+    this.refreshSensors();
     const period = this.$("#metricPeriod").value;
     const [o, h] = await Promise.all([api("/api/overview"), api(period === "0" ? "/api/history" : "/api/history/persistent?hours=" + period)]);
     if (!this.$("#metricPeriod") || this.$("#metricPeriod").value !== period) return;
