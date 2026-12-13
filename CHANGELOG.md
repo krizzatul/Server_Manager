@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.13.0
+- Aspect nou „Panou”: temă închisă, meniu fix în stânga cu toate aplicațiile, aplicația activă pe tot ecranul și un Dashboard cu carduri live (CPU, memorie, stocare pe volume, rețea, încărcare, starea generală). Pe telefon meniul se deschide din butonul din stânga sus.
+- Desktopul în stil Synology rămâne. Butonul din bara de sus comută între aspecte în browserul curent; aspectul implicit se alege din Setări → General.
+
 ## 1.12.1
 - Informații sistem: producătorul modulelor RAM apare cu nume (Samsung, SK hynix, Micron…) în loc de codul JEDEC; procesoarele identice se grupează („2 × Xeon…”); modul firmware (UEFI / BIOS clasic) se detectează corect; memoria maximă nu mai e umflată de 1024 de ori pe serverele Dell; virtualizarea folosită de Hyper-V nu mai apare ca „nu”; procentul ocupat apare lângă bara volumelor; notă pentru discurile logice RAID (PERC).
 

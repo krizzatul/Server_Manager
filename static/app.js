@@ -152,7 +152,7 @@ function drawChart(canvas, series, { max = null, fmt = (v) => v, axis = true } =
   const top = max ?? Math.max(1, ...series.flatMap((s) => s.data)) * 1.15;
   const padL = axis ? 64 : 0, pt = axis ? 8 : 2, ph = h - pt - 2;
   g.font = "11px Segoe UI, sans-serif";
-  g.fillStyle = "#8a94a6"; g.strokeStyle = "#e9edf2"; g.lineWidth = 1;
+  g.fillStyle = "#8a94a6"; g.strokeStyle = document.body.classList.contains("panel") ? "#262b38" : "#e9edf2"; g.lineWidth = 1;
   if (axis) for (let i = 0; i <= 3; i++) {
     const y = pt + (ph * i) / 3;
     g.beginPath(); g.moveTo(padL, y); g.lineTo(w, y); g.stroke();
@@ -234,6 +234,7 @@ function focusWin(id) {
   if (!w) return;
   w.el.style.zIndex = ++WM.z;
   WM.active = id;
+  if (isPanel()) { document.body.classList.remove("show-dash"); w.el.classList.remove("minimized"); paintSidebar(); setTimeout(() => w.app.onResize?.(), 30); }
   renderTasks();
 }
 function closeWin(id) {
@@ -244,14 +245,17 @@ function closeWin(id) {
   delete WM.wins[id];
   const rest = Object.values(WM.wins).filter((x) => !x.el.classList.contains("minimized")).sort((a, b) => b.el.style.zIndex - a.el.style.zIndex);
   WM.active = rest[0]?.id || null;
+  if (isPanel()) { WM.active = null; showDash(); return; }   // în modul panou revenim la Dashboard
   if (WM.active) focusWin(WM.active); else renderTasks();
 }
 function minimizeWin(id) {
   WM.wins[id].el.classList.add("minimized");
   if (WM.active === id) WM.active = null;
+  if (isPanel()) { showDash(); return; }
   renderTasks();
 }
 function toggleMax(id) {
+  if (isPanel()) return;
   const w = WM.wins[id], s = w.el.style;
   if (w.el.classList.toggle("max")) {
     w.prev = { left: s.left, top: s.top, width: s.width, height: s.height };
@@ -268,7 +272,7 @@ function saveRect(w) {
 }
 function dragger(handle, win, mode) {
   handle.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || e.target.closest("button") || window.innerWidth <= 820) return;
+    if (e.button !== 0 || e.target.closest("button") || window.innerWidth <= 820 || isPanel()) return;
     if (mode === "move" && win.el.classList.contains("max")) return;
     e.preventDefault();
     const r = win.el.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
@@ -373,7 +377,8 @@ document.addEventListener("click", (e) => {
   const gt = e.target.closest("[data-group]");
   if (gt && gt.closest("#icons")) { groupEl && groupEl.dataset.for === gt.dataset.group ? closeGroup() : (openGroup(gt), (groupEl.dataset.for = gt.dataset.group)); return; }
   const o = e.target.closest("[data-open]");
-  if (o && (o.closest("#icons") || o.closest(".menu") || o.closest(".group-pop"))) {
+  if (o && (o.closest("#icons") || o.closest(".menu") || o.closest(".group-pop") || o.closest("#sidebar"))) {
+    document.body.classList.remove("side-open");
     closeMenu(); closeGroup();
     // pictograma ARK deschide direct panoul ARK într-un tab nou (fereastra cu starea rămâne în ARK → „Servere”)
     if (o.dataset.open === "ark" && !e.altKey) openArkTab(); else openApp(o.dataset.open);
@@ -386,6 +391,7 @@ $("#userBtn").innerHTML = `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" c
 let menuEl = null;
 function closeMenu() { menuEl?.remove(); menuEl = null; $("#menuBtn").classList.remove("on"); }
 $("#menuBtn").addEventListener("click", () => {
+  if (isPanel()) { document.body.classList.toggle("side-open"); return; }   // pe ecran mic: meniul lateral
   if (menuEl) return closeMenu();
   menuEl = document.createElement("div");
   menuEl.className = "menu-bg";
@@ -458,6 +464,149 @@ const widgets = {
     setInterval(() => { if (!document.hidden) this.site(); }, 30000);
     setInterval(() => { if (!document.hidden) this.refresh().catch(() => {}); }, 3000);
     setInterval(() => { if (!document.hidden) this.security(); }, 60000);
+  },
+};
+
+// ============================================================ ASPECT „PANOU”: temă închisă, meniu în stânga, Dashboard
+// Aplicațiile sunt aceleași ca pe desktop; aici fereastra activă ocupă toată zona din dreapta meniului.
+const isPanel = () => document.body.classList.contains("panel");
+const LAYOUT_ICONS = {
+  desktop: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M12.5 9h5M12.5 13h5"/></svg>`,
+  panel: `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="6.5" y="7.5" width="4" height="4" rx=".8"/><rect x="13.5" y="7.5" width="4" height="4" rx=".8"/><rect x="6.5" y="13" width="11" height="3.5" rx=".8"/></svg>`,
+};
+function setLayout(l, remember = true) {
+  if (remember) store.set("layout", l);
+  const panel = l === "panel";
+  if (panel === isPanel() && (!panel || $("#sidebar").childElementCount)) return;
+  document.body.classList.toggle("panel", panel);
+  $("#layoutBtn").innerHTML = panel ? LAYOUT_ICONS.desktop : LAYOUT_ICONS.panel;
+  $("#layoutBtn").title = panel ? "Treci la aspectul Desktop" : "Treci la aspectul Panou (temă închisă)";
+  closeMenu(); closeGroup();
+  if (panel) {
+    renderSidebar();
+    dash.init();
+    const top = Object.values(WM.wins).filter((w) => !w.el.classList.contains("minimized")).sort((a, b) => b.el.style.zIndex - a.el.style.zIndex)[0];
+    if (top) focusWin(top.id); else showDash();
+  } else {
+    document.body.classList.remove("show-dash", "side-open");
+    // pictogramele SVG folosesc gradienți cu id; dacă rămân copii ascunse în meniul lateral, cele de pe desktop apar goale
+    $("#sidebar").innerHTML = "";
+    Object.values(WM.wins).forEach((w) => setTimeout(() => w.app.onResize?.(), 30));
+    renderTasks();
+  }
+}
+$("#layoutBtn").addEventListener("click", () => setLayout(isPanel() ? "desktop" : "panel"));
+
+function showDash() {
+  document.body.classList.add("show-dash");
+  WM.active = null;
+  paintSidebar(); renderTasks();
+  dash.refresh();
+}
+function renderSidebar() {
+  const name = esc(UI.display_title || "Server Manager");
+  $("#sidebar").innerHTML = `<div class="sb-logo"><img src="/static/icon-192.png" alt=""><b>${name}</b></div>
+    <div class="sb-scroll">
+      <a class="sb-item" data-dash>${icon("monitor", "ic")}<span>Dashboard</span></a>
+      ${GROUPS.map((g) => `<div class="sb-h">${esc(g.title)}</div>${g.apps.filter((a) => apps[a]).map((a) =>
+        `<a class="sb-item" data-open="${a}">${icon(apps[a].icon, "ic")}<span>${esc(apps[a].title)}</span><i class="sb-badge" data-badge="${a}" hidden></i>${a === "ark" ? '<small title="Se deschide în tab nou">↗</small>' : ""}</a>`).join("")}`).join("")}
+    </div>
+    <div class="sb-foot"><span class="dot ok"></span><span><b>${esc($("#hostname").textContent || "")}</b><br><small>conectat</small></span></div>`;
+  paintBadges(); paintSidebar();
+}
+function paintSidebar() {
+  const dashOn = document.body.classList.contains("show-dash");
+  $("#sidebar").querySelectorAll(".sb-item").forEach((a) => a.classList.toggle("active", a.hasAttribute("data-dash") ? dashOn : !dashOn && a.dataset.open === WM.active));
+}
+$("#sidebar").addEventListener("click", (e) => {
+  if (e.target.closest("[data-dash]")) { document.body.classList.remove("side-open"); showDash(); }
+});
+
+// inel de progres (SVG)
+function ring(p, label, sub, color = "var(--accent)") {
+  const r = 46, c = 2 * Math.PI * r, v = Math.max(0, Math.min(100, p || 0));
+  return `<svg class="ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="${r}" class="rg-bg"/>
+    <circle cx="60" cy="60" r="${r}" class="rg-fg" style="stroke:${color}" stroke-dasharray="${(c * v) / 100} ${c}" transform="rotate(-90 60 60)"/>
+    <text x="60" y="58" class="rg-v">${label}</text><text x="60" y="78" class="rg-s">${sub}</text></svg>`;
+}
+const level = (p) => (p > 95 ? ["bad", "Critic"] : p > 85 ? ["warn", "Ridicat"] : ["ok", "Optim"]);
+
+const dash = {
+  started: false, diskPage: 0, hw: null,
+  init() {
+    if (this.started) return;
+    this.started = true;
+    $("#dash").innerHTML = `<div class="dgrid">
+      <div class="dcard d-welcome"><div class="dk">Bun venit înapoi, <span id="d_user"></span></div><div class="d-host" id="d_host"></div><div class="dk" id="d_model"></div>
+        <div class="d-status" id="d_status"></div></div>
+      <div class="dcard d-cpu" data-open="monitor"><div class="dh"><div><div class="dt">CPU</div><div class="dk" id="d_cpu_name">…</div></div><div id="d_cpu_ring"></div></div><div id="d_cpu_foot"></div></div>
+      <div class="dcard d-ram" data-open="monitor"><div class="dh"><div><div class="dt">Memorie</div><div class="dk" id="d_ram_name">…</div></div><div id="d_ram_ring"></div></div><div id="d_ram_foot"></div></div>
+      <div class="dcard d-disk"><div class="dh"><div style="flex:1;min-width:0"><div class="dt">Stocare <span class="d-pager"><button data-pg="-1">‹</button><span id="d_pg"></span><button data-pg="1">›</button></span></div><div class="dk" id="d_disk_name"></div></div><div id="d_disk_ring"></div></div><div id="d_disk_foot"></div></div>
+      <div class="dcard d-net" data-open="trafic"><div class="dh"><div><div class="dt">Rețea</div><div class="dk" id="d_net_name"></div></div><div class="d-rates" id="d_rates"></div></div><canvas id="d_net"></canvas></div>
+      <div class="dcard d-hist" data-open="monitor"><div class="dh"><div><div class="dt">Încărcare</div><div class="dk">CPU și memorie, ultimele minute</div></div><div class="d-rates"><span><i class="dot" style="background:var(--accent)"></i>CPU</span><span><i class="dot" style="background:#22c55e"></i>RAM</span></div></div><canvas id="d_hist"></canvas></div>
+    </div>`;
+    $("#dash").addEventListener("click", (e) => {
+      const pg = e.target.closest("[data-pg]");
+      if (pg) { e.stopPropagation(); this.diskPage += +pg.dataset.pg; this.refresh(); return; }
+      const o = e.target.closest("[data-open]");
+      if (o) openApp(o.dataset.open);
+    });
+    $("#d_user").textContent = $("#username").textContent;
+    api("/api/hardware").then((h) => { this.hw = h; this.refresh(); }).catch(() => {});
+    setInterval(() => { if (!document.hidden && isPanel() && document.body.classList.contains("show-dash")) this.refresh(); }, 3000);
+  },
+  async refresh() {
+    if (!this.started) return;
+    let o, h;
+    try { [o, h] = await Promise.all([api("/api/overview"), api("/api/history")]); } catch { return; }
+    const hw = this.hw;
+    $("#d_host").textContent = o.hostname;
+    const sf = $("#sidebar .sb-foot b"); if (sf) sf.textContent = o.hostname;
+    $("#d_model").textContent = hw ? [hw.computer?.maker, hw.computer?.model].filter(Boolean).join(" ") + (hw.os?.name ? ` · ${hw.os.name}` : "") : "";
+    // CPU
+    const [cl, ct] = level(o.cpu);
+    if (hw?.cpus?.length) {
+      const g = {}; hw.cpus.forEach((x) => { g[x.name] = (g[x.name] || 0) + 1; });
+      $("#d_cpu_name").textContent = Object.entries(g).map(([k, n]) => (n > 1 ? `${n} × ` : "") + k.replace(/\(R\)|\(TM\)|CPU /g, "").replace(/\s+/g, " ")).join(", ");
+    } else $("#d_cpu_name").textContent = `${o.cpu_count} fire de execuție`;
+    $("#d_cpu_ring").innerHTML = ring(o.cpu, `${o.cpu.toFixed(0)}%`, "utilizare");
+    const cores = hw?.cpus?.reduce((s, x) => s + (x.cores || 0), 0);
+    $("#d_cpu_foot").innerHTML = `<div class="d-st"><i class="dot ${cl}"></i>${ct}</div><div class="d-row"><span>Utilizare</span><b>${o.cpu.toFixed(1)} %</b></div>${pct(o.cpu)}
+      <div class="d-row muted"><span>${cores ? `${cores} nuclee · ` : ""}${o.cpu_count} fire</span><span>${o.process_count} procese</span></div>`;
+    // RAM
+    const [rl, rt] = level(o.ram_percent);
+    $("#d_ram_name").textContent = bytes(o.ram_total, 0) + (hw?.ram?.modules?.[0]?.type ? ` ${hw.ram.modules[0].type}` : "");
+    $("#d_ram_ring").innerHTML = ring(o.ram_percent, `${o.ram_percent.toFixed(0)}%`, "folosită", "#22c55e");
+    $("#d_ram_foot").innerHTML = `<div class="d-st"><i class="dot ${rl}"></i>${rt}</div><div class="d-row"><span>Folosită</span><b>${bytes(o.ram_used)} / ${bytes(o.ram_total, 0)}</b></div>${pct(o.ram_percent)}
+      <div class="d-row muted"><span>Liberă</span><span>${bytes(o.ram_total - o.ram_used)}</span></div>`;
+    // stocare (o pagină pe volum)
+    const disks = o.disks.filter((d) => d.total > 1e9);
+    if (disks.length) {
+      this.diskPage = (this.diskPage + disks.length) % disks.length;
+      const d = disks[this.diskPage], [dl, dt] = level(d.percent);
+      const vol = hw?.volumes?.find((v) => v.letter && d.mount.toUpperCase().startsWith(v.letter.toUpperCase()));
+      $("#d_pg").textContent = `${this.diskPage + 1}/${disks.length}`;
+      $("#d_disk_name").textContent = `${d.mount}${vol?.label ? ` ${vol.label}` : ""} · ${bytes(d.total, 1)}`;
+      $("#d_disk_ring").innerHTML = ring(d.percent, `${d.percent.toFixed(0)}%`, "ocupat", "#38bdf8");
+      $("#d_disk_foot").innerHTML = `<div class="d-st"><i class="dot ${dl}"></i>${dt}</div><div class="d-row"><span>Liber</span><b>${bytes(d.total - d.used)}</b></div>${pct(d.percent)}
+        <div class="d-row muted"><span>${esc(d.fs)}</span><span>${bytes(d.used)} ocupați</span></div>`;
+    }
+    // rețea
+    const nic = hw?.nets?.find((n) => n.physical && n.status === "Up");
+    $("#d_net_name").innerHTML = `<i class="dot ok"></i> ${nic ? `${esc(nic.name)} · ${esc(nic.speed || "")} · ${esc((nic.ips || []).find((i) => i.includes(".")) || "")}` : "Conectat"}`;
+    $("#d_rates").innerHTML = `<span style="color:#38bdf8">↓ ${rate(o.rx)}</span><span style="color:#a855f7">↑ ${rate(o.tx)}</span>`;
+    drawChart($("#d_net"), [{ data: h.rx.slice(-120), color: "#38bdf8" }, { data: h.tx.slice(-120), color: "#a855f7" }], { axis: false });
+    drawChart($("#d_hist"), [{ data: h.cpu.slice(-120), color: "#8b5cf6" }, { data: (h.ram || []).slice(-120), color: "#22c55e" }], { axis: false, max: 100 });
+    // starea generală
+    const worstDisk = Math.max(0, ...disks.map((d) => d.percent));
+    const items = [
+      ["Procesor", o.cpu > 90 ? "warn" : "ok", o.cpu > 90 ? "Încărcare foarte mare" : "Încărcare normală"],
+      ["Memorie", o.ram_percent > 90 ? "warn" : "ok", o.ram_percent > 90 ? "Aproape plină" : "Suficientă"],
+      ["Stocare", worstDisk > 90 ? "warn" : "ok", worstDisk > 90 ? "Un volum e aproape plin" : "Spațiu suficient"],
+      ["Actualizări Windows", BADGES.wu ? "warn" : "ok", BADGES.wu ? `${BADGES.wu} disponibile` : "La zi"],
+      ["Pornit de", "ok", duration(o.uptime)],
+    ];
+    $("#d_status").innerHTML = items.map(([k, l, v]) => `<div><i class="dot ${l}"></i><b>${k}</b><small>${esc(v)}</small></div>`).join("");
   },
 };
 
@@ -1397,6 +1546,7 @@ function applyUI(u) {
   d.style.backgroundImage = u.wallpaper === "custom" ? `url("/ui/wallpaper?v=${Date.now()}")` : "";
   $("#widgets").style.display = u.widgets === false ? "none" : "";
   if (u.display_title) $("#hostname").dataset.title = u.display_title;
+  setLayout(store.get("layout", null) || u.layout || "desktop", false);
 }
 const WP_NAMES = { albastru: "Albastru", noapte: "Noapte", zori: "Zori", padure: "Pădure", grafit: "Grafit", ocean: "Ocean" };
 
@@ -1435,6 +1585,8 @@ apps.setari = {
     this.$("#body").innerHTML = `<div class="box"><h2>Aspect</h2>
         <div class="form-row"><label>Numele panoului</label><input id="g_title" maxlength="40" placeholder="Server Manager"></div>
         <div class="form-row"><span></span><div class="hint">Apare în bara de sus, în titlul ferestrei browserului și pe pagina de autentificare (ex: „eSurvey Server”).</div></div>
+        <div class="form-row"><label>Aspect implicit</label><select id="g_lay"><option value="desktop">Desktop (stil Synology)</option><option value="panel">Panou (temă închisă, meniu în stânga)</option></select></div>
+        <div class="form-row"><span></span><div class="hint">Se aplică pe dispozitivele unde nu ai ales altfel. Butonul din bara de sus comută aspectul doar în acest browser.</div></div>
         <div class="form-row"><label>Widget-uri în dreapta</label><label class="sw"><input type="checkbox" id="g_w"> afișează</label></div>
         <div class="form-row"><label>Pictograme desktop</label><label class="sw"><input type="checkbox" id="g_grp"> grupate (Sistem, Securitate și rețea, Date, Web)</label></div>
         <h2 style="margin-top:14px">Fundal desktop</h2><div class="wp-grid" id="g_wp"></div>
@@ -1442,6 +1594,7 @@ apps.setari = {
           <span class="muted">JPG, PNG sau WEBP, max 8 MB. Apare și pe pagina de autentificare.</span></div></div>`;
     this.$("#g_title").addEventListener("change", () => this.saveUI({ title: this.$("#g_title").value }));
     this.$("#g_w").addEventListener("change", () => this.saveUI({ widgets: this.$("#g_w").checked }));
+    this.$("#g_lay").addEventListener("change", () => { store.set("layout", null); this.saveUI({ layout: this.$("#g_lay").value }); });
     this.$("#g_grp").addEventListener("change", () => this.saveUI({ group_icons: this.$("#g_grp").checked }));
     this.$("#g_wp").addEventListener("click", (e) => { const w = e.target.closest("[data-wp]"); if (w) this.saveUI({ wallpaper: w.dataset.wp }); });
     this.$("#g_up").addEventListener("click", () => this.$("#g_file").click());
@@ -1457,7 +1610,7 @@ apps.setari = {
   },
   async refresh_general() {
     const u = await api("/api/settings/ui");
-    this.$("#g_title").value = u.title; this.$("#g_w").checked = u.widgets !== false; this.$("#g_grp").checked = u.group_icons !== false;
+    this.$("#g_title").value = u.title; this.$("#g_w").checked = u.widgets !== false; this.$("#g_grp").checked = u.group_icons !== false; this.$("#g_lay").value = u.layout || "desktop";
     const items = Object.keys(WP_NAMES).map((k) => `<div class="wp-item desktop ${k === "albastru" ? "" : "wp-" + k} ${u.wallpaper === k ? "sel" : ""}" data-wp="${k}"><span>${WP_NAMES[k]}</span></div>`);
     if (u.custom) items.push(`<div class="wp-item desktop wp-custom ${u.wallpaper === "custom" ? "sel" : ""}" data-wp="custom" style="background-image:url('/ui/wallpaper?v=${Date.now()}')"><span>Imaginea mea</span></div>`);
     this.$("#g_wp").innerHTML = items.join("");
