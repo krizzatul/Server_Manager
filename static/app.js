@@ -100,7 +100,10 @@ const ICONS = {
   site: ["#3fb6f2", "#1676c9", `<circle cx="32" cy="32" r="19" fill="none" stroke="#fff" stroke-width="4"/><ellipse cx="32" cy="32" rx="8.5" ry="19" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M13.5 26 H50.5 M13.5 38 H50.5" stroke="#fff" stroke-width="3.5"/>`],
   jurnal: ["#8a97ab", "#566378", `<rect x="16" y="11" width="32" height="42" rx="4" fill="#fff"/><rect x="22" y="20" width="20" height="3.5" rx="1.75" fill="#7b889c"/><rect x="22" y="28" width="20" height="3.5" rx="1.75" fill="#7b889c"/><rect x="22" y="36" width="14" height="3.5" rx="1.75" fill="#7b889c"/>`],
 };
+// pictograme desenate (PNG) pentru unele aplicații; restul sunt SVG
+const ICON_IMG = Object.fromEntries(["monitor", "hw", "idrac", "wu", "procese", "servicii", "jurnal"].map((n) => [n, `/static/icons/app-${n}.png`]));
 function icon(name, cls = "") {
+  if (ICON_IMG[name]) return `<img class="${cls} ico" src="${ICON_IMG[name]}" alt="" draggable="false">`;
   const [a, b, g] = ICONS[name];
   return `<svg class="${cls}" viewBox="0 0 64 64"><defs><linearGradient id="g_${name}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="14" fill="url(#g_${name})"/>${g}</svg>`;
 }

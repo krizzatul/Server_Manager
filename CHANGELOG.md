@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.15.1
+- Pictograme noi (negru cu roșu) pentru aplicațiile din grupul Sistem: Monitor resurse, Informații sistem, Hardware (iDRAC), Windows Update, Procese, Servicii, Jurnal.
+
 ## 1.15.0
 - Eliminat aspectul „Panou” (temă închisă, meniu lateral, Dashboard): rămâne doar desktopul în stil Synology. Butonul de comutare din bara de sus și opțiunea „Aspect implicit” din Setări au fost scoase.
 
