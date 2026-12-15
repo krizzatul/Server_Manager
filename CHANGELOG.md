@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.21.1
+- Pictograme noi, în stilul celorlalte (negru cu roșu), pentru Sarcini programate, Conturi Windows, Copii de umbră și Partajări în rețea.
+
 ## 1.21.0
 - Aplicație nouă „Partajări în rețea” (Date):
   - Partajarea unui dosar în rețeaua locală, cu drepturi pe conturi Windows sau grupuri (control total / citire și scriere / doar citire); drepturile pe dosar (NTFS) se acordă automat; opțional fiecare vede doar dosarele la care are acces și criptarea traficului. Creare, modificare și oprire cu cod 2FA.
