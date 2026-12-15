@@ -97,6 +97,7 @@ const ICONS = {
   ark: ["#8bc34a", "#33691e", `<ellipse cx="32" cy="42" rx="10" ry="9" fill="#fff"/><ellipse cx="18.5" cy="27" rx="4.6" ry="8" transform="rotate(-28 18.5 27)" fill="#fff"/><ellipse cx="32" cy="19.5" rx="4.6" ry="8.5" fill="#fff"/><ellipse cx="45.5" cy="27" rx="4.6" ry="8" transform="rotate(28 45.5 27)" fill="#fff"/>`],
   taskuri: ["#2a2a2e", "#0e0e10", `<rect x="13" y="15" width="38" height="36" rx="5" fill="none" stroke="#e8e8ea" stroke-width="3.5"/><path d="M13 25h38" stroke="#e8e8ea" stroke-width="3.5"/><path d="M22 11v8M42 11v8" stroke="#e8e8ea" stroke-width="3.5" stroke-linecap="round"/><circle cx="40" cy="39" r="9" fill="#e3262d"/><path d="M40 34v5.5l3.5 2" stroke="#fff" stroke-width="2.4" stroke-linecap="round" fill="none"/>`],
   conturi: ["#2a2a2e", "#0e0e10", `<circle cx="27" cy="24" r="8" fill="#e8e8ea"/><path d="M12 49c0-9 6.5-14 15-14s15 5 15 14z" fill="#e8e8ea"/><circle cx="44" cy="22" r="6" fill="#e3262d"/><path d="M36 37c2-2 4.5-3 8-3 6.5 0 10 4 10 11h-11" fill="#e3262d"/>`],
+  discuri: ["#2a2a2e", "#0e0e10", `<rect x="12" y="14" width="40" height="36" rx="6" fill="#e8e8ea"/><circle cx="32" cy="30" r="10" fill="#9a9aa0"/><circle cx="32" cy="30" r="3" fill="#e3262d"/><rect x="18" y="44" width="28" height="3" rx="1.5" fill="#e3262d"/>`],
   partajari: ["#2a2a2e", "#0e0e10", `<path d="M10 20a4 4 0 0 1 4-4h11l4 5h21a4 4 0 0 1 4 4v15a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4z" fill="#e8e8ea"/><path d="M32 44v6M20 50h24" stroke="#e3262d" stroke-width="3.5" stroke-linecap="round"/><circle cx="20" cy="50" r="3.5" fill="#e3262d"/><circle cx="44" cy="50" r="3.5" fill="#e3262d"/><circle cx="32" cy="32" r="6" fill="#e3262d"/>`],
   umbre: ["#2a2a2e", "#0e0e10", `<rect x="18" y="12" width="30" height="36" rx="4" fill="#5a5a60"/><rect x="13" y="17" width="30" height="36" rx="4" fill="#e8e8ea"/><path d="M19 28h18M19 35h18M19 42h11" stroke="#9a9aa0" stroke-width="3" stroke-linecap="round"/><circle cx="45" cy="45" r="9" fill="#e3262d"/><path d="M41 45a4 4 0 1 0 1.3-3" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M40.5 39.5v3.4h3.4" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/>`],
   idrac: ["#3f7fbf", "#1f4f86", `<rect x="12" y="14" width="40" height="10" rx="2.5" fill="#fff"/><rect x="12" y="27" width="40" height="10" rx="2.5" fill="#fff" opacity=".9"/><rect x="12" y="40" width="40" height="10" rx="2.5" fill="#fff" opacity=".8"/><circle cx="45" cy="19" r="2" fill="#22c55e"/><circle cx="45" cy="32" r="2" fill="#22c55e"/><circle cx="45" cy="45" r="2" fill="#f59e0b"/><path d="M17 19h14M17 32h14M17 45h14" stroke="#1f4f86" stroke-width="2.5" stroke-linecap="round"/>`],
@@ -109,7 +110,7 @@ const ICONS = {
   jurnal: ["#8a97ab", "#566378", `<rect x="16" y="11" width="32" height="42" rx="4" fill="#fff"/><rect x="22" y="20" width="20" height="3.5" rx="1.75" fill="#7b889c"/><rect x="22" y="28" width="20" height="3.5" rx="1.75" fill="#7b889c"/><rect x="22" y="36" width="14" height="3.5" rx="1.75" fill="#7b889c"/>`],
 };
 // pictogramele aplicațiilor sunt imagini (PNG); cele SVG din ICONS rămân doar ca rezervă
-const ICON_IMG = Object.fromEntries(["monitor", "hw", "idrac", "wu", "procese", "servicii", "jurnal", "securitate", "firewall", "trafic", "fisiere", "backup", "site", "bd", "ark", "setari", "taskuri", "conturi", "umbre", "partajari"].map((n) => [n, `/static/icons/app-${n}.png`]));
+const ICON_IMG = Object.fromEntries(["monitor", "hw", "idrac", "wu", "procese", "servicii", "jurnal", "securitate", "firewall", "trafic", "fisiere", "backup", "site", "bd", "ark", "setari", "taskuri", "conturi", "umbre", "partajari", "discuri"].map((n) => [n, `/static/icons/app-${n}.png`]));
 function icon(name, cls = "") {
   if (ICON_IMG[name]) return `<img class="${cls} ico" src="${ICON_IMG[name]}" alt="" draggable="false">`;
   const [a, b, g] = ICONS[name];
@@ -338,7 +339,7 @@ $("#tasks").addEventListener("click", (e) => {
 const GROUPS = [
   { id: "sistem", title: "Sistem", apps: ["monitor", "hw", "idrac", "wu", "procese", "servicii", "taskuri", "jurnal"] },
   { id: "secur", title: "Securitate și rețea", apps: ["securitate", "firewall", "trafic", "conturi"] },
-  { id: "date", title: "Date", apps: ["fisiere", "backup", "umbre", "partajari"] },
+  { id: "date", title: "Date", apps: ["fisiere", "discuri", "backup", "umbre", "partajari"] },
   { id: "web", title: "Web", apps: ["site", "bd"] },
   { id: "aplicatii", title: "Aplicații", apps: ["ark"], folder: true },
   { id: "panou", title: "Panou", apps: ["setari"] },
@@ -2044,6 +2045,135 @@ apps.partajari = {
     if (t("[data-lan]")) {
       try { await act(() => post("/api/firewall/rule/restrict", { name: t("[data-lan]").dataset.lan }), "Regula permite acum doar rețeaua locală."); } catch {}
       return this.refresh();
+    }
+  },
+};
+
+// ============================================================ APLICAȚIE: Discuri (ca Disk Management)
+apps.discuri = {
+  title: "Discuri", icon: "discuri", w: 1180, h: 720, every: 30000,
+  init() {
+    this.root.classList.add("flex");
+    this.root.innerHTML = `${notWin()}<div class="toolbar"><button id="rs">Recitește discurile</button><span class="count" id="cnt"></span></div>
+      <div class="table-wrap" id="vols" style="max-height:34%;flex:none"></div>
+      <div class="dm-sel" id="sel"></div>
+      <div class="grow" id="map" style="overflow:auto"></div>`;
+    this.$("#rs").addEventListener("click", async () => { try { await act(() => post("/api/disks", { action: "rescan" }), "Discurile au fost recitite."); } catch {} this.refresh(); });
+    this.root.addEventListener("click", (e) => this.onClick(e));
+  },
+  async refresh() {
+    try { this.d = await api("/api/disks"); } catch (e) { this.$("#map").innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    this.render();
+  },
+  find(key) {
+    const [k, dn, x] = key.split(":");
+    const dk = this.d.disks.find((d) => d.n === +dn);
+    if (!dk) return {};
+    if (k === "p") return { dk, p: dk.parts.find((p) => p.n === +x) };
+    if (k === "f") return { dk, f: dk.free.find((f) => f.offset === +x) };
+    return { dk };
+  },
+  name(p) { return p.letter ? `${p.letter}:` : p.label || `Partiția ${p.n}`; },
+  render() {
+    const d = this.d, all = d.disks.flatMap((dk) => dk.parts.map((p) => ({ ...p, dk })));
+    const vols = all.filter((p) => p.fs || p.letter);
+    this.$("#cnt").textContent = `${d.disks.length} discuri · ${vols.length} volume`;
+    this.$("#vols").innerHTML = `<table><thead><tr><th>Volum</th><th>Disc</th><th>Tip</th><th>Sistem de fișiere</th><th>Stare</th><th>Capacitate</th><th>Liber</th><th>% liber</th></tr></thead><tbody>${vols.map((p) => {
+      const pf = p.free != null && p.size ? (p.free / p.size) * 100 : null;
+      return `<tr class="clickable ${this.sel === `p:${p.dk.n}:${p.n}` ? "selected" : ""}" data-sel="p:${p.dk.n}:${p.n}"><td><b>${esc(p.letter ? p.letter + ":" : "")}</b> ${esc(p.label || "")}</td><td>${p.dk.n}</td><td>${esc(p.type_ro)}</td><td>${esc(p.fs || "—")}</td>
+        <td>${p.health ? `<span class="pill ${p.health === "Healthy" ? "ok" : "bad"}">${p.health === "Healthy" ? "în regulă" : esc(p.health)}</span>` : ""}${p.protected.length ? ` <span class="pill muted" title="${esc(p.protected.join(", "))}">protejat</span>` : ""}</td>
+        <td>${bytes(p.size)}</td><td>${p.free != null ? bytes(p.free) : "—"}</td><td>${pf != null ? `<span class="${pf < 10 ? "bad-t" : ""}">${pf.toFixed(0)} %</span>` : "—"}</td></tr>`; }).join("")}</tbody></table>`;
+    this.$("#map").innerHTML = d.disks.map((dk) => {
+      const segs = [...dk.parts.map((p) => ({ t: "p", o: p.offset, p })), ...dk.free.map((f) => ({ t: "f", o: f.offset, f }))].sort((a, b) => a.o - b.o);
+      const tot = segs.reduce((a, x) => a + (x.p ? x.p.size : x.f.size), 0) || 1;
+      // lățimi proporționale, cu un minim ca să se vadă și partițiile mici
+      let w = segs.map((x) => Math.max(7, ((x.p ? x.p.size : x.f.size) / tot) * 100));
+      const sum = w.reduce((a, b) => a + b, 0); w = w.map((x) => (x / sum) * 100);
+      return `<div class="dm-row"><div class="dm-disk ${this.sel === `d:${dk.n}` ? "selected" : ""}" data-sel="d:${dk.n}"><b>Disc ${dk.n}</b><div>${esc(dk.style === "RAW" ? "Neinițializat" : dk.style)}</div><div>${bytes(dk.size)}</div>
+          <div class="${dk.offline ? "bad-t" : ""}">${dk.offline ? "Offline" : "Online"}</div><div class="muted" title="${esc(dk.model)}">${esc((dk.model || "").slice(0, 22))}</div></div>
+        <div class="dm-bar">${segs.map((x, i) => x.p
+          ? `<div class="dm-seg ${x.p.kind} ${this.sel === `p:${dk.n}:${x.p.n}` ? "selected" : ""}" style="width:${w[i]}%" data-sel="p:${dk.n}:${x.p.n}" title="${esc(x.p.type_ro)}"><b>${esc(x.p.letter ? x.p.letter + ": " : "")}${esc(x.p.label || (x.p.kind !== "data" ? x.p.type_ro : ""))}</b><div>${bytes(x.p.size)} ${esc(x.p.fs || "")}</div><div class="muted">${esc(x.p.protected.length ? x.p.protected.join(", ") : x.p.shared ? "partajat în rețea" : x.p.type_ro)}</div></div>`
+          : `<div class="dm-seg free ${this.sel === `f:${dk.n}:${x.f.offset}` ? "selected" : ""}" style="width:${w[i]}%" data-sel="f:${dk.n}:${x.f.offset}"><b>${bytes(x.f.size)}</b><div>Nealocat</div></div>`).join("") ||
+          `<div class="dm-seg free" style="width:100%"><b>${bytes(dk.size)}</b><div>${dk.style === "RAW" ? "Disc neinițializat" : "Nealocat"}</div></div>`}</div></div>`;
+    }).join("") + `<div class="dm-legend"><span class="lg data"></span>Partiție de date <span class="lg efi"></span>Sistem / recuperare <span class="lg free"></span>Nealocat</div>`;
+    this.renderSel();
+  },
+  renderSel() {
+    const el = this.$("#sel");
+    if (!this.sel) { el.innerHTML = '<span class="muted">Alege un volum, o zonă de pe hartă sau un disc ca să vezi ce poți face cu el.</span>'; return; }
+    const { dk, p, f } = this.find(this.sel);
+    if (!dk) { this.sel = null; return this.renderSel(); }
+    const b = (a, t, cls = "") => `<button class="small ${cls}" data-dm="${a}">${t}</button>`;
+    if (p) {
+      const lock = p.protected.length, data = p.kind === "data";
+      el.innerHTML = `<b>${esc(this.name(p))}</b> <span class="muted">disc ${dk.n} · ${bytes(p.size)} · ${esc(p.fs || p.type_ro)}${lock ? ` · protejat: ${esc(p.protected.join(", "))}` : ""}</span>
+        <span class="dm-acts">${p.fs ? b("label", "Etichetă…") : ""}${!lock && !p.shared ? b("letter", "Literă…") : ""}${data ? b("extend", "Extinde…") + b("shrink", "Micșorează…") : ""}
+        ${!lock && !p.shared ? b("format", "Formatează…", "danger") + b("delete", "Șterge partiția…", "danger") : ""}</span>`;
+    } else if (f) {
+      el.innerHTML = `<b>Spațiu nealocat</b> <span class="muted">disc ${dk.n} · ${bytes(f.size)}</span><span class="dm-acts">${b("create", "Partiție nouă…", "primary")}</span>`;
+    } else {
+      el.innerHTML = `<b>Disc ${dk.n}</b> <span class="muted">${esc(dk.model)} · ${esc(dk.bus)} · ${bytes(dk.size)} · ${esc(dk.health === "Healthy" ? "sănătos" : dk.health)}${dk.serial ? " · S/N " + esc(dk.serial) : ""}</span>
+        <span class="dm-acts">${dk.style === "RAW" ? b("init", "Inițializează (GPT)…", "primary") : ""}${dk.offline ? b("online", "Adu online…") : dk.protected ? "" : b("offline", "Scoate offline…")}</span>`;
+    }
+  },
+  ask(title, body, ok = "Continuă") {
+    return new Promise((res) => {
+      const m = modal(title, body, `<button data-x="no">Anulează</button><button class="primary" data-x="yes">${esc(ok)}</button>`);
+      m.addEventListener("click", (e) => { const x = e.target.dataset.x; if (!x) return; if (x === "no") { m.remove(); return res(null); } const v = Object.fromEntries([...m.querySelectorAll("[name]")].map((i) => [i.name, i.type === "checkbox" ? i.checked : i.value])); m.remove(); res(v); });
+      setTimeout(() => m.querySelector("input,select")?.focus(), 50);
+    });
+  },
+  async run(body, what) {
+    if (!["label", "rescan"].includes(body.action)) {
+      const code = await askCode(what);
+      if (!code) return;
+      body.code = code;
+    }
+    try { const r = await act(() => post("/api/disks", body)); toast(r.message); } catch {}
+    this.refresh();
+  },
+  freeLetters() {
+    const used = new Set(this.d.disks.flatMap((d) => d.parts.map((p) => p.letter)).filter(Boolean));
+    return "DEFGHIJKLMNOPQRSTUVWXYZ".split("").filter((l) => !used.has(l));
+  },
+  async onClick(e) {
+    const s = e.target.closest("[data-sel]");
+    if (s) { this.sel = s.dataset.sel; this.render(); return; }
+    const a = e.target.closest("[data-dm]")?.dataset.dm; if (!a) return;
+    const { dk, p, f } = this.find(this.sel);
+    const base = { action: a, disk: dk.n, part: p?.n };
+    const fsSel = `<select name="fs"><option>NTFS</option><option>ReFS</option><option>exFAT</option></select>`;
+    if (a === "label") {
+      const v = await this.ask(`Etichetă pentru ${this.name(p)}`, `<div class="form-row"><label>Etichetă</label><input name="label" maxlength="32" value="${esc(p.label || "")}"></div>`, "Salvează");
+      if (v) this.run({ ...base, label: v.label });
+    } else if (a === "letter") {
+      const v = await this.ask(`Literă pentru ${this.name(p)}`, `<div class="form-row"><label>Literă nouă</label><select name="letter">${this.freeLetters().map((l) => `<option>${l}</option>`).join("")}${p.letter ? '<option value="">(fără literă)</option>' : ""}</select></div>
+        <div class="notice warn">Programele, scurtăturile și sarcinile programate care folosesc ${p.letter ? `<b>${p.letter}:\\</b>` : "partiția"} nu vor mai găsi fișierele după schimbare.</div>`);
+      if (v) this.run({ ...base, letter: v.letter }, `Schimbi litera pentru <b>${esc(this.name(p))}</b> în <b>${esc(v.letter ? v.letter + ":" : "fără literă")}</b>.`);
+    } else if (a === "extend" || a === "shrink") {
+      let sz;
+      try { sz = await api(`/api/disks/size?disk=${dk.n}&part=${p.n}`); } catch (err) { return toast(err.message, true); }
+      const gb = (x) => (x / 1073741824).toFixed(1), cur = gb(p.size);
+      if (a === "extend" && sz.max <= p.size + 1048576) return toast("Nu există spațiu nealocat imediat după această partiție.", true);
+      const v = await this.ask(`${a === "extend" ? "Extinde" : "Micșorează"} ${this.name(p)}`, `<p style="margin-top:0">Acum: <b>${cur} GB</b> · ${a === "extend" ? `maxim posibil: <b>${gb(sz.max)} GB</b>` : `minim posibil: <b>${gb(sz.min)} GB</b> (sub atât sunt fișiere care nu se pot muta)`}</p>
+        <div class="form-row"><label>Mărime nouă (GB)</label><input name="gb" type="number" step="0.1" min="${gb(a === "extend" ? p.size : sz.min)}" max="${gb(a === "extend" ? sz.max : p.size)}" value="${gb(a === "extend" ? sz.max : Math.max(sz.min, p.size * 0.8))}"></div>
+        ${a === "shrink" ? '<div class="notice warn">Fă o copie de siguranță înainte; micșorarea poate dura mult pe un disc plin.</div>' : ""}`);
+      if (v) this.run({ ...base, size_gb: +v.gb }, `${a === "extend" ? "Extinzi" : "Micșorezi"} <b>${esc(this.name(p))}</b> de la ${cur} GB la <b>${(+v.gb).toFixed(1)} GB</b>.`);
+    } else if (a === "format" || a === "delete") {
+      const key = p.letter || String(p.n);
+      const v = await this.ask(`${a === "format" ? "Formatează" : "Șterge"} ${this.name(p)}`, `<div class="notice">${a === "format" ? "Formatarea" : "Ștergerea partiției"} <b>distruge toate fișierele</b> de pe ${esc(this.name(p))} (${bytes(p.size)}${p.free != null ? `, din care ${bytes(p.size - p.free)} ocupați` : ""}). Nu se poate anula.</div>
+        ${a === "format" ? `<div class="form-row"><label>Sistem de fișiere</label>${fsSel}</div><div class="form-row"><label>Etichetă</label><input name="label" maxlength="32" value="${esc(p.label || "")}"></div>` : ""}
+        <div class="form-row"><label>Scrie <b>${esc(key)}</b> pentru confirmare</label><input name="confirm" autocomplete="off"></div>`, a === "format" ? "Formatează" : "Șterge");
+      if (v) this.run({ ...base, ...v }, `${a === "format" ? "Formatezi" : "Ștergi"} <b>${esc(this.name(p))}</b>. Toate datele de pe ea se pierd.`);
+    } else if (a === "create") {
+      const v = await this.ask(`Partiție nouă pe discul ${dk.n}`, `<div class="form-row"><label>Mărime (GB)</label><input name="gb" type="number" step="0.1" min="0.1" max="${(f.size / 1073741824).toFixed(1)}" value="${(f.size / 1073741824).toFixed(1)}"></div>
+        <div class="form-row"><label>Literă</label><select name="letter">${this.freeLetters().map((l) => `<option>${l}</option>`).join("")}</select></div>
+        <div class="form-row"><label>Sistem de fișiere</label>${fsSel}</div><div class="form-row"><label>Etichetă</label><input name="label" maxlength="32"></div>`, "Creează");
+      if (v) this.run({ action: "create", disk: dk.n, offset: f.offset, size_gb: +v.gb, letter: v.letter, fs: v.fs, label: v.label }, `Creezi o partiție de <b>${(+v.gb).toFixed(1)} GB</b> ${esc(v.fs)} pe discul ${dk.n}, ca <b>${esc(v.letter)}:</b>.`);
+    } else if (a === "init") {
+      this.run({ action: "init", disk: dk.n }, `Inițializezi discul <b>${dk.n}</b> (${esc(dk.model)}, ${bytes(dk.size)}) cu tabelă GPT.`);
+    } else if (a === "online" || a === "offline") {
+      this.run({ action: a, disk: dk.n }, `${a === "online" ? "Aduci online" : "Scoți offline"} discul <b>${dk.n}</b> (${esc(dk.model)}).${a === "offline" ? " Volumele de pe el nu vor mai fi accesibile." : ""}`);
     }
   },
 };

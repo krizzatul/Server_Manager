@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.22.0
+- Aplicație nouă „Discuri” (Date), ca Disk Management din Windows:
+  - Lista volumelor (literă, etichetă, sistem de fișiere, stare, capacitate, spațiu liber) și harta grafică a fiecărui disc, cu partițiile și spațiul nealocat.
+  - Operații: etichetă, schimbare sau scoatere literă, extindere, micșorare (cu limitele calculate de Windows), partiție nouă în spațiul nealocat, formatare, ștergere partiție, inițializare disc nou (GPT), disc online/offline. Toate, în afară de etichetă, cer codul 2FA; formatarea și ștergerea cer și scrierea literei.
+  - Protecții: partițiile de sistem, pornire, EFI, recuperare, C:, volumul panoului și cel cu fișierul de paginare nu se șterg, nu se formatează și nu-și schimbă litera; volumele cu partajări în rețea la fel, până oprești partajările; discul de sistem nu poate fi scos offline.
+
 ## 1.21.1
 - Pictograme noi, în stilul celorlalte (negru cu roșu), pentru Sarcini programate, Conturi Windows, Copii de umbră și Partajări în rețea.
 

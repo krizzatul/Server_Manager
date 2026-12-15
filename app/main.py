@@ -14,7 +14,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import alerts, ark, geoblock, geoip, hardware, idrac, memtest, perflog, ratelimit, shares, trafficlog, winadmin, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
+from . import alerts, ark, disks, geoblock, geoip, hardware, idrac, memtest, perflog, ratelimit, shares, trafficlog, winadmin, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
 from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
@@ -967,6 +967,27 @@ async def api_shares_action(request: Request, s=Depends(require_user)):
     else:
         _err(Exception("Acțiune necunoscută."))
     return {"ok": True}
+
+
+# ============================ DISCURI (ca Disk Management) ============================
+@app.get("/api/disks")
+def api_disks(s=Depends(require_user)):
+    return _wa(disks.overview)
+
+
+@app.get("/api/disks/size")
+def api_disks_size(disk: int, part: int, s=Depends(require_user)):
+    return _wa(disks.supported_size, disk, part)
+
+
+@app.post("/api/disks")
+async def api_disks_action(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    if d.get("action") not in ("rescan", "label"):
+        _need_code(s, d)
+    msg = await run_in_threadpool(_wa, disks.action, d)
+    audit(s["user"], "discuri", msg, s["ip_now"])
+    return {"ok": True, "message": msg}
 
 
 @app.get("/api/hardware")
