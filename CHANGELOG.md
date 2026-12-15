@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.23.1
+- Discuri: fereastra „Micșorează” se deschide imediat. Limita minimă (pe care Windows o calculează încet pe discurile mari) apare în fereastră când e gata și se calculează din timp, de cum selectezi partiția; rezultatul se păstrează 10 minute.
+- Discuri: „Extinde” nu mai așteaptă deloc, maximul vine din spațiul nealocat de după partiție.
+
 ## 1.23.0
 - Codul 2FA se cere acum doar la autentificare. Operațiile sensibile (conturi, discuri, partajări, firewall, setări) cer doar o confirmare.
 - Opțiune nouă în Securitate → Cont și sesiuni: „cere codul 2FA și la operațiile sensibile”. Pornirea ei nu cere cod; oprirea cere întotdeauna codul.

@@ -2149,13 +2149,24 @@ apps.discuri = {
     try { const r = await act(() => post("/api/disks", body)); toast(r.message); } catch {}
     this.refresh();
   },
+  sizeOf(dk, p) {
+    const k = `${dk.n}:${p.n}:${p.size}`;
+    this.sizes = this.sizes || {};
+    if (!this.sizes[k]) { this.sizes[k] = api(`/api/disks/size?disk=${dk.n}&part=${p.n}`); this.sizes[k].catch(() => delete this.sizes[k]); }
+    return this.sizes[k];
+  },
   freeLetters() {
     const used = new Set(this.d.disks.flatMap((d) => d.parts.map((p) => p.letter)).filter(Boolean));
     return "DEFGHIJKLMNOPQRSTUVWXYZ".split("").filter((l) => !used.has(l));
   },
   async onClick(e) {
     const s = e.target.closest("[data-sel]");
-    if (s) { this.sel = s.dataset.sel; this.render(); return; }
+    if (s) {
+      this.sel = s.dataset.sel; this.render();
+      const { dk, p } = this.find(this.sel);
+      if (p && p.kind === "data") this.sizeOf(dk, p);   // pornește din timp calculul (lent) al limitei de micșorare
+      return;
+    }
     const a = e.target.closest("[data-dm]")?.dataset.dm; if (!a) return;
     const { dk, p, f } = this.find(this.sel);
     const base = { action: a, disk: dk.n, part: p?.n };
@@ -2167,15 +2178,28 @@ apps.discuri = {
       const v = await this.ask(`Literă pentru ${this.name(p)}`, `<div class="form-row"><label>Literă nouă</label><select name="letter">${this.freeLetters().map((l) => `<option>${l}</option>`).join("")}${p.letter ? '<option value="">(fără literă)</option>' : ""}</select></div>
         <div class="notice warn">Programele, scurtăturile și sarcinile programate care folosesc ${p.letter ? `<b>${p.letter}:\\</b>` : "partiția"} nu vor mai găsi fișierele după schimbare.</div>`);
       if (v) this.run({ ...base, letter: v.letter }, `Schimbi litera pentru <b>${esc(this.name(p))}</b> în <b>${esc(v.letter ? v.letter + ":" : "fără literă")}</b>.`);
-    } else if (a === "extend" || a === "shrink") {
-      let sz;
-      try { sz = await api(`/api/disks/size?disk=${dk.n}&part=${p.n}`); } catch (err) { return toast(err.message, true); }
+    } else if (a === "extend") {
+      const gb = (x) => (x / 1073741824).toFixed(1), end = p.offset + p.size;
+      const g = dk.free.find((x) => Math.abs(x.offset - end) <= 16777216);
+      if (!g) return toast("Nu există spațiu nealocat imediat după această partiție.", true);
+      const mx = p.size + g.size;
+      const v = await this.ask(`Extinde ${this.name(p)}`, `<p style="margin-top:0">Acum: <b>${gb(p.size)} GB</b> · maxim posibil: <b>${gb(mx)} GB</b> (spațiul nealocat de după ea)</p>
+        <div class="form-row"><label>Mărime nouă (GB)</label><input name="gb" type="number" step="0.1" min="${gb(p.size)}" max="${gb(mx)}" value="${gb(mx)}"></div>`);
+      if (v) this.run({ ...base, size_gb: +v.gb }, `Extinzi <b>${esc(this.name(p))}</b> de la ${gb(p.size)} GB la <b>${(+v.gb).toFixed(1)} GB</b>.`);
+    } else if (a === "shrink") {
       const gb = (x) => (x / 1073741824).toFixed(1), cur = gb(p.size);
-      if (a === "extend" && sz.max <= p.size + 1048576) return toast("Nu există spațiu nealocat imediat după această partiție.", true);
-      const v = await this.ask(`${a === "extend" ? "Extinde" : "Micșorează"} ${this.name(p)}`, `<p style="margin-top:0">Acum: <b>${cur} GB</b> · ${a === "extend" ? `maxim posibil: <b>${gb(sz.max)} GB</b>` : `minim posibil: <b>${gb(sz.min)} GB</b> (sub atât sunt fișiere care nu se pot muta)`}</p>
-        <div class="form-row"><label>Mărime nouă (GB)</label><input name="gb" type="number" step="0.1" min="${gb(a === "extend" ? p.size : sz.min)}" max="${gb(a === "extend" ? sz.max : p.size)}" value="${gb(a === "extend" ? sz.max : Math.max(sz.min, p.size * 0.8))}"></div>
-        ${a === "shrink" ? '<div class="notice warn">Fă o copie de siguranță înainte; micșorarea poate dura mult pe un disc plin.</div>' : ""}`);
-      if (v) this.run({ ...base, size_gb: +v.gb }, `${a === "extend" ? "Extinzi" : "Micșorezi"} <b>${esc(this.name(p))}</b> de la ${cur} GB la <b>${(+v.gb).toFixed(1)} GB</b>.`);
+      const used = p.free != null ? p.size - p.free : null;
+      const pr = this.ask(`Micșorează ${this.name(p)}`, `<p style="margin-top:0">Acum: <b>${cur} GB</b>${used != null ? ` · ocupat: <b>${gb(used)} GB</b>` : ""}</p>
+        <p id="dm_min" class="muted"><span class="spin" style="width:12px;height:12px;border-width:2px;display:inline-block;vertical-align:-2px;margin-right:4px"></span> Windows calculează cât se poate micșora (pe un disc mare durează câteva minute; poți introduce mărimea între timp)…</p>
+        <div class="form-row"><label>Mărime nouă (GB)</label><input name="gb" type="number" step="0.1" max="${cur}" value="${gb(Math.max(used != null ? used * 1.15 : 0, p.size * 0.8))}"></div>
+        <div class="notice warn">Fă o copie de siguranță înainte; micșorarea poate dura mult pe un disc plin.</div>`);
+      this.sizeOf(dk, p).then((sz) => {
+        const el = document.getElementById("dm_min"); if (!el) return;
+        el.innerHTML = `Minim posibil: <b>${gb(sz.min)} GB</b> (sub atât sunt fișiere care nu se pot muta).`; el.classList.remove("muted");
+        const inp = el.closest(".modal").querySelector("[name=gb]"); inp.min = gb(sz.min); if (+inp.value < sz.min / 1073741824) inp.value = gb(sz.min);
+      }).catch((err) => { const el = document.getElementById("dm_min"); if (el) el.textContent = "Limita nu a putut fi calculată: " + err.message; });
+      const v = await pr;
+      if (v) this.run({ ...base, size_gb: +v.gb }, `Micșorezi <b>${esc(this.name(p))}</b> de la ${cur} GB la <b>${(+v.gb).toFixed(1)} GB</b>.`);
     } else if (a === "format" || a === "delete") {
       const key = p.letter || String(p.n);
       const v = await this.ask(`${a === "format" ? "Formatează" : "Șterge"} ${this.name(p)}`, `<div class="notice">${a === "format" ? "Formatarea" : "Ștergerea partiției"} <b>distruge toate fișierele</b> de pe ${esc(this.name(p))} (${bytes(p.size)}${p.free != null ? `, din care ${bytes(p.size - p.free)} ocupați` : ""}). Nu se poate anula.</div>

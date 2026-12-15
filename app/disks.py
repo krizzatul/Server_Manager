@@ -5,6 +5,7 @@ nu se șterg, nu se formatează și nu-și schimbă litera. Toate operațiile se
 """
 import os
 import re
+import threading
 
 from .config import BASE_DIR
 from .winops import WinOpsError, _as_list, _cached, _invalidate, ps
@@ -109,8 +110,27 @@ def _name(p) -> str:
     return f"{p['letter']}:" if p["letter"] else f"partiția {p['n']}"
 
 
+_size_locks: dict = {}
+
+
 def supported_size(dn, pn) -> dict:
+    """Limitele de redimensionare. Windows le calculează încet (caută fișierele care nu se pot muta), așa că rezultatul
+    se păstrează 10 minute și două cereri simultane pentru aceeași partiție nu pornesc calculul de două ori."""
     _part(dn, pn)
+    key = f"disks:size:{int(dn)}:{int(pn)}"
+    lock = _size_locks.setdefault(key, threading.Lock())
+    with lock:
+        return _cached(key, 600, lambda: _supported_size(dn, pn))
+
+
+def gap_after(dk: dict, p: dict) -> int:
+    """Spațiul nealocat aflat imediat după partiție (pentru extindere nu e nevoie de calculul lent)."""
+    end = p["offset"] + p["size"]
+    g = next((g for g in dk["free"] if abs(g["offset"] - end) <= 16 * MB), None)
+    return g["size"] if g else 0
+
+
+def _supported_size(dn, pn) -> dict:
     d = ps("$s = Get-PartitionSupportedSize -DiskNumber ([int]$env:SM_D) -PartitionNumber ([int]$env:SM_P); "
            "[pscustomobject]@{ min = [int64]$s.SizeMin; max = [int64]$s.SizeMax } | ConvertTo-Json -Compress",
            {"D": int(dn), "P": int(pn)}, timeout=180)
@@ -156,23 +176,32 @@ def action(d: dict) -> str:
     elif a == "extend":
         if p["kind"] != "data":
             raise WinOpsError("Doar partițiile de date se pot extinde.")
-        s = supported_size(env["D"], env["P"])
-        target = int(float(d.get("size_gb") or 0) * GB) or int(s.get("max", 0))
-        if target <= p["size"] + MB:
+        gap = gap_after(dk, p)
+        if gap < 16 * MB:
             raise WinOpsError("Nu există spațiu nealocat imediat după această partiție.")
-        target = min(target, int(s["max"]))
+        mx = (p["size"] + gap) // MB * MB
+        target = min(int(float(d.get("size_gb") or 0) * GB) or mx, mx) // MB * MB
+        if target <= p["size"]:
+            raise WinOpsError("Mărimea nouă trebuie să fie mai mare decât cea actuală.")
         ps("Resize-Partition -DiskNumber ([int]$env:SM_D) -PartitionNumber ([int]$env:SM_P) -Size ([uint64]$env:SM_S)", {**env, "S": target}, timeout=600)
         msg = f"{_name(p)} extinsă la {target / GB:.1f} GB"
     elif a == "shrink":
         if p["kind"] != "data":
             raise WinOpsError("Doar partițiile de date se pot micșora.")
-        s = supported_size(env["D"], env["P"])
-        target = int(float(d.get("size_gb") or 0) * GB)
+        from .winops import _cache
+        hit = _cache.get(f"disks:size:{env['D']}:{env['P']}")
+        s = hit[1] if hit else {"min": 0}
+        target = int(float(d.get("size_gb") or 0) * GB) // MB * MB
         if target < int(s.get("min", 0)):
             raise WinOpsError(f"Partiția se poate micșora cel mult până la {int(s['min']) / GB:.1f} GB (sunt fișiere care nu se pot muta).")
         if target >= p["size"]:
             raise WinOpsError("Mărimea nouă trebuie să fie mai mică decât cea actuală.")
-        ps("Resize-Partition -DiskNumber ([int]$env:SM_D) -PartitionNumber ([int]$env:SM_P) -Size ([uint64]$env:SM_S)", {**env, "S": target}, timeout=1800)
+        try:
+            ps("Resize-Partition -DiskNumber ([int]$env:SM_D) -PartitionNumber ([int]$env:SM_P) -Size ([uint64]$env:SM_S)", {**env, "S": target}, timeout=1800)
+        except WinOpsError as e:
+            if re.search(r"(?i)not enough|minimum|insufficient|extent", str(e)):
+                raise WinOpsError("Windows nu poate micșora partiția atât de mult: la final sunt fișiere care nu se pot muta. Alege o mărime mai mare.")
+            raise
         msg = f"{_name(p)} micșorată la {target / GB:.1f} GB"
     elif a in ("format", "delete"):
         if prot:
