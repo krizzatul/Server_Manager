@@ -1610,9 +1610,12 @@ apps.securitate = {
         <div class="form-row"><label>Parola actuală</label><input type="password" id="pw_cur" autocomplete="current-password"></div>
         <div class="form-row"><label>Parola nouă</label><input type="password" id="pw_new" autocomplete="new-password"></div>
         <div class="form-row"><label>Repetă parola nouă</label><input type="password" id="pw_new2" autocomplete="new-password"></div>
-        <div class="form-row"><label>Cod 2FA</label><input id="pw_code" inputmode="numeric" maxlength="7"></div>
+        ${STEP_UP ? '<div class="form-row"><label>Cod 2FA</label><input id="pw_code" inputmode="numeric" maxlength="7"></div>' : '<input type="hidden" id="pw_code">'}
         <div class="form-row"><span></span><div class="hint">Minim 12 caractere. După schimbare, celelalte sesiuni sunt închise automat.</div></div>
         <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="pw_save">Schimbă parola</button></div></div>
+      <div class="box" style="max-width:620px;margin-top:16px"><h2>Codul 2FA</h2>
+        <label><input type="checkbox" id="su" ${STEP_UP ? "checked" : ""}> cere codul 2FA și la operațiile sensibile (conturi, discuri, partajări, firewall…), nu doar la autentificare</label>
+        <div class="hint" style="margin-top:6px">${STEP_UP ? "Activ: fiecare operație sensibilă cere un cod nou din aplicație." : "Acum codul se cere doar la autentificare; operațiile sensibile cer doar confirmare. Dacă cineva ți-ar fura sesiunea deschisă în browser, ar putea face aceste operații fără cod. Oprirea acestei opțiuni cere întotdeauna codul."}</div></div>
       <div class="notice info" style="margin-top:14px;max-width:620px">Protecții active: blocarea IP-ului și a contului după încercări greșite, închiderea sesiunii după inactivitate și după o durată maximă. Pragurile se schimbă din Setări → Acces și securitate.</div>`;
     this.tss = makeTable([
       { k: "user", t: "Utilizator", f: (r) => esc(r.user) + (r.current ? ' <span class="pill ok">sesiunea ta</span>' : "") },
@@ -1621,6 +1624,18 @@ apps.securitate = {
       { k: "last", t: "Ultima activitate", num: true, f: (r) => new Date(r.last * 1000).toLocaleString("ro-RO") },
       { k: "_", t: "", cls: "actions", f: (r) => (r.current ? "" : `<button class="small danger" data-revoke="${r.id}">Închide</button>`) },
     ], { sort: "last", dir: -1 });
+    this.$("#su").addEventListener("change", async (e) => {
+      const on = e.target.checked;
+      let code = "";
+      if (!on) {
+        STEP_UP = true;   // la oprire se cere întotdeauna codul
+        code = await askCode("Oprești cererea codului 2FA la operațiile sensibile. Codul va fi cerut doar la autentificare.");
+        if (!code) { e.target.checked = true; return; }
+      }
+      try { const r = await act(() => post("/api/account/stepup", { enabled: on, code }), on ? "Codul 2FA se cere acum și la operațiile sensibile." : "Codul 2FA se cere doar la autentificare."); STEP_UP = r.step_up; }
+      catch { e.target.checked = !on; STEP_UP = !on; }
+      this.init_acc(); this.refresh_acc();
+    });
     this.$("#pw_save").addEventListener("click", async () => {
       const n = this.$("#pw_new").value;
       if (n !== this.$("#pw_new2").value) return toast("Parolele noi nu coincid.", true);
@@ -1653,7 +1668,9 @@ function applyUI(u) {
 }
 const WP_NAMES = { albastru: "Albastru", noapte: "Noapte", zori: "Zori", padure: "Pădure", grafit: "Grafit", ocean: "Ocean" };
 
+let STEP_UP = false;   // codul 2FA se cere și la operațiile sensibile? (implicit: doar la autentificare)
 function askCode(text) {
+  if (!STEP_UP) return confirmBox(text, "Confirmă").then((ok) => (ok ? "-" : null));
   return new Promise((res) => {
     const m = modal("Confirmă cu codul 2FA", `<p style="margin:0 0 12px">${text}</p>
       <div class="form-row"><label>Cod din aplicație</label><input id="cc" inputmode="numeric" maxlength="7" autocomplete="one-time-code"></div>`,
@@ -1713,7 +1730,7 @@ apps.conturi = {
   title: "Conturi Windows", icon: "conturi", w: 1280, h: 640, every: 30000,
   init() {
     this.root.classList.add("flex");
-    this.root.innerHTML = `${notWin()}<div class="notice info" style="margin-bottom:10px">Conturile locale ale serverului (pentru Remote Desktop și partajări). Contul panoului Server Manager e separat — îl administrezi din Setări → Utilizatori. Orice schimbare cere codul 2FA.</div>
+    this.root.innerHTML = `${notWin()}<div class="notice info" style="margin-bottom:10px">Conturile locale ale serverului (pentru Remote Desktop și partajări). Contul panoului Server Manager e separat — îl administrezi din Setări → Utilizatori. Orice schimbare cere confirmare.</div>
       <div class="toolbar"><button class="primary" id="new">Cont nou</button><button id="rf">Reîmprospătează</button><span class="count" id="cnt"></span></div>
       <div class="table-wrap grow" id="t"></div>`;
     const yes = (v) => (v ? '<span class="pill ok">da</span>' : '<span class="muted">—</span>');
@@ -3482,6 +3499,7 @@ apps.ark = {
 // ============================================================ pornire
 api("/api/me").then((me) => {
   IS_WIN = me.windows;
+  STEP_UP = !!me.step_up;
   $("#username").textContent = me.user;
   renderDesktop();
   api("/api/settings/ui").then((u) => { applyUI(u); renderDesktop(); setTitle(); }).catch(() => {});

@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.23.0
+- Codul 2FA se cere acum doar la autentificare. Operațiile sensibile (conturi, discuri, partajări, firewall, setări) cer doar o confirmare.
+- Opțiune nouă în Securitate → Cont și sesiuni: „cere codul 2FA și la operațiile sensibile”. Pornirea ei nu cere cod; oprirea cere întotdeauna codul.
+
 ## 1.22.0
 - Aplicație nouă „Discuri” (Date), ca Disk Management din Windows:
   - Lista volumelor (literă, etichetă, sistem de fișiere, stare, capacitate, spațiu liber) și harta grafică a fiecărui disc, cu partițiile și spațiul nealocat.

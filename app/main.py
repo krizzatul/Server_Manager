@@ -19,7 +19,7 @@ from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
 from .backup import BackupError, backups
-from .config import CONFIG, IS_WINDOWS, STATIC_DIR, load_config, resolve_path
+from .config import CONFIG, IS_WINDOWS, STATIC_DIR, load_config, resolve_path, save_config
 from .monitor import connections, kill_process, monitor
 
 _started = False
@@ -170,7 +170,23 @@ def api_logout(request: Request, s=Depends(require_user)):
 
 @app.get("/api/me")
 def api_me(s=Depends(require_user)):
-    return {"user": s["user"], "windows": IS_WINDOWS, "ip": s["ip_now"]}
+    return {"user": s["user"], "windows": IS_WINDOWS, "ip": s["ip_now"], "step_up": step_up_on()}
+
+
+@app.post("/api/account/stepup")
+async def api_stepup(request: Request, s=Depends(require_user)):
+    """Pornirea nu cere cod; oprirea cere întotdeauna codul 2FA (ca să nu poată fi oprită de cineva cu o sesiune furată)."""
+    d = await request.json()
+    on = bool(d.get("enabled"))
+    if not on and not auth.verify_code(s["user"], str(d.get("code", ""))):
+        audit(s["user"], "setări", "cod 2FA greșit la oprirea confirmării cu cod", s["ip_now"], ok=False)
+        raise HTTPException(403, "Cod 2FA greșit sau deja folosit.")
+    sec = dict(CONFIG.get("security", {}))
+    sec["step_up_2fa"] = on
+    CONFIG["security"] = sec
+    save_config(CONFIG)
+    audit(s["user"], "setări", "cod 2FA cerut și la operațiile sensibile" if on else "cod 2FA cerut doar la autentificare", s["ip_now"])
+    return {"ok": True, "step_up": on}
 
 
 @app.get("/api/account/sessions")
@@ -194,7 +210,7 @@ async def api_revoke(request: Request, s=Depends(require_user)):
 async def api_password(request: Request, s=Depends(require_user)):
     d = await request.json()
     try:
-        auth.change_password(s["user"], str(d.get("current", "")), str(d.get("new", "")), str(d.get("code", "")))
+        auth.change_password(s["user"], str(d.get("current", "")), str(d.get("new", "")), str(d.get("code", "")), need_code=step_up_on())
     except ValueError as e:
         audit(s["user"], "schimbare parolă", str(e), s["ip_now"], ok=False)
         _err(e)
@@ -344,8 +360,17 @@ async def api_block_ip(request: Request, s=Depends(require_user)):
 
 
 # ============================ SETĂRI ============================
+def step_up_on() -> bool:
+    """Dacă e oprit (implicit), codul 2FA se cere doar la autentificare, nu și la operațiile sensibile."""
+    return bool(CONFIG.get("security", {}).get("step_up_2fa", False))
+
+
+def _code_ok(s, d) -> bool:
+    return (not step_up_on()) or auth.verify_code(s["user"], str(d.get("code", "")))
+
+
 def _need_code(s, d):
-    if not auth.verify_code(s["user"], str(d.get("code", ""))):
+    if not _code_ok(s, d):
         audit(s["user"], "setări", "cod 2FA greșit la confirmare", s["ip_now"], ok=False)
         raise HTTPException(403, "Cod 2FA greșit sau deja folosit. Așteaptă codul următor.")
 
@@ -705,7 +730,7 @@ def api_alerts(s=Depends(require_user)):
 @app.post("/api/alerts")
 async def api_alerts_save(request: Request, s=Depends(require_user)):
     d = await request.json()
-    if alerts.needs_code(d) and not auth.verify_code(s["user"], str(d.get("code", ""))):
+    if alerts.needs_code(d) and not _code_ok(s, d):
         _err(Exception("Cod 2FA greșit."))
     try:
         return alerts.save(d, s["user"])
@@ -755,7 +780,7 @@ def api_idrac_sel(refresh: int = 0, s=Depends(require_user)):
 @app.post("/api/idrac/config")
 async def api_idrac_config(request: Request, s=Depends(require_user)):
     d = await request.json()
-    if not auth.verify_code(s["user"], str(d.get("code", ""))):
+    if not _code_ok(s, d):
         _err(Exception("Cod 2FA greșit."))
     try:
         return await run_in_threadpool(idrac.save, d, s["user"])
@@ -766,7 +791,7 @@ async def api_idrac_config(request: Request, s=Depends(require_user)):
 @app.post("/api/idrac/accept-cert")
 async def api_idrac_cert(request: Request, s=Depends(require_user)):
     d = await request.json()
-    if not auth.verify_code(s["user"], str(d.get("code", ""))):
+    if not _code_ok(s, d):
         _err(Exception("Cod 2FA greșit."))
     try:
         return await run_in_threadpool(idrac.accept_new_cert, s["user"])
@@ -823,7 +848,7 @@ async def api_geo_download(s=Depends(require_user)):
 @app.post("/api/firewall/geo")
 async def api_geo_save(request: Request, s=Depends(require_user)):
     d = await request.json()
-    if not auth.verify_code(s["user"], str(d.get("code", ""))):
+    if not _code_ok(s, d):
         _err(Exception("Cod 2FA greșit."))
     try:
         return await run_in_threadpool(geoblock.save, d, s["user"], s["ip_now"])

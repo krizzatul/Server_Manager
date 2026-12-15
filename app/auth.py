@@ -183,7 +183,7 @@ def verify_code(username: str, code: str) -> bool:
     return True
 
 
-def change_password(username: str, current: str, new: str, code: str):
+def change_password(username: str, current: str, new: str, code: str, need_code: bool = True):
     u = get_users().get(username)
     if not u or not verify_password(current, u["password"]):
         raise ValueError("Parola actuală este greșită.")
@@ -191,7 +191,7 @@ def change_password(username: str, current: str, new: str, code: str):
         raise ValueError("Parola nouă trebuie să aibă minim 12 caractere.")
     if new == current:
         raise ValueError("Parola nouă trebuie să fie diferită de cea actuală.")
-    if not verify_code(username, code):
+    if need_code and not verify_code(username, code):
         raise ValueError("Cod 2FA greșit.")
     set_user(username, new, u["totp"])
 
