@@ -14,7 +14,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import alerts, ark, geoblock, geoip, hardware, idrac, memtest, ratelimit, trafficlog, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
+from . import alerts, ark, geoblock, geoip, hardware, idrac, memtest, perflog, ratelimit, trafficlog, winadmin, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
 from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
@@ -41,6 +41,7 @@ async def lifespan(_app):
         idrac.start_poller()
         geoblock.monthly()
         trafficlog.start()
+        perflog.start()
         threading.Thread(target=lambda: website.cloudips.refresh(), daemon=True).start()
     publicaccess.resume()         # la fiecare pornire: termină/verifică trecerea pe adresa publică
     yield
@@ -865,6 +866,77 @@ async def api_memtest_action(request: Request, s=Depends(require_user)):
     return memtest.status()
 
 
+# ============================ SARCINI PROGRAMATE / CONTURI WINDOWS / COPII DE UMBRĂ ============================
+def _wa(fn, *a):
+    try:
+        return fn(*a)
+    except winops.WinOpsError as e:
+        _err(e)
+
+
+@app.get("/api/tasks")
+def api_tasks(all: bool = False, s=Depends(require_user)):
+    return _wa(winadmin.tasks, all)
+
+
+@app.post("/api/tasks/action")
+async def api_tasks_action(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    await run_in_threadpool(_wa, winadmin.task_action, str(d.get("path", "")), str(d.get("name", "")), str(d.get("action", "")))
+    audit(s["user"], f"sarcină programată: {d.get('action')}", f"{d.get('path', '')}{d.get('name', '')}", s["ip_now"])
+    return {"ok": True}
+
+
+@app.get("/api/winusers")
+def api_winusers(s=Depends(require_user)):
+    return _wa(winadmin.users)
+
+
+@app.post("/api/winusers")
+async def api_winusers_action(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    _need_code(s, d)
+    msg = await run_in_threadpool(_wa, winadmin.user_action, d, s["user"])
+    audit(s["user"], "conturi Windows", msg, s["ip_now"])
+    return {"ok": True, "message": msg}
+
+
+@app.get("/api/vss")
+def api_vss(s=Depends(require_user)):
+    return _wa(winadmin.vss)
+
+
+@app.get("/api/vss/browse")
+def api_vss_browse(id: str, path: str = "", s=Depends(require_user)):
+    return _wa(winadmin.vss_browse, id, path)
+
+
+@app.post("/api/vss")
+async def api_vss_action(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    a = d.get("action")
+    if a == "create":
+        await run_in_threadpool(_wa, winadmin.vss_create, str(d.get("volume", "")))
+        audit(s["user"], "copie de umbră creată", str(d.get("volume")), s["ip_now"])
+    elif a == "delete":
+        _need_code(s, d)
+        await run_in_threadpool(_wa, winadmin.vss_delete, str(d.get("id", "")))
+        audit(s["user"], "copie de umbră ștearsă", str(d.get("label") or d.get("id")), s["ip_now"])
+    elif a == "storage":
+        await run_in_threadpool(_wa, winadmin.vss_storage, str(d.get("volume", "")), int(d.get("max_gb", 0)))
+        audit(s["user"], "spațiu copii de umbră", f"{d.get('volume')} max {d.get('max_gb')} GB", s["ip_now"])
+    elif a == "schedule":
+        await run_in_threadpool(_wa, winadmin.vss_schedule, list(d.get("volumes") or []), list(d.get("times") or []), s["user"])
+        audit(s["user"], "program copii de umbră", f"{','.join(d.get('volumes') or [])} la {','.join(d.get('times') or [])}", s["ip_now"])
+    elif a == "restore":
+        target = await run_in_threadpool(_wa, winadmin.vss_restore, str(d.get("id", "")), str(d.get("path", "")), s["user"])
+        audit(s["user"], "restaurare din copie de umbră", f"{d.get('path')} → {target}", s["ip_now"])
+        return {"ok": True, "target": target}
+    else:
+        _err(Exception("Acțiune necunoscută."))
+    return {"ok": True}
+
+
 @app.get("/api/hardware")
 def api_hardware(refresh: int = 0, s=Depends(require_user)):
     try:
@@ -1075,6 +1147,11 @@ def api_network(s=Depends(require_user)):
         r["cc"] = _cc(r.get("remote_ip", "")) if r.get("external") else ""
     d["geo"] = geoip.available()
     return d
+
+
+@app.get("/api/perf/history")
+def api_perf_history(days: int = 1, s=Depends(require_user)):
+    return perflog.history(days)
 
 
 @app.get("/api/traffic/daily")

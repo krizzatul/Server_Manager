@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.20.0
+- Monitor → „Istoric”: performanța pe ultimele 24 de ore, 7, 30 sau 90 de zile (CPU mediu și maxim, RAM, rețea, disc, temperatură și consum din iDRAC), cu rezumat: vârf CPU, trafic total, temperatură maximă, consum mediu și kWh. Se înregistrează un punct pe minut, păstrat 90 de zile.
+- Aplicație nouă „Sarcini programate” (Sistem): sarcinile din Task Scheduler, cu ultima rulare și rezultatul ei în cuvinte, următoarea rulare și când rulează; pornire, oprire, activare și dezactivare. Sarcinile panoului nu pot fi dezactivate de aici.
+- Aplicație nouă „Conturi Windows” (Securitate și rețea): conturile locale cu stare, administratori, drept de Remote Desktop, ultima autentificare și data parolei; cont nou, schimbare parolă (cu generator), activare/dezactivare, administrator, Remote Desktop, ștergere — toate cu cod 2FA. Ultimul administrator activ și conturile încorporate sunt protejate.
+- Aplicație nouă „Copii de umbră” (Date): copiile VSS pe fiecare volum, creare imediată, ștergere (2FA), program zilnic (sarcina „ServerManager-VSS”), spațiul alocat copiilor; răsfoirea unei copii și restaurarea unui fișier sau dosar lângă original, fără să suprascrie nimic.
+
 ## 1.19.0
 - Informații sistem → „Test memorie”:
   1. Test rapid cu serverul pornit: ocupă o parte din memoria liberă (păstrând o rezervă de min. 8 GB sau 10% pentru Windows și programe), scrie 6 modele de biți și verifică la citire; rulează într-un proces separat, cu prioritate scăzută, se poate opri oricând; istoricul testelor; alertă dacă găsește erori.

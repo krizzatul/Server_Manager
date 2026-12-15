@@ -95,6 +95,9 @@ const ICONS = {
   fisiere: ["#ffd24d", "#f0a400", `<path d="M11 20 a3 3 0 0 1 3 -3 h12 l4 5 h20 a3 3 0 0 1 3 3 v22 a3 3 0 0 1 -3 3 h-36 a3 3 0 0 1 -3 -3z" fill="#fff"/><rect x="11" y="27" width="42" height="3" fill="#f6c22a" opacity=".6"/>`],
   backup: ["#4b9bf0", "#1a5fbf", `<path d="M47 32 A15 15 0 1 1 41 20" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M36 13 L44 19 L36 25" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M32 25 V33 L37 37" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`],
   ark: ["#8bc34a", "#33691e", `<ellipse cx="32" cy="42" rx="10" ry="9" fill="#fff"/><ellipse cx="18.5" cy="27" rx="4.6" ry="8" transform="rotate(-28 18.5 27)" fill="#fff"/><ellipse cx="32" cy="19.5" rx="4.6" ry="8.5" fill="#fff"/><ellipse cx="45.5" cy="27" rx="4.6" ry="8" transform="rotate(28 45.5 27)" fill="#fff"/>`],
+  taskuri: ["#2a2a2e", "#0e0e10", `<rect x="13" y="15" width="38" height="36" rx="5" fill="none" stroke="#e8e8ea" stroke-width="3.5"/><path d="M13 25h38" stroke="#e8e8ea" stroke-width="3.5"/><path d="M22 11v8M42 11v8" stroke="#e8e8ea" stroke-width="3.5" stroke-linecap="round"/><circle cx="40" cy="39" r="9" fill="#e3262d"/><path d="M40 34v5.5l3.5 2" stroke="#fff" stroke-width="2.4" stroke-linecap="round" fill="none"/>`],
+  conturi: ["#2a2a2e", "#0e0e10", `<circle cx="27" cy="24" r="8" fill="#e8e8ea"/><path d="M12 49c0-9 6.5-14 15-14s15 5 15 14z" fill="#e8e8ea"/><circle cx="44" cy="22" r="6" fill="#e3262d"/><path d="M36 37c2-2 4.5-3 8-3 6.5 0 10 4 10 11h-11" fill="#e3262d"/>`],
+  umbre: ["#2a2a2e", "#0e0e10", `<rect x="18" y="12" width="30" height="36" rx="4" fill="#5a5a60"/><rect x="13" y="17" width="30" height="36" rx="4" fill="#e8e8ea"/><path d="M19 28h18M19 35h18M19 42h11" stroke="#9a9aa0" stroke-width="3" stroke-linecap="round"/><circle cx="45" cy="45" r="9" fill="#e3262d"/><path d="M41 45a4 4 0 1 0 1.3-3" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M40.5 39.5v3.4h3.4" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/>`],
   idrac: ["#3f7fbf", "#1f4f86", `<rect x="12" y="14" width="40" height="10" rx="2.5" fill="#fff"/><rect x="12" y="27" width="40" height="10" rx="2.5" fill="#fff" opacity=".9"/><rect x="12" y="40" width="40" height="10" rx="2.5" fill="#fff" opacity=".8"/><circle cx="45" cy="19" r="2" fill="#22c55e"/><circle cx="45" cy="32" r="2" fill="#22c55e"/><circle cx="45" cy="45" r="2" fill="#f59e0b"/><path d="M17 19h14M17 32h14M17 45h14" stroke="#1f4f86" stroke-width="2.5" stroke-linecap="round"/>`],
   hw: ["#7a8796", "#46525f", `<rect x="19" y="19" width="26" height="26" rx="3" fill="none" stroke="#fff" stroke-width="4"/><rect x="27" y="27" width="10" height="10" rx="1.5" fill="#fff"/><path d="M25 12 V19 M32 12 V19 M39 12 V19 M25 45 V52 M32 45 V52 M39 45 V52 M12 25 H19 M12 32 H19 M12 39 H19 M45 25 H52 M45 32 H52 M45 39 H52" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>`],
   wu: ["#5b8def", "#2c4fb8", `<path d="M45 22 A15 15 0 0 0 19 25" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/><path d="M46 13 V23 H36" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 42 A15 15 0 0 0 45 39" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" opacity=".85"/><path d="M32 26 V40 M26 34 L32 40 L38 34" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`],
@@ -131,7 +134,7 @@ function makeTable(cols, opts = {}) {
     }
     const head = cols.map((c) => `<th class="${c.num ? "num" : ""}" data-sort="${c.k}">${esc(c.t)}${st.sort === c.k ? (st.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("");
     const body = r.length
-      ? r.slice(0, opts.limit || 2000).map((row) => `<tr>${cols.map((c) => `<td class="${c.cls || ""}${c.num ? " num" : ""}">${c.f ? c.f(row) : esc(row[c.k])}</td>`).join("")}</tr>`).join("")
+      ? r.slice(0, opts.limit || 2000).map((row) => `<tr ${opts.rowAttr ? opts.rowAttr(row) : ""}>${cols.map((c) => `<td class="${c.cls || ""}${c.num ? " num" : ""}">${c.f ? c.f(row) : esc(row[c.k])}</td>`).join("")}</tr>`).join("")
       : `<tr><td colspan="${cols.length}" class="empty">${opts.empty || "Nimic de afișat."}</td></tr>`;
     const sc = el.scrollTop;
     el.innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
@@ -148,7 +151,7 @@ function makeTable(cols, opts = {}) {
 }
 
 // ============================================================ grafic simplu
-function drawChart(canvas, series, { max = null, fmt = (v) => v, axis = true } = {}) {
+function drawChart(canvas, series, { max = null, fmt = (v) => v, axis = true, labels = null } = {}) {
   if (!canvas) return;
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -157,8 +160,8 @@ function drawChart(canvas, series, { max = null, fmt = (v) => v, axis = true } =
   const g = canvas.getContext("2d");
   g.scale(dpr, dpr);
   const n = Math.max(...series.map((s) => s.data.length), 2);
-  const top = max ?? Math.max(1, ...series.flatMap((s) => s.data)) * 1.15;
-  const padL = axis ? 64 : 0, pt = axis ? 8 : 2, ph = h - pt - 2;
+  const top = max ?? Math.max(1, ...series.flatMap((s) => s.data).filter((v) => v != null)) * 1.15;
+  const padL = axis ? 64 : 0, pt = axis ? 8 : 2, ph = h - pt - 2 - (labels ? 16 : 0);
   g.font = "11px Segoe UI, sans-serif";
   g.fillStyle = "#8a94a6"; g.strokeStyle = "#e9edf2"; g.lineWidth = 1;
   if (axis) for (let i = 0; i <= 3; i++) {
@@ -166,14 +169,26 @@ function drawChart(canvas, series, { max = null, fmt = (v) => v, axis = true } =
     g.beginPath(); g.moveTo(padL, y); g.lineTo(w, y); g.stroke();
     g.fillText(fmt(top * (1 - i / 3)), 2, y + 4);
   }
+  if (labels) {   // etichete de timp sub grafic: [[index, text], …]
+    g.fillStyle = "#8a94a6";
+    for (const [i, t] of labels) {
+      const xx = padL + ((w - padL) * i) / (n - 1);
+      g.textAlign = i === 0 ? "left" : i >= n - 1 ? "right" : "center";
+      g.fillText(t, xx, h - 3);
+    }
+    g.textAlign = "left";
+  }
   for (const s of series) {
     const d = s.data;
     if (!d.length) continue;
     const x = (i) => padL + ((w - padL) * (i + n - d.length)) / (n - 1);
     const y = (v) => pt + ph - (ph * Math.min(v, top)) / top;
+    const gaps = d.some((v) => v == null);
     g.beginPath();
-    d.forEach((v, i) => (i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v))));
-    g.strokeStyle = s.color; g.lineWidth = 1.6; g.stroke();
+    let pen = false;
+    d.forEach((v, i) => { if (v == null) { pen = false; return; } pen ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v)); pen = true; });
+    g.strokeStyle = s.color; g.lineWidth = s.width || 1.6; if (s.dash) g.setLineDash(s.dash); g.stroke(); g.setLineDash([]);
+    if (gaps || s.nofill) continue;
     g.lineTo(x(d.length - 1), pt + ph); g.lineTo(x(0), pt + ph); g.closePath();
     g.fillStyle = s.color + "26"; g.fill();
   }
@@ -320,9 +335,9 @@ $("#tasks").addEventListener("click", (e) => {
 // ============================================================ desktop, meniu, bară
 // Grupuri de aplicații (desktop și meniul principal)
 const GROUPS = [
-  { id: "sistem", title: "Sistem", apps: ["monitor", "hw", "idrac", "wu", "procese", "servicii", "jurnal"] },
-  { id: "secur", title: "Securitate și rețea", apps: ["securitate", "firewall", "trafic"] },
-  { id: "date", title: "Date", apps: ["fisiere", "backup"] },
+  { id: "sistem", title: "Sistem", apps: ["monitor", "hw", "idrac", "wu", "procese", "servicii", "taskuri", "jurnal"] },
+  { id: "secur", title: "Securitate și rețea", apps: ["securitate", "firewall", "trafic", "conturi"] },
+  { id: "date", title: "Date", apps: ["fisiere", "backup", "umbre"] },
   { id: "web", title: "Web", apps: ["site", "bd"] },
   { id: "aplicatii", title: "Aplicații", apps: ["ark"], folder: true },
   { id: "panou", title: "Panou", apps: ["setari"] },
@@ -471,16 +486,40 @@ const widgets = {
 
 // ============================================================ APLICAȚIE: Monitor resurse
 apps.monitor = {
-  title: "Monitor resurse", icon: "monitor", w: 980, h: 680, every: 2000,
+  title: "Monitor resurse", icon: "monitor", w: 1000, h: 700, every: 2000, view: "now",
   init() {
-    this.root.innerHTML = `<div class="cards" id="cards"></div>
+    this.root.innerHTML = `<div class="seg" id="mviews"><button data-v="now" class="on">Acum</button><button data-v="hist">Istoric</button></div>
+      <div id="vnow"><div class="cards" id="cards"></div>
       <div class="charts">
         <div class="chart"><div class="head"><b>Procesor și memorie</b><span><i class="dot" style="background:#1a73d9"></i>CPU</span><span><i class="dot" style="background:#20a66a"></i>RAM</span></div><canvas id="c1"></canvas></div>
         <div class="chart"><div class="head"><b>Rețea</b><span><i class="dot" style="background:var(--rx)"></i>Primit</span><span><i class="dot" style="background:var(--tx)"></i>Trimis</span></div><canvas id="c2"></canvas></div>
         <div class="chart"><div class="head"><b>Disc</b><span><i class="dot" style="background:#e39a12"></i>Citire</span><span><i class="dot" style="background:#e0453a"></i>Scriere</span></div><canvas id="c3"></canvas></div>
       </div>
       <h2>Volume</h2><div class="cards" id="disks"></div>
-      <h2>Erori de sistem (ultimele 24 h)</h2><div id="errs" class="table-wrap"><div class="empty">Se încarcă…</div></div>`;
+      <h2>Erori de sistem (ultimele 24 h)</h2><div id="errs" class="table-wrap"><div class="empty">Se încarcă…</div></div></div>
+      <div id="vhist" hidden><div class="toolbar">Perioada: <div class="seg" id="hrange" style="margin:0"><button data-d="1" class="on">24 de ore</button><button data-d="7">7 zile</button><button data-d="30">30 de zile</button><button data-d="90">90 de zile</button></div><span class="count" id="hnote"></span></div>
+        <div class="cards" id="hcards"></div>
+        <div class="charts">
+          <div class="chart"><div class="head"><b>Procesor</b><span><i class="dot" style="background:#1a73d9"></i>medie</span><span><i class="dot" style="background:#e0453a"></i>vârf</span></div><canvas id="h1"></canvas></div>
+          <div class="chart"><div class="head"><b>Memorie</b><span><i class="dot" style="background:#20a66a"></i>folosită</span></div><canvas id="h2"></canvas></div>
+          <div class="chart"><div class="head"><b>Rețea</b><span><i class="dot" style="background:var(--rx)"></i>Primit</span><span><i class="dot" style="background:var(--tx)"></i>Trimis</span></div><canvas id="h3"></canvas></div>
+          <div class="chart"><div class="head"><b>Disc</b><span><i class="dot" style="background:#e39a12"></i>Citire</span><span><i class="dot" style="background:#e0453a"></i>Scriere</span></div><canvas id="h4"></canvas></div>
+          <div class="chart" id="h5w" hidden><div class="head"><b>Temperatură și consum (iDRAC)</b><span><i class="dot" style="background:#e0453a"></i>cea mai mare °C</span><span><i class="dot" style="background:#1a73d9"></i>aer intrare °C</span><span><i class="dot" style="background:#e39a12"></i>consum W</span></div><canvas id="h5"></canvas></div>
+        </div></div>`;
+    this.$("#mviews").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-v]"); if (!b) return;
+      this.view = b.dataset.v;
+      this.$("#mviews").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+      this.$("#vnow").hidden = this.view !== "now"; this.$("#vhist").hidden = this.view !== "hist";
+      if (this.view === "hist") this.loadHist(); else this.draw();
+    });
+    this.hdays = 1;
+    this.$("#hrange").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-d]"); if (!b) return;
+      this.hdays = +b.dataset.d;
+      this.$("#hrange").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+      this.loadHist();
+    });
     this.errTable = makeTable([
       { k: "time", t: "Ora", f: (r) => fmtTime(r.time), cls: "mono" },
       { k: "log", t: "Jurnal" }, { k: "source", t: "Sursă" }, { k: "id", t: "ID", num: true },
@@ -488,7 +527,37 @@ apps.monitor = {
     ], { sort: "time", dir: -1, empty: "Nicio eroare. 👍" });
     api("/api/system-errors").then((d) => this.errTable.render(this.$("#errs"), d)).catch((e) => (this.$("#errs").innerHTML = `<div class="empty">${esc(e.message)}</div>`));
   },
-  onResize() { this.draw(); },
+  onResize() { this.view === "hist" ? this.drawHist() : this.draw(); },
+  async loadHist() {
+    try { this.hh = await api("/api/perf/history?days=" + this.hdays); } catch (e) { return toast(e.message, true); }
+    this.hT = Date.now();
+    this.drawHist();
+  },
+  drawHist() {
+    const d = this.hh;
+    if (!d) return;
+    const S = d.summary;
+    const when = (t) => { const x = new Date(t * 1000); return d.days <= 1 ? x.toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" }) : x.toLocaleDateString("ro-RO", { day: "2-digit", month: "2-digit" }) + (d.days <= 7 ? " " + x.toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" }) : ""); };
+    this.$("#hnote").textContent = S.points ? `un punct la ${d.step / 60 >= 60 ? d.step / 3600 + " h" : d.step / 60 + " min"}${S.since && S.since > d.start + d.step ? ` · date din ${new Date(S.since * 1000).toLocaleString("ro-RO")}` : ""}` : "Istoricul se adună de acum, minut cu minut.";
+    this.$("#hcards").innerHTML = S.points ? `
+      <div class="card"><div class="label">Procesor</div><div class="value">${S.cpu_avg}%</div><div class="sub">medie · vârf ${S.cpu_peak ?? "—"}%${S.cpu_peak_t ? " la " + esc(new Date(S.cpu_peak_t * 1000).toLocaleString("ro-RO", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) : ""}</div></div>
+      <div class="card"><div class="label">Memorie</div><div class="value">${S.ram_avg}%</div><div class="sub">medie · maxim ${S.ram_max ?? "—"}%</div></div>
+      <div class="card"><div class="label">Trafic</div><div class="value" style="font-size:16px;line-height:1.5">↓ ${bytes(S.rx_total)}<br>↑ ${bytes(S.tx_total)}</div></div>
+      ${S.power_avg != null ? `<div class="card"><div class="label">Consum</div><div class="value">${S.power_avg} W</div><div class="sub">medie · ${S.kwh} kWh în perioadă${S.temp_max != null ? ` · max ${S.temp_max} °C` : ""}</div></div>` : ""}` : "";
+    const n = d.t.length, lab = [[0, when(d.t[0])], [Math.floor(n / 2), when(d.t[Math.floor(n / 2)])], [n - 1, when(d.t[n - 1])]];
+    drawChart(this.$("#h1"), [{ data: d.cpu_max, color: "#e0453a", width: 1, nofill: true }, { data: d.cpu, color: "#1a73d9" }], { max: 100, fmt: (v) => v.toFixed(0) + "%", labels: lab });
+    drawChart(this.$("#h2"), [{ data: d.ram, color: "#20a66a" }], { max: 100, fmt: (v) => v.toFixed(0) + "%", labels: lab });
+    drawChart(this.$("#h3"), [{ data: d.rx, color: "#1a73d9" }, { data: d.tx, color: "#9a55e0" }], { fmt: (v) => bytes(v, 0) + "/s", labels: lab });
+    drawChart(this.$("#h4"), [{ data: d.disk_r, color: "#e39a12" }, { data: d.disk_w, color: "#e0453a" }], { fmt: (v) => bytes(v, 0) + "/s", labels: lab });
+    const hasT = d.temp.some((v) => v != null) || d.power.some((v) => v != null);
+    this.$("#h5w").hidden = !hasT;
+    if (hasT) {
+      const pmax = Math.max(1, ...d.power.filter((v) => v != null)), scale = 100 / pmax;
+      drawChart(this.$("#h5"), [{ data: d.temp, color: "#e0453a", nofill: true }, { data: d.inlet, color: "#1a73d9", nofill: true },
+        { data: d.power.map((v) => (v == null ? null : v * scale)), color: "#e39a12", nofill: true, dash: [4, 3] }],
+        { max: 100, fmt: (v) => `${v.toFixed(0)}° / ${(v / scale).toFixed(0)} W`, labels: lab });
+    }
+  },
   draw() {
     const h = this.h;
     if (!h) return;
@@ -497,6 +566,7 @@ apps.monitor = {
     drawChart(this.$("#c3"), [{ data: h.disk_r, color: "#e39a12" }, { data: h.disk_w, color: "#e0453a" }], { fmt: (v) => bytes(v, 0) + "/s" });
   },
   async refresh() {
+    if (this.view === "hist") { if (Date.now() - (this.hT || 0) > 60000) this.loadHist(); return; }
     const [o, h] = await Promise.all([api("/api/overview"), api("/api/history")]);
     this.h = h;
     this.$("#cards").innerHTML = `
@@ -1590,6 +1660,234 @@ function askCode(text) {
     m.addEventListener("click", (e) => { const x = e.target.dataset.x; if (x) done(x === "yes"); });
   });
 }
+
+// ============================================================ APLICAȚIE: Sarcini programate
+apps.taskuri = {
+  title: "Sarcini programate", icon: "taskuri", w: 1150, h: 680, every: 15000,
+  init() {
+    this.root.classList.add("flex");
+    this.root.innerHTML = `${notWin()}<div class="toolbar"><input id="q" placeholder="Caută sarcina…" style="width:240px">
+      <label><input type="checkbox" id="ms"> arată și sarcinile Windows (Microsoft)</label><button id="rf">Reîmprospătează</button><span class="count" id="cnt"></span></div>
+      <div class="table-wrap grow" id="t"></div>`;
+    const st = { Ready: ["Pregătită", "ok"], Running: ["Rulează", "warn"], Disabled: ["Dezactivată", "muted"], Queued: ["În coadă", "warn"] };
+    this.table = makeTable([
+      { k: "name", t: "Sarcină", f: (r) => `<b>${esc(r.name)}</b><div class="muted" style="font-size:11.5px">${esc(r.path)}${r.desc ? " · " + esc(r.desc.slice(0, 90)) : ""}</div>`, sv: (r) => (r.path + r.name).toLowerCase() },
+      { k: "state", t: "Stare", f: (r) => `<span class="pill ${(st[r.state] || ["", ""])[1]}">${esc((st[r.state] || [r.state])[0])}</span>` },
+      { k: "triggers", t: "Când rulează", f: (r) => esc(r.triggers || "—") },
+      { k: "last", t: "Ultima rulare", f: (r) => r.last ? `${fmtTime(r.last)}<div><span class="pill ${r.result_ok ? "ok" : "bad"}" style="font-size:11px">${esc(r.result_text)}</span></div>` : '<span class="muted">niciodată</span>', cls: "mono" },
+      { k: "next", t: "Următoarea", f: (r) => r.next ? fmtTime(r.next) : "—", cls: "mono" },
+      { k: "user", t: "Cont" },
+      { k: "_", t: "", cls: "actions", f: (r) => `<button class="small" data-ta="run" title="${esc(r.actions)}">Rulează</button>${r.state === "Running" ? '<button class="small" data-ta="stop">Oprește</button>' : ""}` +
+          (r.protected ? '<span class="pill warn">panou</span>' : `<button class="small" data-ta="${r.state === "Disabled" ? "enable" : "disable"}">${r.state === "Disabled" ? "Activează" : "Dezactivează"}</button>`) },
+    ], { sort: "name", dir: 1, limit: 2000, rowAttr: (r) => `data-tp="${esc(r.path)}" data-tn="${esc(r.name)}"` });
+    this.$("#q").addEventListener("input", () => this.show());
+    this.$("#ms").addEventListener("change", () => this.refresh());
+    this.$("#rf").addEventListener("click", () => this.refresh());
+    this.root.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-ta]"); if (!b) return;
+      const tr = b.closest("[data-tn]"), path = tr.dataset.tp, name = tr.dataset.tn, a = b.dataset.ta;
+      if (a === "disable" && path.toLowerCase().startsWith("\\microsoft\\") && !(await confirmBox(`<b>${esc(name)}</b> e o sarcină a Windows-ului. Dezactivarea ei poate opri funcții ale sistemului (actualizări, curățenie, diagnoză). Continui?`, "Dezactivează"))) return;
+      b.disabled = true;
+      try { await act(() => post("/api/tasks/action", { path, name, action: a }), { run: "Sarcina a pornit.", stop: "Sarcina a fost oprită.", enable: "Sarcină activată.", disable: "Sarcină dezactivată." }[a]); } catch {}
+      this.refresh();
+    });
+  },
+  show() {
+    const q = this.$("#q").value.toLowerCase();
+    const rows = (this.rows || []).filter((r) => !q || (r.path + r.name + (r.desc || "") + (r.actions || "")).toLowerCase().includes(q));
+    this.$("#cnt").textContent = `${rows.length} sarcini`;
+    this.table.render(this.$("#t"), rows);
+  },
+  async refresh() {
+    try { this.rows = await api("/api/tasks" + (this.$("#ms").checked ? "?all=true" : "")); this.show(); }
+    catch (e) { this.$("#t").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  },
+};
+
+// ============================================================ APLICAȚIE: Conturi Windows
+apps.conturi = {
+  title: "Conturi Windows", icon: "conturi", w: 1280, h: 640, every: 30000,
+  init() {
+    this.root.classList.add("flex");
+    this.root.innerHTML = `${notWin()}<div class="notice info" style="margin-bottom:10px">Conturile locale ale serverului (pentru Remote Desktop și partajări). Contul panoului Server Manager e separat — îl administrezi din Setări → Utilizatori. Orice schimbare cere codul 2FA.</div>
+      <div class="toolbar"><button class="primary" id="new">Cont nou</button><button id="rf">Reîmprospătează</button><span class="count" id="cnt"></span></div>
+      <div class="table-wrap grow" id="t"></div>`;
+    const yes = (v) => (v ? '<span class="pill ok">da</span>' : '<span class="muted">—</span>');
+    this.table = makeTable([
+      { k: "name", t: "Cont", f: (r) => `<b>${esc(r.name)}</b>${r.full ? ` <span class="muted">${esc(r.full)}</span>` : ""}${r.builtin ? ` <span class="pill muted" style="white-space:nowrap">încorporat</span>` : ""}<div class="muted" style="font-size:11.5px;max-width:260px">${esc(r.desc || "")}</div>` },
+      { k: "enabled", t: "Stare", f: (r) => (r.enabled ? '<span class="pill ok">activ</span>' : '<span class="pill muted">dezactivat</span>') },
+      { k: "admin", t: "Administrator", f: (r) => yes(r.admin) },
+      { k: "rdp", t: "Remote Desktop", f: (r) => (r.admin ? '<span class="muted" title="Administratorii pot folosi Remote Desktop oricum">prin admin</span>' : yes(r.rdp)) },
+      { k: "last", t: "Ultima autentificare", f: (r) => (r.last ? fmtTime(r.last) : '<span class="muted">niciodată</span>'), cls: "mono" },
+      { k: "pwdSet", t: "Parolă schimbată", f: (r) => (r.pwdSet ? fmtTime(r.pwdSet) : "—"), cls: "mono" },
+      { k: "_", t: "", cls: "actions wrapbtn", f: (r) => `<button class="small" data-ua="password">Parolă…</button>
+          <button class="small" data-ua="${r.enabled ? "disable" : "enable"}">${r.enabled ? "Dezactivează" : "Activează"}</button>
+          <button class="small" data-ua="${r.admin ? "admin_off" : "admin_on"}">${r.admin ? "Scoate admin" : "Fă admin"}</button>
+          ${r.admin ? "" : `<button class="small" data-ua="${r.rdp ? "rdp_off" : "rdp_on"}">${r.rdp ? "Fără RDP" : "Permite RDP"}</button>`}
+          ${r.builtin ? "" : '<button class="small danger" data-ua="delete">Șterge</button>'}` },
+    ], { sort: "name", dir: 1, rowAttr: (r) => `data-un="${esc(r.name)}"` });
+    this.$("#rf").addEventListener("click", () => this.refresh());
+    this.$("#new").addEventListener("click", () => this.newUser());
+    this.root.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-ua]"); if (!b) return;
+      const name = b.closest("[data-un]").dataset.un, a = b.dataset.ua;
+      const body = { action: a, name };
+      if (a === "password") {
+        const pw = await this.askPassword(`Parolă nouă pentru ${name}`);
+        if (!pw) return;
+        body.password = pw;
+      }
+      const what = { password: `Schimbi parola contului <b>${esc(name)}</b>.`, enable: `Activezi contul <b>${esc(name)}</b>.`, disable: `Dezactivezi contul <b>${esc(name)}</b>: nu se va mai putea autentifica.`,
+        admin_on: `<b>${esc(name)}</b> devine administrator al serverului (control total).`, admin_off: `Scoți <b>${esc(name)}</b> din administratori.`,
+        rdp_on: `<b>${esc(name)}</b> se va putea conecta prin Remote Desktop.`, rdp_off: `<b>${esc(name)}</b> nu se va mai putea conecta prin Remote Desktop.`,
+        delete: `Ștergi definitiv contul <b>${esc(name)}</b>. Fișierele lui din C:\\Users rămân pe disc.` }[a];
+      const code = await askCode(what);
+      if (!code) return;
+      try { const r = await act(() => post("/api/winusers", { ...body, code })); toast(r.message); } catch {}
+      this.refresh();
+    });
+  },
+  genPassword() {
+    const cs = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%*-_";
+    const a = new Uint32Array(18); crypto.getRandomValues(a);
+    return Array.from(a, (x) => cs[x % cs.length]).join("");
+  },
+  askPassword(title) {
+    return new Promise((res) => {
+      const m = modal(title, `<div class="form-row"><label>Parolă</label><div style="display:flex;gap:6px"><input id="pw1" type="text" autocomplete="off" style="flex:1" class="mono"><button id="gen">Generează</button></div></div>
+        <div class="hint">Cel puțin 12 caractere; Windows poate cere și litere mari, mici, cifre și simboluri. Notează parola înainte de a confirma.</div>`,
+        `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Continuă</button>`);
+      const inp = $("#pw1", m);
+      $("#gen", m).addEventListener("click", () => { inp.value = this.genPassword(); inp.select(); });
+      m.addEventListener("click", (e) => { const x = e.target.dataset.x; if (!x) return; if (x === "yes" && inp.value.length < 12) return toast("Minim 12 caractere.", true); m.remove(); res(x === "yes" ? inp.value : null); });
+      inp.focus();
+    });
+  },
+  newUser() {
+    const m = modal("Cont Windows nou", `<div class="form-row"><label>Nume utilizator</label><input id="nu_n" maxlength="20" autocomplete="off"></div>
+      <div class="form-row"><label>Nume complet</label><input id="nu_f"></div>
+      <div class="form-row"><label>Descriere</label><input id="nu_d" maxlength="48"></div>
+      <div class="form-row"><label>Parolă</label><div style="display:flex;gap:6px"><input id="nu_p" class="mono" style="flex:1" autocomplete="off"><button id="nu_g">Generează</button></div></div>
+      <div class="form-row"><label>Drepturi</label><div><label><input type="checkbox" id="nu_r"> Remote Desktop</label><br><label><input type="checkbox" id="nu_a"> administrator (control total)</label></div></div>`,
+      `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Creează</button>`);
+    $("#nu_g", m).addEventListener("click", () => ($("#nu_p", m).value = this.genPassword()));
+    m.addEventListener("click", async (e) => {
+      const x = e.target.dataset.x; if (!x) return;
+      if (x === "no") return m.remove();
+      const body = { action: "create", name: $("#nu_n", m).value.trim(), full: $("#nu_f", m).value, desc: $("#nu_d", m).value,
+        password: $("#nu_p", m).value, rdp: $("#nu_r", m).checked, admin: $("#nu_a", m).checked };
+      if (body.password.length < 12) return toast("Parola trebuie să aibă cel puțin 12 caractere.", true);
+      const code = await askCode(`Creezi contul Windows <b>${esc(body.name)}</b>${body.admin ? " cu drepturi de <b>administrator</b>" : ""}.`);
+      if (!code) return;
+      try { const r = await act(() => post("/api/winusers", { ...body, code })); toast(r.message); m.remove(); this.refresh(); } catch {}
+    });
+  },
+  async refresh() {
+    try { const d = await api("/api/winusers"); this.$("#cnt").textContent = `${d.users.length} conturi · ${d.users.filter((u) => u.admin && u.enabled).length} administratori activi`; this.table.render(this.$("#t"), d.users); }
+    catch (e) { this.$("#t").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  },
+};
+
+// ============================================================ APLICAȚIE: Copii de umbră (VSS)
+apps.umbre = {
+  title: "Copii de umbră", icon: "umbre", w: 1100, h: 700, tab: "list",
+  tabs: [["list", "Copii"], ["prog", "Program și spațiu"]],
+  init() {
+    this.root.classList.add("split");
+    this.root.innerHTML = `<div class="side"><div class="sh">Copii de umbră</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}</div><div class="content" id="body"></div>`;
+    this.root.querySelector(".side").addEventListener("click", (e) => { const t = e.target.closest("[data-tab]"); if (t) this.switchTab(t.dataset.tab); });
+    this.root.addEventListener("click", (e) => this.onClick(e));
+    this.switchTab("list");
+  },
+  switchTab(k) {
+    this.tab = k; this.browse = null;
+    this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
+    this.refresh();
+  },
+  async refresh() {
+    let d;
+    try { d = await api("/api/vss"); } catch (e) { this.$("#body").innerHTML = notWin() + `<div class="empty">${esc(e.message)}</div>`; return; }
+    this.d = d;
+    if (this.browse) return this.renderBrowse();
+    this.tab === "list" ? this.renderList() : this.renderProg();
+  },
+  renderList() {
+    const d = this.d;
+    this.$("#body").innerHTML = `<div class="notice info" style="margin-bottom:12px">O copie de umbră e o „fotografie” a unui volum la un moment dat. Din ea poți recupera fișiere șterse sau modificate din greșeală. <b>Nu e backup</b>: stă pe același disc, deci nu te apără dacă se strică discul.</div>` +
+      d.volumes.map((v) => {
+        const snaps = d.snaps.filter((s) => s.letter === v.letter), st = d.storage.find((x) => x.letter === v.letter);
+        return `<div class="box" style="margin-bottom:12px"><h2 style="display:flex;align-items:center;gap:10px">${esc(v.letter)} ${esc(v.label || "")}
+          <span class="muted" style="font-weight:400;font-size:12.5px">${snaps.length} copii${st ? ` · spațiu folosit ${bytes(st.used)} din max. ${st.max > 1e18 ? "nelimitat" : bytes(st.max)}` : " · spațiu nealocat"}</span>
+          <button class="small primary" style="margin-left:auto" data-vc="${esc(v.letter)}">Creează copie acum</button></h2>
+          ${snaps.length ? `<table class="tbl"><tbody>${snaps.map((s) => `<tr><td class="mono">${fmtTime(s.created)}</td><td class="muted">${s.client ? "" : "copie de sistem"}</td>
+            <td class="actions"><button class="small" data-vb="${esc(s.id)}">Răsfoiește și restaurează</button><button class="small danger" data-vd="${esc(s.id)}" data-vl="${esc(v.letter + " " + fmtTime(s.created))}">Șterge</button></td></tr>`).join("")}</tbody></table>`
+            : '<p class="muted" style="margin:0">Nicio copie pe acest volum.</p>'}</div>`;
+      }).join("");
+  },
+  renderProg() {
+    const d = this.d, sc = d.schedule || { volumes: [], times: [] };
+    this.$("#body").innerHTML = `<div class="box"><h2>Copii automate</h2>
+        <p class="muted" style="margin-top:0">Windows creează singur copii la orele alese. Când spațiul alocat se umple, cele mai vechi copii se șterg automat.</p>
+        <div class="form-row"><label>Volume</label><div>${d.volumes.map((v) => `<label style="margin-right:14px"><input type="checkbox" data-sv="${esc(v.letter)}" ${sc.volumes.includes(v.letter) ? "checked" : ""}> ${esc(v.letter)} ${esc(v.label || "")}</label>`).join("")}</div></div>
+        <div class="form-row"><label>Ore</label><input id="sv_t" value="${esc(sc.times.join(", ") || "07:00, 12:00")}" placeholder="ex: 07:00, 12:00" class="mono"></div>
+        <div class="form-row"><span></span><div class="hint">${d.task ? "Programul e activ (sarcina „ServerManager-VSS”)." : "Niciun program activ."} Recomandat: de 2 ori pe zi pentru volumul cu date (D:).</div></div>
+        <div class="toolbar" style="margin:6px 0 0"><button class="primary" id="sv_save">Salvează programul</button></div></div>
+      <div class="box" style="margin-top:12px"><h2>Spațiu alocat copiilor</h2>
+        <table class="tbl"><thead><tr><th>Volum</th><th>Mărime volum</th><th>Folosit de copii</th><th>Maxim</th><th></th></tr></thead><tbody>${d.volumes.map((v) => {
+          const st = d.storage.find((x) => x.letter === v.letter);
+          return `<tr><td><b>${esc(v.letter)}</b> ${esc(v.label || "")}</td><td>${bytes(v.size)}</td><td>${st ? bytes(st.used) : "—"}</td><td>${st ? (st.max > 1e18 ? "nelimitat" : bytes(st.max)) : "nealocat"}</td>
+            <td class="actions"><input type="number" min="1" style="width:80px" data-sg="${esc(v.letter)}" value="${st && st.max < 1e18 ? Math.round(st.max / 1073741824) : Math.max(1, Math.round(v.size * 0.1 / 1073741824))}"> GB <button class="small" data-ss="${esc(v.letter)}">Setează</button></td></tr>`; }).join("")}</tbody></table>
+        <div class="hint" style="margin-top:6px">Recomandat: 5–15% din volum. Cu cât e mai mult spațiu, cu atât se păstrează mai multe copii în urmă.</div></div>`;
+    this.$("#sv_save").addEventListener("click", async () => {
+      const volumes = [...this.root.querySelectorAll("[data-sv]:checked")].map((x) => x.dataset.sv);
+      const times = this.$("#sv_t").value.split(/[\s,;]+/).filter(Boolean).map((t) => t.padStart(5, "0"));
+      try { await act(() => post("/api/vss", { action: "schedule", volumes, times }), volumes.length ? "Program salvat." : "Program oprit."); } catch {}
+      this.refresh();
+    });
+  },
+  async renderBrowse() {
+    const b = this.browse;
+    let d;
+    try { d = await api(`/api/vss/browse?id=${encodeURIComponent(b.id)}&path=${encodeURIComponent(b.path)}`); }
+    catch (e) { this.$("#body").innerHTML = `<div class="toolbar"><button data-back>← Înapoi</button></div><div class="empty">${esc(e.message)}</div>`; return; }
+    const parts = d.path ? d.path.split("\\") : [];
+    this.$("#body").innerHTML = `<div class="toolbar"><button data-back>← Înapoi la copii</button><span>Copia din <b>${fmtTime(d.created)}</b> a volumului <b>${esc(d.letter)}</b></span></div>
+      <div class="crumbs"><a data-bp="">${esc(d.letter)}\\</a>${parts.map((p, i) => ` <a data-bp="${esc(parts.slice(0, i + 1).join("\\"))}">${esc(p)}</a> \\`).join("")}</div>
+      <div class="notice info" style="margin:8px 0">„Restaurează” pune o copie lângă original, cu numele „… (restaurat ${esc(d.created.slice(0, 16).replace("T", " "))})”. Fișierul actual nu e atins.</div>
+      <div class="table-wrap"><table><thead><tr><th>Nume</th><th>Mărime</th><th>Modificat</th><th></th></tr></thead><tbody>${d.items.map((x) => {
+        const rel = (d.path ? d.path + "\\" : "") + x.name;
+        return `<tr><td>${x.dir ? `<a data-bp="${esc(rel)}">📁 ${esc(x.name)}</a>` : esc(x.name)}</td><td>${x.dir ? "" : bytes(x.size)}</td><td class="mono">${fmtTime(x.mtime)}</td>
+          <td class="actions"><button class="small" data-vr="${esc(rel)}">Restaurează</button></td></tr>`; }).join("") || '<tr><td colspan="4" class="empty">Dosar gol.</td></tr>'}</tbody></table></div>`;
+  },
+  async onClick(e) {
+    const t = (sel) => e.target.closest(sel);
+    if (t("[data-back]")) { this.browse = null; return this.refresh(); }
+    if (t("[data-bp]") && this.browse) { this.browse.path = t("[data-bp]").dataset.bp; return this.renderBrowse(); }
+    if (t("[data-vb]")) { this.browse = { id: t("[data-vb]").dataset.vb, path: "" }; return this.renderBrowse(); }
+    if (t("[data-vc]")) {
+      const b = t("[data-vc]"); b.disabled = true; b.textContent = "Se creează…";
+      try { await act(() => post("/api/vss", { action: "create", volume: b.dataset.vc }), "Copie creată."); } catch {}
+      return this.refresh();
+    }
+    if (t("[data-vd]")) {
+      const b = t("[data-vd]");
+      const code = await askCode(`Ștergi copia de umbră <b>${esc(b.dataset.vl)}</b>. Fișierele din ea nu vor mai putea fi recuperate.`);
+      if (!code) return;
+      try { await act(() => post("/api/vss", { action: "delete", id: b.dataset.vd, label: b.dataset.vl, code }), "Copie ștearsă."); } catch {}
+      return this.refresh();
+    }
+    if (t("[data-vr]")) {
+      const rel = t("[data-vr]").dataset.vr;
+      try { const r = await act(() => post("/api/vss", { action: "restore", id: this.browse.id, path: rel })); toast("Restaurat în: " + r.target); } catch {}
+      return;
+    }
+    if (t("[data-ss]")) {
+      const v = t("[data-ss]").dataset.ss, gb = +this.root.querySelector(`[data-sg="${v}"]`).value;
+      try { await act(() => post("/api/vss", { action: "storage", volume: v, max_gb: gb }), "Spațiu setat."); } catch {}
+      return this.refresh();
+    }
+  },
+};
 
 // ============================================================ APLICAȚIE: Setări
 apps.setari = {
