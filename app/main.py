@@ -14,7 +14,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import alerts, ark, geoblock, geoip, hardware, idrac, ratelimit, trafficlog, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
+from . import alerts, ark, geoblock, geoip, hardware, idrac, memtest, ratelimit, trafficlog, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
 from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
@@ -828,6 +828,41 @@ async def api_geo_save(request: Request, s=Depends(require_user)):
         return await run_in_threadpool(geoblock.save, d, s["user"], s["ip_now"])
     except (geoblock.GeoBlockError, geoip.GeoError) as e:
         _err(e)
+
+
+# ============================ TEST MEMORIE ============================
+@app.get("/api/memtest")
+def api_memtest(s=Depends(require_user)):
+    return memtest.status()
+
+
+@app.get("/api/memtest/ecc")
+def api_memtest_ecc(days: int = 30, s=Depends(require_user)):
+    try:
+        return memtest.ecc_and_diag(days)
+    except winops.WinOpsError as e:
+        _err(e)
+
+
+@app.post("/api/memtest")
+async def api_memtest_action(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    a = d.get("action")
+    try:
+        if a == "start":
+            return memtest.start(int(d.get("gb", 0)), int(d.get("passes", 1)), s["user"])
+        if a == "stop":
+            memtest.stop(s["user"])
+        elif a == "schedule_full":
+            _need_code(s, d)
+            memtest.schedule_full(s["user"])
+        elif a == "cancel_full":
+            memtest.cancel_full(s["user"])
+        else:
+            _err(Exception("Acțiune necunoscută."))
+    except (memtest.MemTestError, winops.WinOpsError) as e:
+        _err(e)
+    return memtest.status()
 
 
 @app.get("/api/hardware")

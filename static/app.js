@@ -2628,7 +2628,7 @@ function ramMaker(m) {
 }
 apps.hw = {
   title: "Informații sistem", icon: "hw", w: 1100, h: 740, tab: "rez",
-  tabs: [["rez", "Rezumat"], ["cpu", "Procesor"], ["ram", "Memorie"], ["placa", "Placă de bază și BIOS"], ["video", "Video și monitoare"], ["stoc", "Stocare"], ["retea", "Rețea"], ["alte", "Sunet"], ["os", "Windows"]],
+  tabs: [["rez", "Rezumat"], ["cpu", "Procesor"], ["ram", "Memorie"], ["mem", "Test memorie"], ["placa", "Placă de bază și BIOS"], ["video", "Video și monitoare"], ["stoc", "Stocare"], ["retea", "Rețea"], ["alte", "Sunet"], ["os", "Windows"]],
   init() {
     this.root.classList.add("split");
     this.root.innerHTML = `<div class="side"><div class="sh">Calculator</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}
@@ -2642,9 +2642,84 @@ apps.hw = {
   switchTab(k) {
     this.tab = k;
     this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
+    clearInterval(this.memT);
+    if (k === "mem") return this.initMem();
     this.render();
   },
+  // ---------- test memorie
+  initMem() {
+    this.$("#body").innerHTML = `<div class="cards" id="mt_c"></div>
+      <div class="box" style="margin-top:12px"><h2>1. Test rapid, cu serverul pornit</h2>
+        <p class="muted" style="margin-top:0">Ocupă o parte din memoria liberă, scrie în ea 6 modele de biți și verifică la citire că s-au păstrat. Windows, ARK și restul programelor merg în continuare; rămâne mereu liberă o rezervă pentru ele. Memoria folosită deja de programe nu poate fi testată așa — pentru ea e testul complet (3).</p>
+        <div class="form-row"><label>Memorie testată</label><div><input id="mt_gb" type="number" min="1" style="width:90px"> GB <span class="muted" id="mt_max"></span></div></div>
+        <div class="form-row"><label>Treceri</label><select id="mt_p" style="width:90px"><option>1</option><option>2</option><option>3</option><option>5</option></select></div>
+        <div class="toolbar" style="margin:6px 0 0"><button class="primary" id="mt_go">Pornește testul</button><button class="danger" id="mt_stop" hidden>Oprește</button></div>
+        <div id="mt_prog" style="margin-top:10px"></div>
+        <div id="mt_hist" style="margin-top:10px"></div></div>
+      <div class="box" style="margin-top:12px"><h2>2. Erori corectate de memoria ECC (ultimele 30 de zile)</h2><div id="mt_ecc"><div class="muted">Se citesc jurnalele…</div></div></div>
+      <div class="box" style="margin-top:12px"><h2>3. Test complet, la repornire</h2>
+        <p class="muted" style="margin-top:0">Windows Memory Diagnostic pornește înaintea Windows-ului și testează toată memoria. Cât durează testul, <b>serverul e oprit</b> (site, ARK, panou) — cu 192 GB poate dura câteva ore. Oprește întâi serverele ARK din ARK Manager, ca să-și salveze lumea. Rezultatul apare aici după pornire.</p>
+        <div id="mt_full"></div></div>`;
+    this.$("#mt_go").addEventListener("click", async () => {
+      try { await act(() => post("/api/memtest", { action: "start", gb: +this.$("#mt_gb").value, passes: +this.$("#mt_p").value }), "Testul a pornit."); } catch {}
+      this.memRefresh();
+    });
+    this.$("#mt_stop").addEventListener("click", async () => { try { await act(() => post("/api/memtest", { action: "stop" }), "Test oprit."); } catch {} this.memRefresh(); });
+    this.memRefresh(true);
+    this.memT = setInterval(() => this.memRefresh(), 2500);
+    this.memEcc();
+  },
+  async memRefresh(first = false) {
+    let d;
+    try { d = await api("/api/memtest"); } catch (e) { return; }
+    if (this.tab !== "mem") return;
+    const L = d.limits;
+    this.$("#mt_c").innerHTML = `<div class="card"><div class="label">Memorie totală</div><div class="value">${bytes(L.total, 0)}</div></div>
+      <div class="card"><div class="label">Liberă acum</div><div class="value">${bytes(L.available, 0)}</div></div>
+      <div class="card"><div class="label">Se poate testa acum</div><div class="value">${L.max_gb} GB</div><div class="sub">rezervă ${bytes(L.reserve, 0)} pentru Windows și programe</div></div>`;
+    this.$("#mt_max").textContent = `(maxim ${L.max_gb} GB acum)`;
+    if (first) this.$("#mt_gb").value = Math.min(L.max_gb, 64) || 1;
+    this.$("#mt_go").hidden = d.running; this.$("#mt_stop").hidden = !d.running;
+    const p = d.progress;
+    this.$("#mt_prog").innerHTML = d.running && p ? `<div class="d-row" style="display:flex;justify-content:space-between;margin-bottom:4px"><span>${esc(p.step || "")}</span><b>${p.pct || 0}%</b></div>${pct(p.pct || 0)}
+      <div class="muted" style="margin-top:4px;font-size:12px">${p.elapsed ? `de ${duration(p.elapsed)}` : ""} · erori găsite: <b style="color:${p.errors ? "var(--bad)" : "inherit"}">${p.errors || 0}</b></div>` : "";
+    const res = { ok: '<span class="pill ok">fără erori</span>', probleme: '<span class="pill bad">ERORI</span>', oprit: '<span class="pill muted">oprit</span>', eroare: '<span class="pill warn">nu a rulat</span>' };
+    this.$("#mt_hist").innerHTML = d.history.length ? `<table class="tbl"><thead><tr><th>Când</th><th>Memorie</th><th>Treceri</th><th>Durată</th><th>Rezultat</th></tr></thead><tbody>${d.history.map((h) =>
+      `<tr><td class="mono">${fmtTime(h.time)}</td><td>${h.gb} GB</td><td>${h.passes}</td><td>${duration(h.duration)}</td><td>${res[h.result] || esc(h.result)}${h.errors ? ` ${h.errors} erori` : ""}${h.detail ? ` <span class="muted">${esc(h.detail)}</span>` : ""}</td></tr>`).join("")}</tbody></table>` : "";
+  },
+  async memEcc() {
+    let d;
+    try { d = await api("/api/memtest/ecc"); } catch (e) { this.$("#mt_ecc").innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
+    if (this.tab !== "mem") return;
+    if (!d.windows) { this.$("#mt_ecc").innerHTML = notWin(); this.$("#mt_full").innerHTML = ""; return; }
+    const n = d.memory_events.length;
+    const dimms = d.dimms && d.dimms.length ? `<h3 style="margin:12px 0 6px;font-size:13px">Starea modulelor (din iDRAC)</h3><table class="tbl"><thead><tr><th>Slot</th><th>Mărime</th><th>Producător</th><th>Cod</th><th>Stare</th></tr></thead><tbody>${d.dimms.map((m) =>
+      `<tr><td>${esc(m.slot)}</td><td>${m.size_mib ? bytes(m.size_mib * 1048576, 0) : ""}</td><td>${esc(m.maker || "")}</td><td class="mono">${esc(m.part || "")}</td><td>${hpill(m.health)}</td></tr>`).join("")}</tbody></table>`
+      : d.dimms_error ? `<p class="muted">${esc(d.dimms_error)}</p>` : `<p class="muted" style="font-size:12px">Conectează iDRAC (aplicația Hardware) ca să vezi și starea fiecărui modul.</p>`;
+    this.$("#mt_ecc").innerHTML = (n ? `<div class="notice">${n} erori de memorie corectate în ultimele 30 de zile. Câteva izolate pot fi normale; dacă apar des sau cresc, un modul trebuie înlocuit — iDRAC arată care.</div>
+      <table class="tbl"><tbody>${d.memory_events.slice(0, 20).map((e) => `<tr><td class="mono" style="width:150px">${esc(e.time.replace("T", " "))}</td><td>${esc(e.msg)}</td></tr>`).join("")}</tbody></table>`
+      : `<p style="margin:0"><span class="pill ok">nicio eroare</span> Windows nu a înregistrat erori de memorie în ultimele 30 de zile${d.whea.length ? ` (${d.whea.length} alte evenimente hardware în jurnal)` : ""}.</p>`) + dimms;
+    const last = d.diag[0];
+    const okIds = [1101, 1201], badIds = [1102, 1202];
+    this.$("#mt_full").innerHTML = `${last ? `<p>Ultimul test complet: <b>${esc(last.time.replace("T", " "))}</b> — ${okIds.includes(last.id) ? '<span class="pill ok">fără erori</span>' : badIds.includes(last.id) ? '<span class="pill bad">a găsit erori</span>' : ""} <span class="muted">${esc(last.msg)}</span></p>` : '<p class="muted">Nu a rulat încă niciun test complet.</p>'}
+      ${d.scheduled ? `<div class="notice info">Testul complet e programat: pornește automat la următoarea repornire a serverului.</div>
+        <div class="toolbar" style="margin:6px 0 0"><button id="mf_rb" class="primary">Repornește acum…</button><button id="mf_cancel">Anulează testul</button></div>`
+        : `<div class="toolbar" style="margin:6px 0 0"><button id="mf_sched">Programează la următoarea repornire</button></div>`}`;
+    this.$("#mf_sched")?.addEventListener("click", async () => {
+      const code = await askCode("Programezi testul complet de memorie la următoarea repornire a serverului.");
+      if (!code) return;
+      try { await act(() => post("/api/memtest", { action: "schedule_full", code }), "Programat. Pornește la următoarea repornire."); } catch {}
+      this.memEcc();
+    });
+    this.$("#mf_cancel")?.addEventListener("click", async () => { try { await act(() => post("/api/memtest", { action: "cancel_full" }), "Test anulat."); } catch {} this.memEcc(); });
+    this.$("#mf_rb")?.addEventListener("click", async () => {
+      const code = await askCode("Serverul repornește într-un minut și rulează testul complet de memorie: site-ul, ARK și panoul vor fi oprite până se termină (poate dura câteva ore). Ai oprit serverele ARK din ARK Manager?");
+      if (!code) return;
+      try { await act(() => post("/api/winupdate/reboot", { minutes: 1, code }), "Serverul repornește într-un minut."); } catch {}
+    });
+  },
   async load(refresh) {
+    if (this.tab === "mem") { this.memRefresh(); this.memEcc(); return; }
     this.$("#body").innerHTML = `<div class="upd-prog"><div class="spin"></div><div><b>Citesc componentele calculatorului…</b><div class="muted">Durează câteva secunde.</div></div></div>`;
     try { this.d = await api(`/api/hardware?refresh=${refresh ? 1 : 0}`); }
     catch (e) { this.$("#body").innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
@@ -2661,7 +2736,7 @@ apps.hw = {
   ramLine(m) { return [bytes(m.size, 0), m.type, m.configured || m.speed ? `${m.configured || m.speed} MT/s` : "", ramMaker(m.maker), m.part].filter(Boolean).join(" · "); },
   render() {
     const d = this.d, b = this.$("#body");
-    if (!d || !b) return;
+    if (!d || !b || this.tab === "mem") return;
     const c = d.computer || {}, o = d.os || {}, bi = d.bios || {}, bo = d.board || {}, ram = d.ram || {};
     const foot = `<p class="muted" style="font-size:12px;margin:6px 2px">Citit la ${new Date(d.collected * 1000).toLocaleString("ro-RO")}. Datele se păstrează 10 minute; „Reîmprospătează” le citește din nou.</p>`;
     const health = (h) => !h ? "" : h === "Healthy" || h === "OK" ? '<span class="pill ok">sănătos</span>'

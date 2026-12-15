@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.19.0
+- Informații sistem → „Test memorie”:
+  1. Test rapid cu serverul pornit: ocupă o parte din memoria liberă (păstrând o rezervă de min. 8 GB sau 10% pentru Windows și programe), scrie 6 modele de biți și verifică la citire; rulează într-un proces separat, cu prioritate scăzută, se poate opri oricând; istoricul testelor; alertă dacă găsește erori.
+  2. Erorile corectate de memoria ECC din jurnalul Windows (WHEA) în ultimele 30 de zile și starea fiecărui modul din iDRAC.
+  3. Test complet Windows Memory Diagnostic, programat la următoarea repornire (cu cod 2FA), cu rezultatul ultimului test afișat după pornire.
+
 ## 1.18.0
 - Securitate, etapa 3:
   - Țara fiecărui IP (din baza DB-IP descărcată la Blocare pe țări): la conexiunile active, autentificările Windows, conexiunile blocate de firewall și la IP-urile blocate automat; casete noi „Din ce țări”.

@@ -298,6 +298,29 @@ def storage(force=False) -> dict:
     return out
 
 
+def memory() -> list:
+    """Modulele de memorie, cu starea raportată de iDRAC pentru fiecare."""
+    c = cfg()
+    s, _ch, _m = _discover(c)
+    try:
+        coll = _get(s + "/Memory", c)
+    except FileNotFoundError:
+        raise IdracError("Firmware-ul iDRAC nu oferă starea modulelor de memorie prin Redfish.")
+    out = []
+    for p in _members(coll):
+        try:
+            m = _get(p, c)
+        except (FileNotFoundError, IdracError):
+            continue
+        if (m.get("Status") or {}).get("State") == "Absent" or not m.get("CapacityMiB"):
+            continue
+        out.append({"slot": m.get("DeviceLocator") or m.get("Name") or m.get("Id"), "size_mib": m.get("CapacityMiB"),
+                    "speed": m.get("OperatingSpeedMhz"), "maker": m.get("Manufacturer"), "part": (m.get("PartNumber") or "").strip(),
+                    "serial": m.get("SerialNumber"), "health": _health(m.get("Status"))})
+    out.sort(key=lambda x: str(x["slot"]))
+    return out
+
+
 def sel(force=False) -> list:
     """Jurnalul de evenimente hardware (System Event Log), cele mai noi primele."""
     with _lock:
