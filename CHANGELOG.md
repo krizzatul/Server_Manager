@@ -1,5 +1,14 @@
 # Noutăți Server Manager
 
+## 1.21.0
+- Aplicație nouă „Partajări în rețea” (Date):
+  - Partajarea unui dosar în rețeaua locală, cu drepturi pe conturi Windows sau grupuri (control total / citire și scriere / doar citire); drepturile pe dosar (NTFS) se acordă automat; opțional fiecare vede doar dosarele la care are acces și criptarea traficului. Creare, modificare și oprire cu cod 2FA.
+  - Adresa fiecărei partajări (\\BLADE\nume și \\IP\nume), copiată dintr-un clic.
+  - „Cine e conectat”: calculatoarele și conturile conectate, fișierele deschise; deconectare și închiderea unui fișier rămas blocat.
+  - „Siguranță”: portul 445 deschis spre internet (cu „Doar LAN” dintr-un clic), SMBv1, semnarea SMB, partajări unde oricine poate scrie.
+  - Protecții: nu se partajează discuri întregi, dosarele Windows sau dosarul panoului; doar dosare din locațiile permise ale aplicației Fișiere.
+- Fișiere: buton „Partajează” lângă fiecare dosar.
+
 ## 1.20.0
 - Monitor → „Istoric”: performanța pe ultimele 24 de ore, 7, 30 sau 90 de zile (CPU mediu și maxim, RAM, rețea, disc, temperatură și consum din iDRAC), cu rezumat: vârf CPU, trafic total, temperatură maximă, consum mediu și kWh. Se înregistrează un punct pe minut, păstrat 90 de zile.
 - Aplicație nouă „Sarcini programate” (Sistem): sarcinile din Task Scheduler, cu ultima rulare și rezultatul ei în cuvinte, următoarea rulare și când rulează; pornire, oprire, activare și dezactivare. Sarcinile panoului nu pot fi dezactivate de aici.

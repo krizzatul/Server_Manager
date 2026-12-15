@@ -97,6 +97,7 @@ const ICONS = {
   ark: ["#8bc34a", "#33691e", `<ellipse cx="32" cy="42" rx="10" ry="9" fill="#fff"/><ellipse cx="18.5" cy="27" rx="4.6" ry="8" transform="rotate(-28 18.5 27)" fill="#fff"/><ellipse cx="32" cy="19.5" rx="4.6" ry="8.5" fill="#fff"/><ellipse cx="45.5" cy="27" rx="4.6" ry="8" transform="rotate(28 45.5 27)" fill="#fff"/>`],
   taskuri: ["#2a2a2e", "#0e0e10", `<rect x="13" y="15" width="38" height="36" rx="5" fill="none" stroke="#e8e8ea" stroke-width="3.5"/><path d="M13 25h38" stroke="#e8e8ea" stroke-width="3.5"/><path d="M22 11v8M42 11v8" stroke="#e8e8ea" stroke-width="3.5" stroke-linecap="round"/><circle cx="40" cy="39" r="9" fill="#e3262d"/><path d="M40 34v5.5l3.5 2" stroke="#fff" stroke-width="2.4" stroke-linecap="round" fill="none"/>`],
   conturi: ["#2a2a2e", "#0e0e10", `<circle cx="27" cy="24" r="8" fill="#e8e8ea"/><path d="M12 49c0-9 6.5-14 15-14s15 5 15 14z" fill="#e8e8ea"/><circle cx="44" cy="22" r="6" fill="#e3262d"/><path d="M36 37c2-2 4.5-3 8-3 6.5 0 10 4 10 11h-11" fill="#e3262d"/>`],
+  partajari: ["#2a2a2e", "#0e0e10", `<path d="M10 20a4 4 0 0 1 4-4h11l4 5h21a4 4 0 0 1 4 4v15a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4z" fill="#e8e8ea"/><path d="M32 44v6M20 50h24" stroke="#e3262d" stroke-width="3.5" stroke-linecap="round"/><circle cx="20" cy="50" r="3.5" fill="#e3262d"/><circle cx="44" cy="50" r="3.5" fill="#e3262d"/><circle cx="32" cy="32" r="6" fill="#e3262d"/>`],
   umbre: ["#2a2a2e", "#0e0e10", `<rect x="18" y="12" width="30" height="36" rx="4" fill="#5a5a60"/><rect x="13" y="17" width="30" height="36" rx="4" fill="#e8e8ea"/><path d="M19 28h18M19 35h18M19 42h11" stroke="#9a9aa0" stroke-width="3" stroke-linecap="round"/><circle cx="45" cy="45" r="9" fill="#e3262d"/><path d="M41 45a4 4 0 1 0 1.3-3" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M40.5 39.5v3.4h3.4" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/>`],
   idrac: ["#3f7fbf", "#1f4f86", `<rect x="12" y="14" width="40" height="10" rx="2.5" fill="#fff"/><rect x="12" y="27" width="40" height="10" rx="2.5" fill="#fff" opacity=".9"/><rect x="12" y="40" width="40" height="10" rx="2.5" fill="#fff" opacity=".8"/><circle cx="45" cy="19" r="2" fill="#22c55e"/><circle cx="45" cy="32" r="2" fill="#22c55e"/><circle cx="45" cy="45" r="2" fill="#f59e0b"/><path d="M17 19h14M17 32h14M17 45h14" stroke="#1f4f86" stroke-width="2.5" stroke-linecap="round"/>`],
   hw: ["#7a8796", "#46525f", `<rect x="19" y="19" width="26" height="26" rx="3" fill="none" stroke="#fff" stroke-width="4"/><rect x="27" y="27" width="10" height="10" rx="1.5" fill="#fff"/><path d="M25 12 V19 M32 12 V19 M39 12 V19 M25 45 V52 M32 45 V52 M39 45 V52 M12 25 H19 M12 32 H19 M12 39 H19 M45 25 H52 M45 32 H52 M45 39 H52" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>`],
@@ -337,7 +338,7 @@ $("#tasks").addEventListener("click", (e) => {
 const GROUPS = [
   { id: "sistem", title: "Sistem", apps: ["monitor", "hw", "idrac", "wu", "procese", "servicii", "taskuri", "jurnal"] },
   { id: "secur", title: "Securitate și rețea", apps: ["securitate", "firewall", "trafic", "conturi"] },
-  { id: "date", title: "Date", apps: ["fisiere", "backup", "umbre"] },
+  { id: "date", title: "Date", apps: ["fisiere", "backup", "umbre", "partajari"] },
   { id: "web", title: "Web", apps: ["site", "bd"] },
   { id: "aplicatii", title: "Aplicații", apps: ["ark"], folder: true },
   { id: "panou", title: "Panou", apps: ["setari"] },
@@ -1055,7 +1056,7 @@ apps.fisiere = {
           (r.protected ? ` <span class="pill muted" title="${esc(r.protected)}">sistem</span>` : "") + `</span>` },
       { k: "size", t: "Mărime", num: true, f: (r) => (r.dir ? "" : bytes(r.size)) },
       { k: "modified", t: "Modificat", cls: "mono", f: (r) => esc(r.modified.replace("T", " ")) },
-      { k: "_", t: "", cls: "actions", f: (r) => (r.dir ? "" : (/\.(html?|css|js|json|txt|md|xml|csv|ini|cfg|conf|log|ps1|bat|cmd|py|lsp|svg|ya?ml)$/i.test(r.name) || r.name === "Caddyfile" ? `<button class="small" data-edit="${esc(r.name)}">Editează</button>` : "") + `<button class="small" data-dl="${esc(r.name)}">Descarcă</button>`) +
+      { k: "_", t: "", cls: "actions", f: (r) => (r.dir ? (r.protected ? "" : `<button class="small" data-share="${esc(r.name)}">Partajează</button>`) : (/\.(html?|css|js|json|txt|md|xml|csv|ini|cfg|conf|log|ps1|bat|cmd|py|lsp|svg|ya?ml)$/i.test(r.name) || r.name === "Caddyfile" ? `<button class="small" data-edit="${esc(r.name)}">Editează</button>` : "") + `<button class="small" data-dl="${esc(r.name)}">Descarcă</button>`) +
           (r.protected ? "" : `<button class="small" data-ren="${esc(r.name)}">Redenumește</button><button class="small danger" data-rm="${esc(r.name)}" data-dir="${r.dir ? 1 : 0}">Șterge</button>`) },
     ], { sort: "name", dir: 1, empty: "Dosar gol." });
     this.$("#shh").checked = store.get("show_hidden", false);
@@ -1083,6 +1084,8 @@ apps.fisiere = {
     this.root.addEventListener("click", async (e) => {
       const o = e.target.closest("[data-open-dir]"), dl = e.target.closest("[data-dl]"), rn = e.target.closest("[data-ren]"), rm = e.target.closest("[data-rm]");
       const cr = e.target.closest("[data-crumb]"), rt = e.target.closest("[data-root]"), ed = e.target.closest("[data-edit]");
+      const sh = e.target.closest("[data-share]");
+      if (sh) { apps.partajari.pending = join(sh.dataset.share); openApp("partajari"); if (WM.wins.partajari && apps.partajari.d) apps.partajari.editor(null, apps.partajari.pending); return; }
       if (ed) editFile(join(ed.dataset.edit));
       else if (rt) this.load(rt.dataset.root);
       else if (cr) this.load(cr.dataset.crumb);
@@ -1884,6 +1887,162 @@ apps.umbre = {
     if (t("[data-ss]")) {
       const v = t("[data-ss]").dataset.ss, gb = +this.root.querySelector(`[data-sg="${v}"]`).value;
       try { await act(() => post("/api/vss", { action: "storage", volume: v, max_gb: gb }), "Spațiu setat."); } catch {}
+      return this.refresh();
+    }
+  },
+};
+
+// ============================================================ APLICAȚIE: Partajări de rețea (SMB)
+apps.partajari = {
+  title: "Partajări în rețea", icon: "partajari", w: 1150, h: 680, tab: "list", every: 20000,
+  tabs: [["list", "Partajări"], ["conn", "Cine e conectat"], ["sec", "Siguranță"]],
+  init() {
+    this.root.classList.add("split");
+    this.root.innerHTML = `<div class="side"><div class="sh">Partajări</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}</div><div class="content" id="body">${notWin()}<div class="empty">Se încarcă…</div></div>`;
+    this.root.querySelector(".side").addEventListener("click", (e) => { const t = e.target.closest("[data-tab]"); if (t) this.switchTab(t.dataset.tab); });
+    this.root.addEventListener("click", (e) => this.onClick(e));
+    this.switchTab("list");
+  },
+  switchTab(k) {
+    this.tab = k;
+    this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
+    this.refresh();
+  },
+  async refresh() {
+    try {
+      this.d = await api("/api/shares");
+      if (this.tab === "conn") this.c = await api("/api/shares/sessions");
+    } catch (e) { this.$("#body").innerHTML = notWin() + `<div class="empty">${esc(e.message)}</div>`; return; }
+    if (document.querySelector(".modal.share-ed")) return;   // nu redesena peste editorul deschis
+    ({ list: () => this.renderList(), conn: () => this.renderConn(), sec: () => this.renderSec() })[this.tab]();
+    if (this.pending) { const p = this.pending; this.pending = null; this.editor(null, p); }
+  },
+  unc(name) {
+    const d = this.d, ip = (d.ips || []).find((x) => x.startsWith("192.168.")) || (d.ips || [])[0];
+    return [`\\\\${d.computer || "SERVER"}\\${name}`, ip ? `\\\\${ip}\\${name}` : null].filter(Boolean);
+  },
+  accText(a) {
+    const r = { Full: "control total", Change: "citire și scriere", Read: "doar citire" }[a.right] || a.right;
+    return `<span class="pill ${a.type === "Deny" ? "bad" : a.everyone ? "warn" : "muted"}" style="margin:1px">${esc(a.label)}: ${a.type === "Deny" ? "INTERZIS" : r}</span>`;
+  },
+  warnBox() {
+    const d = this.d, w = [];
+    if (d.open_rules?.length) w.push(`Portul de partajare (445) e permis în firewall <b>de la orice adresă</b> (${d.open_rules.map((r) => esc(r.display)).join(", ")}). Dacă routerul l-ar redirecționa vreodată, partajările ar fi expuse în internet. <button class="small" data-tab-go="sec">Rezolvă</button>`);
+    if (d.smb1) w.push(`Protocolul vechi SMBv1 e activat. <button class="small" data-tab-go="sec">Detalii</button>`);
+    return w.map((x) => `<div class="notice warn" style="margin-bottom:10px">${x}</div>`).join("");
+  },
+  renderList() {
+    const d = this.d, mine = d.shares.filter((s) => !s.special), sys = d.shares.filter((s) => s.special);
+    this.$("#body").innerHTML = notWin() + this.warnBox() + `<div class="toolbar"><button class="primary" data-new>Partajare nouă</button>
+        <span class="muted">Serviciul de partajare: <b>${esc(d.service === "Running" ? "pornit" : d.service || "necunoscut")}</b></span></div>` +
+      (mine.length ? mine.map((s) => `<div class="box" style="margin-bottom:10px"><h2 style="display:flex;gap:10px;align-items:center;margin-bottom:6px">${folderIco}${esc(s.name)}
+          ${s.risky ? '<span class="pill bad">oricine poate scrie</span>' : ""}${s.encrypt ? '<span class="pill ok">criptată</span>' : ""}
+          <span class="muted" style="font-weight:400;font-size:12.5px">${s.users ? `${s.users} conectați` : ""}</span>
+          <span style="margin-left:auto"><button class="small" data-edit-share="${esc(s.name)}">Modifică</button><button class="small danger" data-rm-share="${esc(s.name)}">Oprește partajarea</button></span></h2>
+          <div class="mono" style="font-size:12.5px">${esc(s.path)}</div>
+          ${s.desc ? `<div class="muted" style="font-size:12.5px">${esc(s.desc)}</div>` : ""}
+          <div style="margin:6px 0">${s.access.map((a) => this.accText(a)).join("")}</div>
+          <div class="muted" style="font-size:12.5px">Din rețea: ${this.unc(s.name).map((u) => `<code class="copy" data-copy="${esc(u)}" title="Clic pentru copiere">${esc(u)}</code>`).join(" sau ")}</div></div>`).join("")
+        : '<div class="empty">Nicio partajare. Apasă „Partajare nouă” sau, în aplicația Fișiere, butonul „Partajează” de lângă un dosar.</div>') +
+      (sys.length ? `<details style="margin-top:12px"><summary class="muted">Partajări de sistem ale Windows (${sys.length})</summary>
+        <table class="tbl"><tbody>${sys.map((s) => `<tr><td class="mono">${esc(s.name)}</td><td class="mono">${esc(s.path || "")}</td><td class="muted">${esc(s.desc || "")}</td></tr>`).join("")}</tbody></table>
+        <div class="hint">Le folosește Windows pentru administrare; sunt accesibile doar administratorilor.</div></details>` : "");
+  },
+  renderConn() {
+    const c = this.c || { sessions: [], files: [] };
+    const dur = (s) => duration(s);
+    this.$("#body").innerHTML = notWin() + `<div class="box"><h2>Conexiuni (${c.sessions.length})</h2>
+      ${c.sessions.length ? `<table class="tbl"><thead><tr><th>Calculator</th><th>Cont</th><th>Fișiere deschise</th><th>Conectat de</th><th>Inactiv de</th><th>Protocol</th><th></th></tr></thead><tbody>
+        ${c.sessions.map((x) => `<tr><td class="mono">${esc(x.client)}</td><td>${esc(x.user)}</td><td>${x.opens}</td><td>${dur(x.seconds)}</td><td>${dur(x.idle)}</td><td>SMB ${esc(x.dialect || "")}${x.encrypted ? " · criptat" : ""}</td>
+          <td class="actions"><button class="small danger" data-close-sess="${esc(x.id)}" data-u="${esc(x.user)}" data-c="${esc(x.client)}">Deconectează</button></td></tr>`).join("")}</tbody></table>` : '<p class="muted" style="margin:0">Nimeni nu e conectat acum.</p>'}</div>
+      <div class="box" style="margin-top:12px"><h2>Fișiere deschise (${c.files.length})</h2>
+      ${c.files.length ? `<table class="tbl"><thead><tr><th>Fișier</th><th>Cine</th><th></th></tr></thead><tbody>
+        ${c.files.map((f) => `<tr><td class="mono" style="font-size:12.5px">${esc(f.path)}</td><td>${esc(f.user)} <span class="muted">de pe ${esc(f.client)}</span></td>
+          <td class="actions"><button class="small" data-close-file="${esc(f.id)}" data-p="${esc(f.path)}">Închide</button></td></tr>`).join("")}</tbody></table>
+        <div class="hint">„Închide” eliberează un fișier blocat (de ex. un DWG rămas deschis pe alt calculator); modificările nesalvate de acolo se pierd.</div>` : '<p class="muted" style="margin:0">Niciun fișier deschis.</p>'}</div>`;
+  },
+  renderSec() {
+    const d = this.d, row = (ok, t, v, extra = "") => `<tr><td>${t}</td><td><span class="pill ${ok === null ? "muted" : ok ? "ok" : "bad"}">${esc(v)}</span></td><td>${extra}</td></tr>`;
+    this.$("#body").innerHTML = notWin() + `<div class="box"><h2>Siguranța partajărilor</h2><table class="tbl"><tbody>
+      ${row(!d.open_rules?.length, "Port 445 în firewall", d.open_rules?.length ? "deschis spre orice adresă" : "doar rețeaua locală",
+        d.open_rules?.length ? d.open_rules.map((r) => `<div style="margin:2px 0">${esc(r.display)} <button class="small" data-lan="${esc(r.name)}">Doar LAN</button></div>`).join("") : "")}
+      ${row(d.smb1 === null ? null : !d.smb1, "Protocol vechi SMBv1", d.smb1 ? "activat" : d.smb1 === null ? "necunoscut" : "dezactivat", d.smb1 ? "Se dezactivează din Securitate → Verificări." : "")}
+      ${row(d.signing === null ? null : d.signing, "Semnarea SMB", d.signing ? "obligatorie" : "neobligatorie", d.signing ? "" : "Se activează din Securitate → Verificări.")}
+      ${row(!d.shares.some((s) => s.risky), "Partajări unde oricine poate scrie", d.shares.some((s) => s.risky) ? d.shares.filter((s) => s.risky).map((s) => s.name).join(", ") : "niciuna")}
+      </tbody></table></div>
+      <div class="notice info" style="margin-top:12px">Cum te conectezi de pe alt calculator din birou: în Explorer scrii adresa partajării (ex. <code>${esc(this.unc("Proiecte")[1] || this.unc("Proiecte")[0])}</code>) și te autentifici cu un cont Windows al serverului (din aplicația „Conturi Windows”), ca <code>${esc(d.computer || "SERVER")}\\nume</code>. Recomandat: un cont separat pentru fiecare om sau calculator, fără drepturi de administrator. Partajările nu trebuie să fie niciodată accesibile din internet; de la distanță folosește VPN.</div>`;
+  },
+  async editor(name, path) {
+    const s = name ? this.d.shares.find((x) => x.name === name) : null;
+    let users = [];
+    try { users = (await api("/api/winusers")).users.filter((u) => u.enabled && u.sid && !/-50[13]$/.test(u.sid)); } catch {}
+    const opts = [...Object.entries(this.d.groups).map(([sid, l]) => [`sid:${sid}`, l]), ...users.map((u) => [`user:${u.name}`, u.name + (u.full ? ` (${u.full})` : "")])];
+    const rights = Object.entries(this.d.rights);
+    let acc = s ? s.access.filter((a) => a.type === "Allow").map((a) => ({ k: a.sid && this.d.groups[a.sid] ? `sid:${a.sid}` : `user:${a.account.split("\\").pop()}`, right: a.right }))
+      : [{ k: "sid:S-1-5-32-544", right: "Full" }];
+    const m = modal(s ? `Modifică partajarea ${s.name}` : "Partajare nouă", `
+      <div class="form-row"><label>Dosar</label>${s ? `<div class="mono">${esc(s.path)}</div>` : `<input id="se_p" class="mono" value="${esc(path || "")}" placeholder="ex: D:\\Proiecte">`}</div>
+      <div class="form-row"><label>Nume în rețea</label>${s ? `<div><b>${esc(s.name)}</b></div>` : `<input id="se_n" maxlength="80" placeholder="ex: Proiecte">`}</div>
+      <div class="form-row"><label>Descriere</label><input id="se_d" value="${esc(s?.desc || "")}" maxlength="200"></div>
+      <div class="form-row"><label>Cine are acces</label><div id="se_acc"></div></div>
+      <div class="form-row"><label>Opțiuni</label><div>
+        <label><input type="checkbox" id="se_ntfs" checked> acordă și drepturile pe dosar (NTFS), altfel accesul poate fi refuzat</label><br>
+        <label><input type="checkbox" id="se_abe" ${!s || s.abe ? "checked" : ""}> fiecare vede doar dosarele la care are acces</label><br>
+        <label><input type="checkbox" id="se_enc" ${s?.encrypt ? "checked" : ""}> criptează traficul (calculatoarele cu Windows 8 și mai noi)</label></div></div>`,
+      `<button data-x="no">Anulează</button><button class="primary" data-x="yes">${s ? "Salvează" : "Partajează"}</button>`, "share-ed");
+    if (!s && !path) $("#se_p", m).focus();
+    if (!s && path) { $("#se_n", m).value = path.split(/[\\/]/).filter(Boolean).pop().replace(/[^A-Za-z0-9 ._-]/g, "").slice(0, 80); }
+    const draw = () => {
+      $("#se_acc", m).innerHTML = acc.map((a, i) => `<div style="display:flex;gap:6px;margin-bottom:4px"><select data-ak="${i}" style="flex:1">${opts.map(([k, l]) => `<option value="${esc(k)}" ${k === a.k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
+        <select data-ar="${i}">${rights.map(([k, l]) => `<option value="${k}" ${k === a.right ? "selected" : ""}>${esc(l)}</option>`).join("")}</select><button class="small" data-adel="${i}" title="Elimină">✕</button></div>`).join("") +
+        `<button class="small" data-aadd>+ adaugă cont</button>` + (acc.some((a) => a.k === "sid:S-1-1-0" && a.right !== "Read") ? `<div class="notice warn" style="margin-top:6px">„Oricine” cu drept de scriere înseamnă că orice cont care ajunge la server poate modifica sau șterge fișiere (inclusiv un virus de pe un calculator din rețea). Preferă conturi anume.</div>` : "");
+    };
+    draw();
+    m.addEventListener("change", (e) => {
+      if (e.target.dataset.ak) { acc[+e.target.dataset.ak].k = e.target.value; draw(); }
+      if (e.target.dataset.ar) { acc[+e.target.dataset.ar].right = e.target.value; draw(); }
+    });
+    m.addEventListener("click", async (e) => {
+      if (e.target.dataset.adel) { acc.splice(+e.target.dataset.adel, 1); return draw(); }
+      if (e.target.hasAttribute("data-aadd")) { acc.push({ k: users[0] ? `user:${users[0].name}` : "sid:S-1-5-32-545", right: "Change" }); return draw(); }
+      const x = e.target.dataset.x; if (!x) return;
+      if (x === "no") return m.remove();
+      if (!acc.length) return toast("Alege cel puțin un cont.", true);
+      const body = { action: s ? "update" : "create", name: s ? s.name : $("#se_n", m).value.trim(), path: s ? s.path : $("#se_p", m).value.trim(), desc: $("#se_d", m).value,
+        ntfs: $("#se_ntfs", m).checked, abe: $("#se_abe", m).checked, encrypt: $("#se_enc", m).checked,
+        access: acc.map((a) => (a.k.startsWith("sid:") ? { sid: a.k.slice(4), right: a.right } : { user: a.k.slice(5), right: a.right })) };
+      const code = await askCode(s ? `Modifici drepturile partajării <b>${esc(s.name)}</b>.` : `Partajezi în rețea dosarul <b>${esc(body.path)}</b> ca <b>${esc(body.name)}</b>.`);
+      if (!code) return;
+      try { const r = await act(() => post("/api/shares", { ...body, code })); toast(r.message); m.remove(); this.refresh(); } catch {}
+    });
+  },
+  async onClick(e) {
+    const t = (sel) => e.target.closest(sel);
+    if (t("[data-new]")) return this.editor(null, "");
+    if (t("[data-tab-go]")) return this.switchTab(t("[data-tab-go]").dataset.tabGo);
+    if (t("[data-copy]")) { navigator.clipboard?.writeText(t("[data-copy]").dataset.copy); return toast("Adresa a fost copiată."); }
+    if (t("[data-edit-share]")) return this.editor(t("[data-edit-share]").dataset.editShare);
+    if (t("[data-rm-share]")) {
+      const n = t("[data-rm-share]").dataset.rmShare;
+      const code = await askCode(`Oprești partajarea <b>${esc(n)}</b>. Dosarul și fișierele rămân pe disc; doar nu mai sunt accesibile din rețea.`);
+      if (!code) return;
+      try { const r = await act(() => post("/api/shares", { action: "remove", name: n, code })); toast(r.message); } catch {}
+      return this.refresh();
+    }
+    if (t("[data-close-sess]")) {
+      const b = t("[data-close-sess]");
+      if (!(await confirmBox(`Deconectezi <b>${esc(b.dataset.u)}</b> de pe <b>${esc(b.dataset.c)}</b>? Fișierele deschise de acolo se închid fără salvare.`, "Deconectează"))) return;
+      try { await act(() => post("/api/shares", { action: "close_session", id: b.dataset.closeSess, user: b.dataset.u, client: b.dataset.c }), "Deconectat."); } catch {}
+      return this.refresh();
+    }
+    if (t("[data-close-file]")) {
+      const b = t("[data-close-file]");
+      if (!(await confirmBox(`Închizi fișierul <b>${esc(b.dataset.p)}</b>? Modificările nesalvate de pe celălalt calculator se pierd.`, "Închide"))) return;
+      try { await act(() => post("/api/shares", { action: "close_file", id: b.dataset.closeFile, path: b.dataset.p }), "Fișier închis."); } catch {}
+      return this.refresh();
+    }
+    if (t("[data-lan]")) {
+      try { await act(() => post("/api/firewall/rule/restrict", { name: t("[data-lan]").dataset.lan }), "Regula permite acum doar rețeaua locală."); } catch {}
       return this.refresh();
     }
   },

@@ -14,7 +14,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import alerts, ark, geoblock, geoip, hardware, idrac, memtest, perflog, ratelimit, trafficlog, winadmin, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
+from . import alerts, ark, geoblock, geoip, hardware, idrac, memtest, perflog, ratelimit, shares, trafficlog, winadmin, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
 from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
@@ -932,6 +932,38 @@ async def api_vss_action(request: Request, s=Depends(require_user)):
         target = await run_in_threadpool(_wa, winadmin.vss_restore, str(d.get("id", "")), str(d.get("path", "")), s["user"])
         audit(s["user"], "restaurare din copie de umbră", f"{d.get('path')} → {target}", s["ip_now"])
         return {"ok": True, "target": target}
+    else:
+        _err(Exception("Acțiune necunoscută."))
+    return {"ok": True}
+
+
+# ============================ PARTAJĂRI DE REȚEA (SMB) ============================
+@app.get("/api/shares")
+def api_shares(s=Depends(require_user)):
+    return _wa(shares.overview)
+
+
+@app.get("/api/shares/sessions")
+def api_shares_sessions(s=Depends(require_user)):
+    return _wa(shares.sessions)
+
+
+@app.post("/api/shares")
+async def api_shares_action(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    a = d.get("action")
+    if a in ("create", "update", "remove"):
+        _need_code(s, d)
+        fn = {"create": lambda: shares.create(d), "update": lambda: shares.update(d), "remove": lambda: shares.remove(str(d.get("name", "")))}[a]
+        msg = await run_in_threadpool(_wa, fn)
+        audit(s["user"], "partajări de rețea", msg, s["ip_now"])
+        return {"ok": True, "message": msg}
+    if a == "close_session":
+        await run_in_threadpool(_wa, shares.close_session, str(d.get("id", "")))
+        audit(s["user"], "partajări: conexiune închisă", f"{d.get('user', '')} de pe {d.get('client', '')}", s["ip_now"])
+    elif a == "close_file":
+        await run_in_threadpool(_wa, shares.close_file, str(d.get("id", "")))
+        audit(s["user"], "partajări: fișier închis", str(d.get("path", "")), s["ip_now"])
     else:
         _err(Exception("Acțiune necunoscută."))
     return {"ok": True}

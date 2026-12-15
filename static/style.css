@@ -388,3 +388,5 @@ img.ico { display: block; object-fit: contain; }
 
 .actions.wrapbtn{white-space:normal;min-width:300px}
 .actions.wrapbtn button{margin:2px}
+code.copy{cursor:pointer;background:#f1f3f6;padding:1px 5px;border-radius:4px}code.copy:hover{background:#e3e8ef}
+.modal.share-ed{width:760px;max-width:95vw}
