@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.27.9
+- AI → Documente: lista colecțiilor nu mai rămâne la „Se încarcă…” când revii în tab; erorile de încărcare sunt afișate.
+
 ## 1.27.8
 - AI → Modele: modelele pe care Ollama le raportează cu 0 VRAM (ex. bge-m3) nu mai apar greșit „pe procesor”; panoul verifică în jurnal câte straturi sunt de fapt pe placă.
 - Recomandate: nomic-embed-text (orientat pe engleză) înlocuit cu qwen3-embedding:4b (multilingv).

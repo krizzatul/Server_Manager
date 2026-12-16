@@ -2692,11 +2692,12 @@ apps.ai = {
     if (this.needRun()) return;
     this.$("#body").innerHTML = `<div style="overflow:auto"><div class="notice info" style="margin-bottom:10px">Alege dosare de pe server; panoul citește textul din PDF, Word (.docx), .txt, .md, .csv, .html, îl indexează cu modelul <b>${esc(this.st.embed_model)}</b> și apoi poți pune întrebări pe ele în Chat (alegi colecția din lista „fără documente”). Documentele scanate (fără text) sunt sărite. Totul rămâne pe server.</div>
       <div class="toolbar"><button class="primary" data-newcol>Colecție nouă</button></div><div id="ai_cols"><div class="empty">Se încarcă…</div></div></div>`;
+    this.dSig = null;   // pagina e nouă: lista trebuie desenată din nou chiar dacă nu s-a schimbat
     await this.loadDocs();
-    this.timer = setInterval(() => this.loadDocs(), 2000);
+    clearInterval(this.timer); this.timer = setInterval(() => this.loadDocs(), 2000);
   },
   async loadDocs(force) {
-    let cols; try { cols = await api("/api/ai/docs"); } catch (e) { return; }
+    let cols; try { cols = await api("/api/ai/docs"); } catch (e) { const el = this.$("#ai_cols"); if (el && !this.dSig) el.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
     if (this.tab !== "docs") return clearInterval(this.timer);
     const sig = JSON.stringify(cols.map((c) => [c.id, c.name, c.docs, c.chunks, c.skipped, c.indexed, c.job?.running, c.job?.done, c.job?.error]));
     if (!force && sig === this.dSig) return;
