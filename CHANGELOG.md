@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.24.0
+- Aplicație nouă „Rețea” (Securitate și rețea):
+  - Plăcile de rețea: stare, viteza legăturii, IPv4/IPv6 (DHCP sau statică), gateway, servere DNS, MAC și MTU, traficul de acum și total, erori și pachete pierdute. Schimbarea serverelor DNS (cu variante gata: Cloudflare, Google, Quad9, automat), activarea/dezactivarea plăcilor secundare (placa principală e protejată) și golirea memoriei DNS.
+  - Diagnostic: ping, traceroute (cu numele și țara fiecărui router), test de port TCP și interogare DNS (A, AAAA, MX, TXT, CNAME, NS, PTR, SOA, SRV, CAA), cu întrebare către un anumit server DNS; teste rapide dintr-un clic.
+  - Test de viteză al internetului serverului (ping, variație, descărcare, încărcare) cu serverele Cloudflare și istoricul ultimelor 20 de teste.
+
 ## 1.23.1
 - Discuri: fereastra „Micșorează” se deschide imediat. Limita minimă (pe care Windows o calculează încet pe discurile mari) apare în fereastră când e gata și se calculează din timp, de cum selectezi partiția; rezultatul se păstrează 10 minute.
 - Discuri: „Extinde” nu mai așteaptă deloc, maximul vine din spațiul nealocat de după partiție.
