@@ -461,3 +461,5 @@ button.fit-ok{border-color:#9bd3b0;background:#effaf3}button.fit-warn{border-col
 .ai-drop{border:2px dashed transparent;border-radius:8px;max-height:420px;overflow:auto}.ai-drop.over{border-color:#e3262d;background:#fff5f5}
 label.btn{display:inline-flex;align-items:center;padding:3px 10px;border-radius:6px;border:1px solid var(--line);background:var(--panel)}
 label.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+a.btn{display:inline-flex;align-items:center;padding:3px 10px;border-radius:6px;border:1px solid var(--line);background:var(--panel);font-size:12.5px;cursor:pointer}a.btn:hover{background:#f2f4f7}

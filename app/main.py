@@ -1141,6 +1141,16 @@ async def api_ai_action(request: Request, s=Depends(require_user)):
     _err(Exception("Acțiune necunoscută."))
 
 
+@app.get("/api/ai/log/download")
+def api_ai_log_download(s=Depends(require_user)):
+    p = ai.AI_DIR / "ollama.log"
+    if not p.exists():
+        _err(Exception("Jurnalul nu există încă (Ollama nu a pornit niciodată din panou)."), 404)
+    audit(s["user"], "AI", "jurnal Ollama descărcat", s["ip_now"])
+    from datetime import datetime as _dt
+    return FileResponse(p, filename=f"ollama-{socket.gethostname()}-{_dt.now():%Y%m%d-%H%M}.log", media_type="text/plain")
+
+
 @app.get("/api/ai/log")
 def api_ai_log(lines: int = 300, s=Depends(require_user)):
     return {"text": ai.log_tail(lines)}

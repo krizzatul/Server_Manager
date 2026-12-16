@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.27.5
+- AI → Ollama: buton „Descarcă jurnalul” pentru jurnalul complet al lui Ollama (fișier .log cu numele serverului și data).
+
 ## 1.27.4
 - AI → Ollama: rând nou „Rulează pe” (placa video cu numele și memoria ei, sau „doar procesor”), bibliotecile CUDA incluse în Ollama și un avertisment clar când Ollama nu vede placa video, cu cauza obișnuită (driver NVIDIA sub 551.61 sau, pentru CUDA 13, sub seria 580).
 - AI → Ollama: jurnalul lui Ollama direct în panou, cu filtru „doar placa video și erori”.
