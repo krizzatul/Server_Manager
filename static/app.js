@@ -2357,8 +2357,10 @@ apps.retea = {
     this.$("#sp").innerHTML = cell("latency", "Ping", s.running ? null : r.ping, "ms" + (r.jitter != null && !s.running ? ` · variație ${r.jitter}` : "")) +
       cell("download", "Descărcare", s.running ? null : r.down, "Mbps") + cell("upload", "Încărcare", s.running ? null : r.up, "Mbps");
     if (r.error && !s.running) this.$("#sp").insertAdjacentHTML("beforeend", `<div class="notice" style="grid-column:1/-1">${esc(r.error)}</div>`);
+    if (r.warn && !s.running) this.$("#sp").insertAdjacentHTML("beforeend", `<div class="notice" style="grid-column:1/-1">${esc(r.warn)}</div>`);
+    if (r.server && !s.running) this.$("#sp").insertAdjacentHTML("beforeend", `<div class="muted" style="grid-column:1/-1;font-size:12px">Server de test: ${esc(r.server)}</div>`);
     const b = this.$("#sgo"); b.disabled = s.running; b.textContent = s.running ? { latency: "Se măsoară ping-ul…", download: "Se măsoară descărcarea…", upload: "Se măsoară încărcarea…" }[ph] || "Rulează…" : "Pornește testul";
-    this.$("#sh").innerHTML = s.history.length ? `<table class="tbl"><thead><tr><th>Când</th><th>Ping</th><th>Descărcare</th><th>Încărcare</th></tr></thead><tbody>${s.history.map((h) => `<tr><td>${new Date(h.t * 1000).toLocaleString("ro-RO")}</td><td>${h.ping} ms</td><td><b>${h.down}</b> Mbps</td><td><b>${h.up}</b> Mbps</td></tr>`).join("")}</tbody></table>` : '<p class="muted" style="margin:0">Niciun test încă.</p>';
+    this.$("#sh").innerHTML = s.history.length ? `<table class="tbl"><thead><tr><th>Când</th><th>Ping</th><th>Descărcare</th><th>Încărcare</th></tr></thead><tbody>${s.history.map((h) => `<tr><td>${new Date(h.t * 1000).toLocaleString("ro-RO")}</td><td>${h.ping} ms</td><td><b>${h.down}</b> Mbps</td><td>${h.up != null ? `<b>${h.up}</b> Mbps` : "—"}</td></tr>`).join("")}</tbody></table>` : '<p class="muted" style="margin:0">Niciun test încă.</p>';
   },
   async onClick(e) {
     const t = (sel) => e.target.closest(sel);

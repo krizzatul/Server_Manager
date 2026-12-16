@@ -7,6 +7,8 @@ import re
 import socket
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 
 from .config import DATA_DIR
@@ -271,27 +273,54 @@ def _load_hist() -> list:
 _speed = {"running": False, "phase": "", "result": None, "history": _load_hist()}
 _speed_lock = threading.Lock()
 _CF = "https://speed.cloudflare.com"
+_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 ServerManager"
+# fișiere mari de test pentru descărcare, în ordinea preferinței (dacă Cloudflare nu merge)
+_DOWN_URLS = [f"{_CF}/__down?bytes=25000000", "https://fsn1-speed.hetzner.com/100MB.bin", "https://proof.ovh.net/files/100Mb.dat"]
+
+
+def _open(url, data=None, timeout=15):
+    req = urllib.request.Request(url, data=data, method="POST" if data is not None else "GET",
+                                 headers={"User-Agent": _UA, "Accept": "*/*", "Content-Type": "application/octet-stream"} if data is not None
+                                 else {"User-Agent": _UA, "Accept": "*/*"})
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def _why(e) -> str:
+    if isinstance(e, urllib.error.HTTPError):
+        return f"serverul a răspuns HTTP {e.code}"
+    r = getattr(e, "reason", None) or e
+    t = str(r)
+    if "CERTIFICATE" in t.upper():
+        return "certificatul HTTPS nu a putut fi verificat (" + t[:120] + ")"
+    if isinstance(r, socket.gaierror) or "getaddrinfo" in t:
+        return "numele serverului nu poate fi găsit în DNS"
+    if isinstance(r, (socket.timeout, TimeoutError)) or "timed out" in t:
+        return "fără răspuns (blocat de un firewall?)"
+    return t[:160]
 
 
 def _measure_latency(n=8) -> tuple:
-    vals = []
-    for _ in range(n):
-        t0 = time.perf_counter()
-        try:
-            with urllib.request.urlopen(f"{_CF}/__down?bytes=0", timeout=5) as r:
-                r.read()
-            vals.append((time.perf_counter() - t0) * 1000)
-        except Exception:
-            pass
+    """Timpul de stabilire a unei conexiuni TCP (nu depinde de HTTP sau de filtrele anti-robot)."""
+    vals, err = [], None
+    for host in ("speed.cloudflare.com", "1.1.1.1"):
+        for _ in range(n):
+            t0 = time.perf_counter()
+            try:
+                with socket.create_connection((host, 443), timeout=4):
+                    vals.append((time.perf_counter() - t0) * 1000)
+            except OSError as e:
+                err = e
+        if vals:
+            break
     if not vals:
-        raise RuntimeError("Nu pot ajunge la serverul de test (speed.cloudflare.com).")
+        raise RuntimeError(f"Serverul nu poate ieși pe internet pe portul 443: {_why(err)}.")
     vals.sort()
     med = vals[len(vals) // 2]
     jitter = sum(abs(vals[i] - vals[i - 1]) for i in range(1, len(vals))) / max(1, len(vals) - 1)
     return round(med, 1), round(jitter, 1)
 
 
-def _down(seconds=8, threads=4) -> float:
+def _down_from(url, seconds, threads, errs) -> float:
     total = [0]
     stop = time.time() + seconds
     lk = threading.Lock()
@@ -299,14 +328,17 @@ def _down(seconds=8, threads=4) -> float:
     def worker():
         while time.time() < stop:
             try:
-                with urllib.request.urlopen(f"{_CF}/__down?bytes=25000000", timeout=15) as r:
+                with _open(url) as r:
                     while time.time() < stop:
                         b = r.read(65536)
                         if not b:
                             break
                         with lk:
                             total[0] += len(b)
-            except Exception:
+            except Exception as e:
+                errs.append(e)
+                if not total[0]:
+                    return           # nici un octet: renunțăm repede la serverul ăsta
                 time.sleep(0.2)
     t0 = time.time()
     ts = [threading.Thread(target=worker, daemon=True) for _ in range(threads)]
@@ -315,26 +347,40 @@ def _down(seconds=8, threads=4) -> float:
     return total[0] * 8 / max(0.1, time.time() - t0) / 1e6
 
 
+def _down(seconds=8, threads=4) -> tuple:
+    errs = []
+    for url in _DOWN_URLS:
+        mbps = _down_from(url, seconds, threads, errs)
+        if mbps > 0.05:
+            return mbps, urllib.parse.urlparse(url).hostname
+    raise RuntimeError("Descărcarea de test nu a mers: " + (_why(errs[-1]) if errs else "fără date") + ".")
+
+
 def _up(seconds=8, threads=3) -> float:
     total = [0]
     stop = time.time() + seconds
     lk = threading.Lock()
     chunk = b"0" * (4 * 1024 * 1024)
+    errs = []
 
     def worker():
         while time.time() < stop:
             try:
-                req = urllib.request.Request(f"{_CF}/__up", data=chunk, method="POST", headers={"Content-Type": "application/octet-stream"})
-                with urllib.request.urlopen(req, timeout=20) as r:
+                with _open(f"{_CF}/__up", data=chunk, timeout=20) as r:
                     r.read()
                 with lk:
                     total[0] += len(chunk)
-            except Exception:
+            except Exception as e:
+                errs.append(e)
+                if not total[0]:
+                    return
                 time.sleep(0.2)
     t0 = time.time()
     ts = [threading.Thread(target=worker, daemon=True) for _ in range(threads)]
     [t.start() for t in ts]
     [t.join(seconds + 25) for t in ts]
+    if not total[0]:
+        raise RuntimeError("Încărcarea de test nu a mers: " + (_why(errs[-1]) if errs else "fără date") + ".")
     return total[0] * 8 / max(0.1, time.time() - t0) / 1e6
 
 
@@ -349,9 +395,14 @@ def speed_start(by: str) -> dict:
         try:
             res["ping"], res["jitter"] = _measure_latency()
             _speed["phase"] = "download"
-            res["down"] = round(_down(), 1)
+            down, res["server"] = _down()
+            res["down"] = round(down, 1)
             _speed["phase"] = "upload"
-            res["up"] = round(_up(), 1)
+            try:
+                res["up"] = round(_up(), 1)
+            except Exception as e:     # descărcarea a mers; arătăm rezultatul și motivul pentru încărcare
+                res["up"] = None
+                res["warn"] = str(e)
         except Exception as e:
             res["error"] = str(e)
         _speed.update(running=False, phase="", result=res)

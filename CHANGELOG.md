@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.24.1
+- Test de viteză: cererile se trimit ca de la un browser (Cloudflare bloca cererile cu identitatea implicită a Python), ping-ul se măsoară prin conexiune TCP, iar dacă Cloudflare nu răspunde, descărcarea se măsoară cu serverele Hetzner sau OVH. Mesajele de eroare spun acum cauza reală (HTTP 403, DNS, firewall, certificat).
+
 ## 1.24.0
 - Aplicație nouă „Rețea” (Securitate și rețea):
   - Plăcile de rețea: stare, viteza legăturii, IPv4/IPv6 (DHCP sau statică), gateway, servere DNS, MAC și MTU, traficul de acum și total, erori și pachete pierdute. Schimbarea serverelor DNS (cu variante gata: Cloudflare, Google, Quad9, automat), activarea/dezactivarea plăcilor secundare (placa principală e protejată) și golirea memoriei DNS.
