@@ -8,6 +8,7 @@ from datetime import datetime
 import psutil
 
 from .config import CONFIG
+from .cpuutil import CpuMeter
 
 
 class Monitor:
@@ -33,7 +34,8 @@ class Monitor:
 
     def _run(self):
         interval = CONFIG["sample_seconds"]
-        psutil.cpu_percent(None)
+        meter = CpuMeter()   # același contor ca Task Manager („% Processor Utility”)
+        self.cpu_source = meter.source
         last_net = psutil.net_io_counters(pernic=True)
         last_disk = psutil.disk_io_counters()
         last_t = time.time()
@@ -41,7 +43,7 @@ class Monitor:
             try:
                 now = time.time()
                 dt = max(now - last_t, 0.001)
-                cpu = psutil.cpu_percent(None)
+                cpu = meter.read()
                 ram = psutil.virtual_memory().percent
                 net = psutil.net_io_counters(pernic=True)
                 nic_rates = {}

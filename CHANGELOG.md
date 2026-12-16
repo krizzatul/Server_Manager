@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.25.1
+- Procesorul se măsoară acum ca în Task Manager: contorul Windows „% Processor Utility”, care ține cont de frecvența reală a procesorului. Înainte panoul folosea „% Processor Time” (doar timpul ocupat), care pe BLADE ieșea cu ~10 puncte mai mult când procesoarele merg sub frecvența de bază (ex. 1,3 GHz din 2,4 GHz).
+
 ## 1.25.0
 - Buton nou de alimentare în bara de sus: repornirea sau oprirea serverului acum, peste un număr de minute sau la o oră anume, cu motiv opțional. Oprirea cere scrierea numelui serverului. După o repornire imediată, pagina se reîncarcă singură când panoul revine.
 - Programarea activă apare în bara de sus („Repornire la 03:00”) și se anulează dintr-un clic; include și repornirile programate din Windows Update.
