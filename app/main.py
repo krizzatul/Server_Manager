@@ -1141,6 +1141,11 @@ async def api_ai_action(request: Request, s=Depends(require_user)):
     _err(Exception("Acțiune necunoscută."))
 
 
+@app.get("/api/ai/log")
+def api_ai_log(lines: int = 300, s=Depends(require_user)):
+    return {"text": ai.log_tail(lines)}
+
+
 @app.get("/api/ai/models")
 def api_ai_models(s=Depends(require_user)):
     return _ai(ai.models)

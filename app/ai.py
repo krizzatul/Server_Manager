@@ -126,6 +126,7 @@ def status() -> dict:
         st["free"] = shutil.disk_usage(p).free
     except Exception:
         pass
+    st.update(compute_info())
     if IS_WINDOWS:
         try:
             st["task"] = bool(_ps(f"[bool](Get-ScheduledTask -TaskName '{TASK}' -ErrorAction SilentlyContinue)", timeout=30))
@@ -653,3 +654,50 @@ def library_tags(name: str) -> list:
         ctx = re.search(r"(\d+K)\s+context", tail)
         out.append({"tag": tag, "size": size.group(1).replace(" ", "") if size else "", "context": ctx.group(1) if ctx else ""})
     return out[:120]
+
+
+
+# ================================================================== jurnal și placa folosită
+def _log_path() -> Path:
+    return AI_DIR / "ollama.log"
+
+
+def log_tail(lines: int = 300) -> str:
+    p = _log_path()
+    if not p.exists():
+        return ""
+    with open(p, "rb") as f:
+        f.seek(0, 2)
+        size = f.tell()
+        f.seek(max(0, size - 400_000))
+        data = f.read().decode("utf-8", "replace")
+    return "\n".join(data.splitlines()[-max(20, min(int(lines), 2000)):])
+
+
+def compute_info() -> dict:
+    """Ce a găsit Ollama la ultima pornire: placa video (CUDA) sau doar procesorul; ce biblioteci CUDA are."""
+    out = {"compute": [], "compute_gpu": None, "libs": []}
+    try:
+        lib = Path(cfg()["install_dir"]) / "lib" / "ollama"
+        out["libs"] = sorted(d.name for d in lib.iterdir() if d.is_dir()) if lib.exists() else []
+    except OSError:
+        pass
+    txt = log_tail(4000)
+    if not txt:
+        return out
+    # ultimul bloc de linii „inference compute” (după ultima pornire)
+    starts = [m.start() for m in re.finditer(r'msg="Listening on', txt)]
+    seg = txt[starts[-1]:] if starts else txt
+    comp = []
+    for line in seg.splitlines():
+        if 'msg="inference compute"' not in line:
+            continue
+        def g(k, line=line):
+            m = re.search(r'\b' + k + r'=(?:"([^"]*)"|(\S+))', line)
+            return "" if not m else (m.group(1) if m.group(1) is not None else m.group(2))
+        comp.append({"library": g("library"), "name": g("name"), "description": g("description"), "compute": g("compute"),
+                     "driver": g("driver"), "total": g("total"), "available": g("available")})
+    if comp:
+        out["compute"] = comp
+        out["compute_gpu"] = any(c["library"].lower().startswith(("cuda", "rocm", "vulkan")) for c in comp)
+    return out

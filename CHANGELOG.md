@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.27.4
+- AI → Ollama: rând nou „Rulează pe” (placa video cu numele și memoria ei, sau „doar procesor”), bibliotecile CUDA incluse în Ollama și un avertisment clar când Ollama nu vede placa video, cu cauza obișnuită (driver NVIDIA sub 551.61 sau, pentru CUDA 13, sub seria 580).
+- AI → Ollama: jurnalul lui Ollama direct în panou, cu filtru „doar placa video și erori”.
+- AI → Modele: modelele încărcate pe procesor în loc de placa video apar cu roșu („pe procesor”); dacă doar o parte e pe placă, se arată procentul rămas pe procesor.
+
 ## 1.27.3
 - AI → Modele: lista „Modele instalate” rămânea la „Se încarcă…” când reveneai pe tab. Reparat.
 - Descărcarea modelelor nu se mai oprește cu „timed out” când Ollama verifică straturile mari (se așteaptă până la 30 de minute între mesaje); dacă legătura se întrerupe totuși, panoul verifică dacă modelul a ajuns complet, iar altfel îți spune să apeși din nou Descarcă (continuă de unde a rămas). Progresul arată stratul mare al modelului, nu fișierele mici de la final.

@@ -2495,7 +2495,7 @@ apps.ai = {
   async load() {
     try { this.st = await api("/api/ai"); } catch (e) { this.st = null; toast(e.message, true); }
     const s = this.st;
-    this.$("#ai_st").innerHTML = s ? `<span class="pill ${s.running ? "ok" : s.installed ? "warn" : "muted"}">${s.running ? "Ollama pornit" : s.installed ? "Ollama oprit" : "neinstalat"}</span>${s.version ? `<div class="muted">v${esc(s.version)}</div>` : ""}` : "";
+    this.$("#ai_st").innerHTML = s ? `<span class="pill ${s.running ? "ok" : s.installed ? "warn" : "muted"}">${s.running ? "Ollama pornit" : s.installed ? "Ollama oprit" : "neinstalat"}</span>${s.version ? `<div class="muted">v${esc(s.version)}</div>` : ""}${s.running && s.compute_gpu === false ? '<div style="margin-top:6px"><span class="pill bad">fără placă video</span></div>' : ""}` : "";
     return s;
   },
   switchTab(k) {
@@ -2673,7 +2673,8 @@ apps.ai = {
     this.$("#ai_ml").innerHTML = d.models.length ? `<table class="tbl"><thead><tr><th>Model</th><th>Mărime</th><th>Parametri</th><th>Cuantizare</th><th>Pe placa video</th><th></th></tr></thead><tbody>${d.models.map((m) => `<tr>
       <td><b>${esc(m.name)}</b>${m.name === this.st.default_model ? ' <span class="pill ok">implicit</span>' : ""}${m.name.split(":")[0] === (this.st.embed_model || "").split(":")[0] ? ' <span class="pill muted">documente</span>' : ""}</td>
       <td>${bytes(m.size)}</td><td>${esc(m.details?.parameter_size || "")}</td><td>${esc(m.details?.quantization_level || "")}</td>
-      <td>${m.loaded ? `<span class="pill ok">încărcat</span> <span class="muted" style="font-size:12px">${bytes(m.loaded.size_vram || 0)} VRAM</span>` : '<span class="muted">—</span>'}</td>
+      <td>${m.loaded ? (m.loaded.size_vram ? `<span class="pill ok">încărcat</span> <span class="muted" style="font-size:12px">${bytes(m.loaded.size_vram)} VRAM${m.loaded.size && m.loaded.size_vram < m.loaded.size * 0.95 ? ` · ${Math.round((1 - m.loaded.size_vram / m.loaded.size) * 100)}% pe procesor` : ""}</span>`
+        : '<span class="pill bad" title="Ollama nu folosește placa video; vezi tab-ul Ollama">pe procesor</span>') : '<span class="muted">—</span>'}</td>
       <td class="actions">${m.loaded ? `<button class="small" data-unload="${esc(m.name)}">Descarcă din placă</button>` : `<button class="small" data-load="${esc(m.name)}">Încarcă</button>`}
         <button class="small" data-mdef="${esc(m.name)}">Implicit</button><button class="small danger" data-mdel="${esc(m.name)}">Șterge</button></td></tr>`).join("")}</tbody></table>
       <div class="hint" style="margin-top:6px">„Încărcat” = modelul stă în memoria plăcii video și răspunde imediat; se descarcă singur după ${esc(this.st.keep_alive)} fără folosire.</div>` : '<div class="empty">Niciun model instalat. Alege unul din recomandări.</div>';
@@ -2791,12 +2792,19 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
         <tr><td>Instalat în</td><td class="mono">${esc(s.install_dir)}</td></tr>
         <tr><td>Modele în</td><td class="mono">${esc(s.models_dir)}${s.free != null ? ` <span class="muted">(${bytes(s.free)} liber)</span>` : ""}</td></tr>
         <tr><td>Ascultă pe</td><td class="mono">127.0.0.1:11434 <span class="muted">(doar local; din rețea doar prin panou, cu cheie)</span></td></tr>
+        ${s.running && s.compute_gpu != null ? `<tr><td>Rulează pe</td><td>${s.compute_gpu ? `<span class="pill ok">placa video</span> ${s.compute.filter((c) => c.library.toLowerCase() !== "cpu").map((c) => `${esc(c.description || c.name)} <span class="muted">(${esc(c.library)}, compute ${esc(c.compute)}, ${esc(c.total)})</span>`).join(", ")}` : '<span class="pill bad">doar procesor</span>'}</td></tr>` : ""}
+        ${s.libs?.length ? `<tr><td>Biblioteci incluse</td><td class="mono" style="font-size:12px">${s.libs.map(esc).join(", ")}</td></tr>` : ""}
         ${s.loaded?.length ? `<tr><td>Încărcate pe placă</td><td>${s.loaded.map((m) => `${esc(m.name)} <span class="muted">${bytes(m.size_vram || 0)}</span>`).join(", ")}</td></tr>` : ""}</tbody></table>
       <div class="toolbar" style="margin-top:10px">
         <button class="primary" data-aiinst ${ins.running ? "disabled" : ""}>${s.installed ? "Actualizează la ultima versiune" : "Instalează Ollama"}</button>
         ${s.installed ? `${s.running ? '<button data-aisvc="restart">Repornește</button><button data-aisvc="stop">Oprește</button>' : '<button data-aisvc="start">Pornește</button>'}<button class="danger" data-aiuninst>Dezinstalează</button>` : ""}</div>
       <div id="ai_ins">${ins.running || ins.error || ins.msg ? this.insHtml(ins) : ""}</div>
+      ${s.running && s.compute_gpu === false ? `<div class="notice" style="margin:10px 0"><b>Ollama nu vede placa video și rulează modelele pe procesor</b> (de zeci de ori mai lent).
+        Cauza obișnuită e driverul NVIDIA prea vechi: Ollama pentru Windows cere cel puțin driverul <b>551.61</b>${s.libs?.length && !s.libs.some((l) => /cuda_v1[12]/.test(l)) && s.libs.some((l) => /cuda_v13/.test(l)) ? ", iar versiunea instalată are doar biblioteci CUDA 13, care cer driver din seria <b>580</b> sau mai nou" : ""}.
+        Instalează un driver mai nou, apoi apasă „Repornește”. Detalii în jurnalul de mai jos.</div>` : ""}
       <div class="hint">Se descarcă arhiva oficială <b>ollama-windows-amd64.zip</b> de la github.com/ollama/ollama (~1–2 GB, include bibliotecile CUDA pentru NVIDIA) și se verifică suma SHA-256 publicată înainte de instalare.</div></div>
+      <div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Jurnalul Ollama <span style="margin-left:auto;display:flex;gap:6px"><label style="font-weight:400;font-size:12.5px"><input type="checkbox" id="ai_lgf"> doar placa video și erori</label><button class="small" id="ai_lgr">Reîncarcă</button></span></h2>
+        <pre class="ai-code" id="ai_lg" style="max-height:320px;font-size:11.5px;white-space:pre-wrap">Se încarcă…</pre></div>
       <div class="box" style="margin-top:12px"><h2>Setări</h2>
         <div class="form-row"><label>Dosar modele</label><input id="ai_md" class="mono" value="${esc(s.cfg.models_dir)}" style="width:340px"></div>
         <div class="form-row"><label>Păstrare în placă</label><div><input id="ai_ka" value="${esc(s.cfg.keep_alive)}" style="width:80px"> <span class="muted">după ultima folosire (ex. 5m, 30m, 2h; -1 = mereu)</span></div></div>
@@ -2808,6 +2816,15 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
       try { await act(() => post("/api/ai", { action: "settings", values }), "Setări salvate."); } catch {}
       this.renderSrv();
     });
+    const loadLog = async () => {
+      const el = this.$("#ai_lg"); if (!el) return;
+      try {
+        let t = (await api("/api/ai/log?lines=400")).text || "(jurnal gol)";
+        if (this.$("#ai_lgf").checked) t = t.split("\n").filter((l) => /inference compute|cuda|nvml|nvcuda|gpu|driver|error|level=WARN|failure|discover/i.test(l)).join("\n") || "(nicio linie despre placa video sau erori)";
+        el.textContent = t; el.scrollTop = el.scrollHeight;
+      } catch (e) { el.textContent = e.message; }
+    };
+    this.$("#ai_lgr").addEventListener("click", loadLog); this.$("#ai_lgf").addEventListener("change", loadLog); loadLog();
     if (ins.running) this.pollInstall();
   },
   insHtml(i) {
