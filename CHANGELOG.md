@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.27.3
+- AI → Modele: lista „Modele instalate” rămânea la „Se încarcă…” când reveneai pe tab. Reparat.
+- Descărcarea modelelor nu se mai oprește cu „timed out” când Ollama verifică straturile mari (se așteaptă până la 30 de minute între mesaje); dacă legătura se întrerupe totuși, panoul verifică dacă modelul a ajuns complet, iar altfel îți spune să apeși din nou Descarcă (continuă de unde a rămas). Progresul arată stratul mare al modelului, nu fișierele mici de la final.
+- Recomandări: adăugat qwen3.5:9b.
+
 ## 1.27.2
 - AI → Documente: colecțiile pot avea acum dosarul lor propriu pe server (biblioteca AI, implicit D:\AI\Documente\<nume>). Din panou creezi subdosare, încarci fișiere (mai multe odată sau trăgându-le cu mouse-ul în listă, până la 200 MB fiecare) și le ștergi; indexarea pornește singură după încărcare.
 - Navigator de fișiere pentru fiecare colecție, cu starea fiecărui document: indexat, de indexat, sărit (ex. scanat, fără text) sau ignorat (alt tip de fișier).

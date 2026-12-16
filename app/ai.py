@@ -35,6 +35,7 @@ _MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-/:]{0,199}$")
 
 # modele potrivite pentru o placă de 16 GB (Tesla T4); utilizatorul poate scrie oricare alt nume din ollama.com/library
 SUGGEST = [
+    {"name": "qwen3.5:9b", "size": "~6 GB", "desc": "Generația nouă Qwen: asistent general, bun în română, cu unelte și gândire; intră complet pe T4."},
     {"name": "qwen3:8b", "size": "5,2 GB", "desc": "General, foarte bun în română, gândește înainte să răspundă; rapid pe T4."},
     {"name": "qwen3:14b", "size": "9,3 GB", "desc": "Mai deștept decât 8b, încă intră complet în cei 16 GB; mai lent."},
     {"name": "gemma3:12b", "size": "8,1 GB", "desc": "Model Google, bun la texte și rezumate; înțelege și imagini."},
@@ -351,7 +352,8 @@ def pull(name: str):
 
     def run():
         try:
-            with _req("/api/pull", {"model": name, "name": name, "stream": True}, timeout=60) as r:
+            # timp mare de așteptare între mesaje: la verificarea straturilor mari Ollama poate tăcea câteva minute
+            with _req("/api/pull", {"model": name, "name": name, "stream": True}, timeout=1800) as r:
                 for line in r:
                     if st["cancel"]:
                         st.update(error="Oprit.", done=True)
@@ -363,7 +365,7 @@ def pull(name: str):
                     if j.get("error"):
                         raise RuntimeError(j["error"])
                     st["status"] = j.get("status", st["status"])
-                    if j.get("total"):
+                    if j.get("total") and j["total"] >= st["total"] * 0.5:     # afișăm stratul mare, nu fișierele mici de la final
                         st["total"], st["completed"] = j["total"], j.get("completed", 0)
             st.update(status="gata", done=True)
         except urllib.error.HTTPError as e:
@@ -373,8 +375,20 @@ def pull(name: str):
                 msg = str(e)
             st.update(error=msg or str(e), done=True)
         except Exception as e:  # noqa: BLE001
-            st.update(error=str(e)[:300], done=True)
+            # dacă legătura s-a întrerupt, verificăm dacă modelul a ajuns totuși complet pe disc
+            if _installed(name):
+                st.update(status="gata", error="", done=True)
+            else:
+                st.update(error=("Descărcarea s-a întrerupt (" + str(e)[:120] + "). Apasă din nou Descarcă: continuă de unde a rămas."), done=True)
     threading.Thread(target=run, daemon=True, name="ollama-pull").start()
+
+
+def _installed(name: str) -> bool:
+    try:
+        names = {m.get("name") or m.get("model") for m in (api("/api/tags", timeout=10).get("models") or [])}
+    except RuntimeError:
+        return False
+    return name in names or (":" not in name and name + ":latest" in names)
 
 
 def cancel_pull(name: str):

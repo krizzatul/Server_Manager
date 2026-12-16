@@ -2615,6 +2615,7 @@ apps.ai = {
           <select id="ai_ls"><option value="">cele mai populare</option><option value="newest">cele mai noi</option></select>
           <span class="muted" style="font-size:12px;margin-left:auto"><span class="lg-fit ok"></span>intră în placă <span class="lg-fit warn"></span>parțial (lent) <span class="lg-fit bad"></span>prea mare</span></div>
         <div id="ai_lib" class="ai-lib"><div class="empty">Se încarcă…</div></div></div></div>`;
+    this.mSig = null; this.sugDone = false;     // pagina e nouă: desenăm din nou lista și recomandările
     this.$("#ai_pull").addEventListener("click", () => this.pull(this.$("#ai_pn").value.trim()));
     let lt; const lib = () => { clearTimeout(lt); lt = setTimeout(() => this.loadLib(), 350); };
     this.$("#ai_lq").addEventListener("input", lib); this.$("#ai_lc").addEventListener("change", lib); this.$("#ai_ls").addEventListener("change", lib);
