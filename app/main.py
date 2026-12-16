@@ -12,10 +12,10 @@ from pathlib import Path
 import psutil
 from starlette.concurrency import run_in_threadpool
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import alerts, ark, disks, geoblock, gpu, geoip, hardware, idrac, memtest, network, perflog, power, ratelimit, shares, trafficlog, winadmin, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
+from . import ai, airag, alerts, ark, disks, geoblock, gpu, geoip, hardware, idrac, memtest, network, perflog, power, ratelimit, shares, trafficlog, winadmin, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
 from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
@@ -84,7 +84,9 @@ async def security_headers(request: Request, call_next):
 # Singurele rute care răspund fără autentificare. Orice altă rută trebuie să ceară sesiune (require_user);
 # testul tests/test_securitate.py și verificarea din aplicația Securitate pică dacă apare una nouă neprotejată.
 PUBLIC_ROUTES = {("GET", "/"), ("GET", "/login"), ("GET", "/favicon.ico"), ("POST", "/api/login"),
-                 ("GET", "/ui/public"), ("GET", "/ui/wallpaper"), ("POST", "/public/oferta")}
+                 ("GET", "/ui/public"), ("GET", "/ui/wallpaper"), ("POST", "/public/oferta"),
+                 # API AI pentru rețeaua locală: are autentificare proprie (cheie API) și acceptă doar adrese din LAN
+                 ("GET", "/ai/v1/{path:path}"), ("POST", "/ai/v1/{path:path}"), ("GET", "/ai/api/{path:path}"), ("POST", "/ai/api/{path:path}")}
 
 
 def route_audit() -> dict:
@@ -1094,6 +1096,196 @@ async def api_power_action(request: Request, s=Depends(require_user)):
 @app.get("/api/gpu")
 def api_gpu(s=Depends(require_user)):
     return gpu.status()
+
+
+# ============================ AI (Ollama) ============================
+def _ai(fn, *a):
+    try:
+        return fn(*a)
+    except (RuntimeError, winops.WinOpsError) as e:
+        _err(e)
+
+
+@app.get("/api/ai")
+def api_ai(s=Depends(require_user)):
+    return {**_ai(ai.status), "cfg": ai.public_cfg()}
+
+
+@app.post("/api/ai")
+async def api_ai_action(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    a = d.get("action")
+    if a == "install":
+        _need_code(s, d)
+        r = _ai(ai.install, s["user"])
+        audit(s["user"], "AI", "instalare/actualizare Ollama", s["ip_now"])
+        return r
+    if a in ("start", "stop", "restart"):
+        if a in ("stop", "restart"):
+            await run_in_threadpool(_ai, ai.stop_service)
+        if a in ("start", "restart"):
+            await run_in_threadpool(_ai, ai.start_service)
+        audit(s["user"], "AI", f"Ollama: {a}", s["ip_now"])
+        return {"ok": True}
+    if a == "uninstall":
+        _need_code(s, d)
+        await run_in_threadpool(_ai, ai.uninstall)
+        audit(s["user"], "AI", "Ollama dezinstalat (modelele au rămas pe disc)", s["ip_now"])
+        return {"ok": True}
+    if a == "settings":
+        if "lan" in d and d["lan"]:
+            _need_code(s, d)
+        ch = await run_in_threadpool(_ai, ai.set_settings, d.get("values") or {})
+        audit(s["user"], "AI", "setări: " + ", ".join(ch), s["ip_now"])
+        return {"ok": True}
+    _err(Exception("Acțiune necunoscută."))
+
+
+@app.get("/api/ai/models")
+def api_ai_models(s=Depends(require_user)):
+    return _ai(ai.models)
+
+
+@app.get("/api/ai/models/show")
+def api_ai_model_show(name: str, s=Depends(require_user)):
+    return _ai(ai.show, name)
+
+
+@app.post("/api/ai/models")
+async def api_ai_models_action(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    a, name = d.get("action"), str(d.get("name", ""))
+    if a == "pull":
+        _ai(ai.pull, name)
+        audit(s["user"], "AI", f"descărcare model {name}", s["ip_now"])
+    elif a == "cancel":
+        ai.cancel_pull(name)
+    elif a == "delete":
+        await run_in_threadpool(_ai, ai.delete, name)
+        audit(s["user"], "AI", f"model șters: {name}", s["ip_now"])
+    elif a in ("load", "unload"):
+        await run_in_threadpool(_ai, ai.load, name, a == "unload")
+    else:
+        _err(Exception("Acțiune necunoscută."))
+    return {"ok": True}
+
+
+@app.post("/api/ai/chat")
+async def api_ai_chat(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    model = _ai(ai.check_name, str(d.get("model", "")))
+    msgs = [{"role": m["role"], "content": str(m.get("content", ""))} for m in (d.get("messages") or [])[-100:]
+            if m.get("role") in ("user", "assistant", "system")]
+    if not msgs:
+        _err(Exception("Mesaj gol."))
+    first = None
+    if d.get("docs"):
+        q = next((m["content"] for m in reversed(msgs) if m["role"] == "user"), "")
+        src = await run_in_threadpool(_ai, airag.search, str(d["docs"]), q, int(d.get("k") or 6))
+        msgs = [{"role": "system", "content": airag.context_prompt(src)}] + msgs
+        first = {"sources": [{k: x[k] for k in ("name", "file", "page", "score", "text")} for x in src]}
+    body = {"model": model, "messages": msgs, "stream": True, "keep_alive": ai.cfg()["keep_alive"]}
+    opts = {}
+    if d.get("temperature") is not None:
+        opts["temperature"] = max(0.0, min(2.0, float(d["temperature"])))
+    if opts:
+        body["options"] = opts
+    if d.get("think") is not None:
+        body["think"] = bool(d["think"])
+    return StreamingResponse(ai.chat_stream(body, first), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@app.get("/api/ai/chats")
+def api_ai_chats(s=Depends(require_user)):
+    return ai.chats(s["user"])
+
+
+@app.post("/api/ai/chats")
+async def api_ai_chats_save(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    if d.get("action") == "delete":
+        ai.delete_chat(s["user"], str(d.get("id", "")))
+        return {"ok": True}
+    return ai.save_chat(s["user"], d.get("chat") or {})
+
+
+@app.post("/api/ai/keys")
+async def api_ai_keys(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    if d.get("action") == "create":
+        _need_code(s, d)
+        raw = ai.key_create(str(d.get("name", "")))
+        audit(s["user"], "AI", f"cheie API creată: {d.get('name', '')}", s["ip_now"])
+        return {"ok": True, "key": raw}
+    if d.get("action") == "delete":
+        ai.key_delete(str(d.get("id", "")))
+        audit(s["user"], "AI", f"cheie API ștearsă: {d.get('id', '')}", s["ip_now"])
+        return {"ok": True}
+    _err(Exception("Acțiune necunoscută."))
+
+
+@app.get("/api/ai/docs")
+def api_ai_docs(s=Depends(require_user)):
+    return airag.collections()
+
+
+@app.post("/api/ai/docs")
+async def api_ai_docs_action(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    a, cid = d.get("action"), str(d.get("id", ""))
+    if a == "create":
+        m = _ai(airag.create, str(d.get("name", "")), list(d.get("folders") or []))
+        audit(s["user"], "AI", f"colecție de documente: {m['name']}", s["ip_now"])
+        _ai(airag.index, m["id"])
+        return {"ok": True, "id": m["id"]}
+    if a == "update":
+        _ai(airag.update, cid, d.get("name"), d.get("folders"))
+    elif a == "index":
+        _ai(airag.index, cid, bool(d.get("full")))
+    elif a == "cancel":
+        airag.cancel(cid)
+    elif a == "delete":
+        _ai(airag.delete, cid)
+        audit(s["user"], "AI", f"colecție ștearsă: {cid}", s["ip_now"])
+    elif a == "skipped":
+        return _ai(airag.skipped_files, cid)
+    elif a == "search":
+        return await run_in_threadpool(_ai, airag.search, cid, str(d.get("q", "")), 8)
+    else:
+        _err(Exception("Acțiune necunoscută."))
+    return {"ok": True}
+
+
+async def _ai_lan(request: Request, kind: str, path: str):
+    ip = auth.client_ip(request)
+    c = ai.cfg()
+    if not c["lan"]:
+        return JSONResponse({"error": "Accesul AI din rețea e oprit din panou."}, status_code=403)
+    if not ai.lan_ip(ip):
+        return JSONResponse({"error": "Accesul AI e permis doar din rețeaua locală."}, status_code=403)
+    raw = (request.headers.get("authorization") or "").removeprefix("Bearer ").strip() or request.headers.get("x-api-key", "")
+    if not ai.check_key(raw, ip):
+        return JSONResponse({"error": "Cheie API lipsă sau greșită."}, status_code=401)
+    allowed = ai.ALLOWED_V1 if kind == "v1" else ai.ALLOWED_NATIVE
+    if (request.method, path.strip("/")) not in allowed:
+        return JSONResponse({"error": "Operație nepermisă prin acces din rețea."}, status_code=403)
+    body = await request.body()
+    if len(body) > 20 * 1024 * 1024:
+        return JSONResponse({"error": "Cerere prea mare."}, status_code=413)
+    target = ("/v1/" if kind == "v1" else "/api/") + path.strip("/")
+    status_, ctype, gen = await run_in_threadpool(ai.proxy, request.method, target, body)
+    return StreamingResponse(gen, status_code=status_, media_type=ctype, headers={"Cache-Control": "no-store"})
+
+
+@app.api_route("/ai/v1/{path:path}", methods=["GET", "POST"])
+async def ai_lan_v1(path: str, request: Request):
+    return await _ai_lan(request, "v1", path)
+
+
+@app.api_route("/ai/api/{path:path}", methods=["GET", "POST"])
+async def ai_lan_native(path: str, request: Request):
+    return await _ai_lan(request, "native", path)
 
 
 @app.get("/api/hardware")

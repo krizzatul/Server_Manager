@@ -97,6 +97,7 @@ const ICONS = {
   ark: ["#8bc34a", "#33691e", `<ellipse cx="32" cy="42" rx="10" ry="9" fill="#fff"/><ellipse cx="18.5" cy="27" rx="4.6" ry="8" transform="rotate(-28 18.5 27)" fill="#fff"/><ellipse cx="32" cy="19.5" rx="4.6" ry="8.5" fill="#fff"/><ellipse cx="45.5" cy="27" rx="4.6" ry="8" transform="rotate(28 45.5 27)" fill="#fff"/>`],
   taskuri: ["#2a2a2e", "#0e0e10", `<rect x="13" y="15" width="38" height="36" rx="5" fill="none" stroke="#e8e8ea" stroke-width="3.5"/><path d="M13 25h38" stroke="#e8e8ea" stroke-width="3.5"/><path d="M22 11v8M42 11v8" stroke="#e8e8ea" stroke-width="3.5" stroke-linecap="round"/><circle cx="40" cy="39" r="9" fill="#e3262d"/><path d="M40 34v5.5l3.5 2" stroke="#fff" stroke-width="2.4" stroke-linecap="round" fill="none"/>`],
   conturi: ["#2a2a2e", "#0e0e10", `<circle cx="27" cy="24" r="8" fill="#e8e8ea"/><path d="M12 49c0-9 6.5-14 15-14s15 5 15 14z" fill="#e8e8ea"/><circle cx="44" cy="22" r="6" fill="#e3262d"/><path d="M36 37c2-2 4.5-3 8-3 6.5 0 10 4 10 11h-11" fill="#e3262d"/>`],
+  ai: ["#2a2a2e", "#0e0e10", `<rect x="14" y="14" width="36" height="36" rx="8" fill="#e8e8ea"/><circle cx="26" cy="30" r="4" fill="#e3262d"/><circle cx="38" cy="30" r="4" fill="#e3262d"/><path d="M25 40h14" stroke="#2a2a2e" stroke-width="3" stroke-linecap="round"/><path d="M32 6v8M20 50v6M44 50v6" stroke="#e8e8ea" stroke-width="3" stroke-linecap="round"/>`],
   gpu: ["#2a2a2e", "#0e0e10", `<rect x="8" y="18" width="48" height="26" rx="3" fill="#e8e8ea"/><path d="M14 22v18M19 22v18M24 22v18M29 22v18M34 22v18" stroke="#9a9aa0" stroke-width="2"/><rect x="40" y="24" width="12" height="14" rx="2" fill="#e3262d"/><path d="M14 44v5h30v-5" fill="#e3262d"/>`],
   retea: ["#2a2a2e", "#0e0e10", `<rect x="18" y="12" width="28" height="30" rx="4" fill="#e8e8ea"/><rect x="24" y="18" width="16" height="10" rx="1" fill="#2a2a2e"/><path d="M27 18v5M31 18v5M35 18v5" stroke="#e3262d" stroke-width="2"/><path d="M32 42v14" stroke="#e3262d" stroke-width="5" stroke-linecap="round"/>`],
   discuri: ["#2a2a2e", "#0e0e10", `<rect x="12" y="14" width="40" height="36" rx="6" fill="#e8e8ea"/><circle cx="32" cy="30" r="10" fill="#9a9aa0"/><circle cx="32" cy="30" r="3" fill="#e3262d"/><rect x="18" y="44" width="28" height="3" rx="1.5" fill="#e3262d"/>`],
@@ -112,7 +113,7 @@ const ICONS = {
   jurnal: ["#8a97ab", "#566378", `<rect x="16" y="11" width="32" height="42" rx="4" fill="#fff"/><rect x="22" y="20" width="20" height="3.5" rx="1.75" fill="#7b889c"/><rect x="22" y="28" width="20" height="3.5" rx="1.75" fill="#7b889c"/><rect x="22" y="36" width="14" height="3.5" rx="1.75" fill="#7b889c"/>`],
 };
 // pictogramele aplicațiilor sunt imagini (PNG); cele SVG din ICONS rămân doar ca rezervă
-const ICON_IMG = Object.fromEntries(["monitor", "hw", "idrac", "wu", "procese", "servicii", "jurnal", "securitate", "firewall", "trafic", "fisiere", "backup", "site", "bd", "ark", "setari", "taskuri", "conturi", "umbre", "partajari", "discuri", "retea", "gpu"].map((n) => [n, `/static/icons/app-${n}.png`]));
+const ICON_IMG = Object.fromEntries(["monitor", "hw", "idrac", "wu", "procese", "servicii", "jurnal", "securitate", "firewall", "trafic", "fisiere", "backup", "site", "bd", "ark", "setari", "taskuri", "conturi", "umbre", "partajari", "discuri", "retea", "gpu", "ai"].map((n) => [n, `/static/icons/app-${n}.png`]));
 function icon(name, cls = "") {
   if (ICON_IMG[name]) return `<img class="${cls} ico" src="${ICON_IMG[name]}" alt="" draggable="false">`;
   const [a, b, g] = ICONS[name];
@@ -344,6 +345,7 @@ const GROUPS = [
   { id: "date", title: "Date", apps: ["fisiere", "discuri", "backup", "umbre", "partajari"] },
   { id: "web", title: "Web", apps: ["site", "bd"] },
   { id: "aplicatii", title: "Aplicații", apps: ["ark"], folder: true },
+  { id: "ai", title: "AI", apps: ["ai"] },
   { id: "panou", title: "Panou", apps: ["setari"] },
 ];
 // pe desktop: grupurile cu mai multe aplicații (sau marcate folder) devin „dosare”, celelalte rămân pictograme
@@ -2453,6 +2455,349 @@ apps.gpu = {
       if (h.length > 1) drawChart(this.$("#gc" + i), [{ data: h.map((x) => x[2]), color: "#76b900" }, { data: h.map((x) => x[1]), color: "#e0453a", nofill: true },
         { data: h.map((x) => (x[4] == null ? null : (x[4] / pl) * 100)), color: "#e39a12", nofill: true, dash: [4, 3] }], { max: 100, fmt: (v) => v.toFixed(0) });
     }
+  },
+};
+
+// ============================================================ APLICAȚIE: AI (Ollama)
+function mdLite(src) {
+  // markdown simplu și sigur: totul e escapat, apoi refacem câteva forme (cod, titluri, liste, aldine, citări)
+  const parts = String(src || "").split(/```/);
+  return parts.map((p, i) => {
+    if (i % 2) { const nl = p.indexOf("\n"); const code = nl >= 0 ? p.slice(nl + 1) : p; return `<pre class="ai-code"><code>${esc(code.replace(/\n$/, ""))}</code></pre>`; }
+    let h = esc(p);
+    h = h.replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>");
+    h = h.replace(/^#{1,6} (.+)$/gm, "<b class='ai-h'>$1</b>");
+    h = h.replace(/(?:^|\n)((?:[-*] .+(?:\n|$))+)/g, (m, b) => "\n<ul>" + b.trim().split("\n").map((l) => `<li>${l.replace(/^[-*] /, "")}</li>`).join("") + "</ul>");
+    h = h.replace(/(?:^|\n)((?:\d+\. .+(?:\n|$))+)/g, (m, b) => "\n<ol>" + b.trim().split("\n").map((l) => `<li>${l.replace(/^\d+\. /, "")}</li>`).join("") + "</ol>");
+    h = h.replace(/\[(\d{1,2})\]/g, "<sup class='cite' data-cite='$1'>[$1]</sup>");
+    return h.replace(/\n{2,}/g, "<br><br>").replace(/\n/g, "<br>");
+  }).join("");
+}
+function infoBox(title, body, btn = "Închide") {
+  const m = modal(title, body, `<button data-x="no">${esc(btn)}</button>`);
+  m.addEventListener("click", (e) => {
+    if (e.target.dataset.x === "no") m.remove();
+    const c = e.target.closest("[data-copy]"); if (c) { navigator.clipboard?.writeText(c.dataset.copy); toast("Copiat."); }
+  });
+  return m;
+}
+apps.ai = {
+  title: "AI", icon: "ai", w: 1250, h: 780, tab: "chat",
+  tabs: [["chat", "Chat"], ["models", "Modele"], ["docs", "Documente"], ["lan", "Acces din rețea"], ["srv", "Ollama"]],
+  init() {
+    this.root.classList.add("split");
+    this.root.innerHTML = `<div class="side"><div class="sh">AI local</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}<div id="ai_st" class="ai-st"></div></div><div class="content" id="body" style="display:flex;flex-direction:column;min-height:0"></div>`;
+    this.root.querySelector(".side").addEventListener("click", (e) => { const t = e.target.closest("[data-tab]"); if (t) this.switchTab(t.dataset.tab); });
+    this.root.addEventListener("click", (e) => this.onClick(e));
+    this.chat = null; this.chats = [];
+    this.load().then(() => this.switchTab(this.st?.running ? "chat" : "srv"));
+  },
+  async load() {
+    try { this.st = await api("/api/ai"); } catch (e) { this.st = null; toast(e.message, true); }
+    const s = this.st;
+    this.$("#ai_st").innerHTML = s ? `<span class="pill ${s.running ? "ok" : s.installed ? "warn" : "muted"}">${s.running ? "Ollama pornit" : s.installed ? "Ollama oprit" : "neinstalat"}</span>${s.version ? `<div class="muted">v${esc(s.version)}</div>` : ""}` : "";
+    return s;
+  },
+  switchTab(k) {
+    this.tab = k; clearInterval(this.timer);
+    this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
+    ({ chat: () => this.renderChat(), models: () => this.renderModels(), docs: () => this.renderDocs(), lan: () => this.renderLan(), srv: () => this.renderSrv() })[k]();
+  },
+  needRun() {
+    if (this.st?.running) return false;
+    this.$("#body").innerHTML = `${notWin()}<div class="empty">${this.st?.installed ? "Ollama e instalat, dar nu rulează." : "Ollama nu e instalat încă."}<br><button class="primary" data-tab-go="srv" style="margin-top:10px">Mergi la Ollama</button></div>`;
+    return true;
+  },
+  // ---------------------------------------------------------------- CHAT
+  async renderChat() {
+    if (this.needRun()) return;
+    let mods = [], cols = [];
+    try { [mods, cols, this.chats] = await Promise.all([api("/api/ai/models").then((d) => d.models), api("/api/ai/docs"), api("/api/ai/chats")]); } catch (e) { toast(e.message, true); }
+    const chatModels = mods.filter((m) => !/embed|bge-|e5-|minilm/i.test(m.name));
+    this.cols = cols;
+    if (!chatModels.length) { this.$("#body").innerHTML = `<div class="empty">Nu ai niciun model de chat descărcat.<br><button class="primary" data-tab-go="models" style="margin-top:10px">Descarcă un model</button></div>`; return; }
+    const def = this.chat?.model || this.st.default_model || chatModels[0].name;
+    this.$("#body").innerHTML = `<div class="ai-chat">
+      <div class="ai-list"><button class="primary" data-newchat style="width:100%">+ Conversație nouă</button><div id="ai_cl"></div></div>
+      <div class="ai-main">
+        <div class="toolbar" style="margin:0 0 8px"><select id="ai_m" title="Model">${chatModels.map((m) => `<option ${m.name === def ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>
+          <select id="ai_d" title="Răspunde din documente"><option value="">fără documente</option>${cols.filter((c) => c.chunks).map((c) => `<option value="${c.id}">📁 ${esc(c.name)} (${c.docs} doc.)</option>`).join("")}</select>
+          <label title="Modelele care gândesc (ex. qwen3) arată raționamentul înainte de răspuns"><input type="checkbox" id="ai_th" checked> gândire</label>
+          <span class="muted" id="ai_info" style="margin-left:auto;font-size:12px"></span></div>
+        <div class="ai-msgs" id="ai_msgs"></div>
+        <div class="ai-input"><textarea id="ai_q" rows="3" placeholder="Scrie un mesaj… (Enter trimite, Shift+Enter rând nou)"></textarea>
+          <div style="display:flex;flex-direction:column;gap:6px"><button class="primary" id="ai_send">Trimite</button><button id="ai_stop" disabled>Oprește</button></div></div>
+      </div></div>`;
+    if (this.chat) { this.$("#ai_d").value = this.chat.docs || ""; }
+    this.drawChats(); this.drawMsgs();
+    const q = this.$("#ai_q");
+    q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); this.send(); } });
+    this.$("#ai_send").addEventListener("click", () => this.send());
+    this.$("#ai_stop").addEventListener("click", () => this.abort?.abort());
+    q.focus();
+  },
+  drawChats() {
+    const el = this.$("#ai_cl"); if (!el) return;
+    el.innerHTML = this.chats.map((c) => `<div class="ai-ci ${this.chat?.id === c.id ? "on" : ""}" data-chat="${c.id}"><div class="t">${esc(c.title)}</div><div class="muted">${esc(c.model)} · ${new Date(c.updated * 1000).toLocaleDateString("ro-RO")}</div><button class="small ai-del" data-delchat="${c.id}" title="Șterge">✕</button></div>`).join("") || '<p class="muted" style="font-size:12.5px">Nicio conversație salvată.</p>';
+  },
+  drawMsgs(live) {
+    const el = this.$("#ai_msgs"); if (!el) return;
+    const msgs = this.chat?.messages || [];
+    if (!msgs.length) { el.innerHTML = `<div class="empty" style="margin-top:60px">Începe o conversație.<br><span class="muted" style="font-size:12.5px">Totul rulează pe BLADE, pe placa video; nimic nu pleacă din server.</span></div>`; return; }
+    el.innerHTML = msgs.map((m, i) => {
+      let body = m.content || "", think = m.thinking || "";
+      const tm = body.match(/^\s*<think>([\s\S]*?)(<\/think>|$)/);
+      if (tm) { think = think || tm[1]; body = body.slice(tm[0].length); }
+      const src = m.sources?.length ? `<div class="ai-src">${m.sources.map((s, j) => `<span class="pill muted" data-src="${i}:${j}" title="${esc(s.file)}">[${j + 1}] ${esc(s.name)}${s.page ? ` p.${s.page}` : ""}</span>`).join(" ")}</div>` : "";
+      return `<div class="ai-msg ${m.role}">${m.role === "assistant" && think ? `<details class="ai-think" ${live && i === msgs.length - 1 && !body ? "open" : ""}><summary>Raționament</summary>${esc(think).replace(/\n/g, "<br>")}</details>` : ""}
+        <div class="ai-bubble">${m.role === "user" ? esc(body).replace(/\n/g, "<br>") : mdLite(body) || (live && i === msgs.length - 1 ? '<span class="ai-dots">…</span>' : "")}</div>${src}
+        ${m.role === "assistant" && m.stats ? `<div class="muted ai-stats">${esc(m.stats)}</div>` : ""}</div>`;
+    }).join("");
+    el.scrollTop = el.scrollHeight;
+  },
+  async send() {
+    const q = this.$("#ai_q"), text = q.value.trim();
+    if (!text || this.busy) return;
+    const model = this.$("#ai_m").value, docs = this.$("#ai_d").value;
+    this.chat = this.chat || { id: "", title: text.slice(0, 60), model, docs, messages: [] };
+    this.chat.model = model; this.chat.docs = docs;
+    this.chat.messages.push({ role: "user", content: text });
+    const ans = { role: "assistant", content: "", thinking: "" };
+    this.chat.messages.push(ans);
+    q.value = ""; this.busy = true; this.$("#ai_send").disabled = true; this.$("#ai_stop").disabled = false;
+    this.drawMsgs(true);
+    this.abort = new AbortController();
+    const t0 = Date.now();
+    try {
+      const r = await fetch("/api/ai/chat", { method: "POST", signal: this.abort.signal, headers: { "X-SM-Request": "1", "Content-Type": "application/json" },
+        body: JSON.stringify({ model, docs, think: this.$("#ai_th").checked, messages: this.chat.messages.slice(0, -1).map((m) => ({ role: m.role, content: m.content })) }) });
+      if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.detail || `Eroare ${r.status}`); }
+      const rd = r.body.getReader(), dec = new TextDecoder();
+      let buf = "", last = 0;
+      for (;;) {
+        const { value, done } = await rd.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+          if (!line) continue;
+          let j; try { j = JSON.parse(line); } catch { continue; }
+          if (j.error) throw new Error(j.error);
+          if (j.sources) ans.sources = j.sources;
+          if (j.message) { ans.content += j.message.content || ""; ans.thinking += j.message.thinking || ""; }
+          if (j.done) {
+            const tps = j.eval_count && j.eval_duration ? (j.eval_count / (j.eval_duration / 1e9)).toFixed(1) : null;
+            ans.stats = `${model} · ${((Date.now() - t0) / 1000).toFixed(1)} s${tps ? ` · ${tps} token/s` : ""}`;
+          }
+        }
+        if (Date.now() - last > 80) { this.drawMsgs(true); last = Date.now(); }
+      }
+    } catch (e) {
+      if (e.name === "AbortError") ans.content += "\n\n_(oprit)_"; else ans.content += (ans.content ? "\n\n" : "") + "⚠ " + e.message;
+    }
+    this.busy = false;
+    const send = this.$("#ai_send"); if (send) { send.disabled = false; this.$("#ai_stop").disabled = true; }
+    this.drawMsgs();
+    try { const saved = await post("/api/ai/chats", { chat: this.chat }); this.chat.id = saved.id; this.chats = await api("/api/ai/chats"); this.drawChats(); } catch {}
+  },
+  // ---------------------------------------------------------------- MODELE
+  async renderModels() {
+    if (this.needRun()) return;
+    this.$("#body").innerHTML = `<div style="overflow:auto">
+      <div class="box"><h2>Descarcă un model</h2><div class="toolbar" style="margin:0"><input id="ai_pn" placeholder="nume din ollama.com/library, ex. qwen3:8b" style="width:320px"><button class="primary" id="ai_pull">Descarcă</button>
+        <span class="muted" id="ai_free" style="margin-left:auto"></span></div><div id="ai_pulls"></div>
+        <div class="ai-sug" id="ai_sug"></div></div>
+      <div class="box" style="margin-top:12px"><h2>Modele instalate</h2><div id="ai_ml"><div class="empty">Se încarcă…</div></div></div></div>`;
+    this.$("#ai_pull").addEventListener("click", () => this.pull(this.$("#ai_pn").value.trim()));
+    await this.loadModels();
+    this.timer = setInterval(() => this.loadModels(true), 2000);
+  },
+  async loadModels(quiet) {
+    let d; try { d = await api("/api/ai/models"); } catch (e) { if (!quiet) toast(e.message, true); return; }
+    if (this.tab !== "models") return clearInterval(this.timer);
+    const inst = new Set(d.models.map((m) => m.name));
+    this.$("#ai_free").textContent = this.st?.free != null ? `liber pe discul modelelor: ${bytes(this.st.free)}` : "";
+    const pulls = Object.entries(d.pulls).filter(([n, p]) => !p.done || p.error);
+    this.$("#ai_pulls").innerHTML = pulls.map(([n, p]) => `<div class="ai-pull"><b>${esc(n)}</b> <span class="muted">${esc(p.error || p.status)}</span>
+      ${p.total ? `<div class="bar"><div style="width:${(p.completed / p.total) * 100}%"></div></div><span class="muted" style="font-size:12px">${bytes(p.completed)} din ${bytes(p.total)}</span>` : ""}
+      ${p.done ? "" : `<button class="small" data-cancelpull="${esc(n)}">Oprește</button>`}</div>`).join("");
+    if (!this.sugDone) {
+      this.$("#ai_sug").innerHTML = `<p class="muted" style="margin:10px 0 0;grid-column:1/-1">Recomandate pentru Tesla T4 (16 GB):</p>` + d.suggest.map((s) => `<div class="ai-sc"><div><b>${esc(s.name)}</b> <span class="muted">${esc(s.size)}</span>${s.embed ? ' <span class="pill muted">documente</span>' : ""}<div class="muted" style="font-size:12.5px">${esc(s.desc)}</div></div>
+        <button class="small" data-pullsug="${esc(s.name)}" ${inst.has(s.name) || inst.has(s.name + ":latest") ? 'disabled title="instalat"' : ""}>${inst.has(s.name) || inst.has(s.name + ":latest") ? "instalat" : "Descarcă"}</button></div>`).join("");
+      this.sugDone = !pulls.length;
+    }
+    const sig = JSON.stringify(d.models.map((m) => [m.name, !!m.loaded]));
+    if (sig === this.mSig) return; this.mSig = sig; this.sugDone = false;
+    this.$("#ai_ml").innerHTML = d.models.length ? `<table class="tbl"><thead><tr><th>Model</th><th>Mărime</th><th>Parametri</th><th>Cuantizare</th><th>Pe placa video</th><th></th></tr></thead><tbody>${d.models.map((m) => `<tr>
+      <td><b>${esc(m.name)}</b>${m.name === this.st.default_model ? ' <span class="pill ok">implicit</span>' : ""}${m.name.split(":")[0] === (this.st.embed_model || "").split(":")[0] ? ' <span class="pill muted">documente</span>' : ""}</td>
+      <td>${bytes(m.size)}</td><td>${esc(m.details?.parameter_size || "")}</td><td>${esc(m.details?.quantization_level || "")}</td>
+      <td>${m.loaded ? `<span class="pill ok">încărcat</span> <span class="muted" style="font-size:12px">${bytes(m.loaded.size_vram || 0)} VRAM</span>` : '<span class="muted">—</span>'}</td>
+      <td class="actions">${m.loaded ? `<button class="small" data-unload="${esc(m.name)}">Descarcă din placă</button>` : `<button class="small" data-load="${esc(m.name)}">Încarcă</button>`}
+        <button class="small" data-mdef="${esc(m.name)}">Implicit</button><button class="small danger" data-mdel="${esc(m.name)}">Șterge</button></td></tr>`).join("")}</tbody></table>
+      <div class="hint" style="margin-top:6px">„Încărcat” = modelul stă în memoria plăcii video și răspunde imediat; se descarcă singur după ${esc(this.st.keep_alive)} fără folosire.</div>` : '<div class="empty">Niciun model instalat. Alege unul din recomandări.</div>';
+  },
+  async pull(n) {
+    if (!n) return toast("Scrie numele modelului.", true);
+    try { await post("/api/ai/models", { action: "pull", name: n }); toast(`Se descarcă ${n}…`); this.sugDone = false; this.loadModels(); } catch (e) { toast(e.message, true); }
+  },
+  // ---------------------------------------------------------------- DOCUMENTE
+  async renderDocs() {
+    if (this.needRun()) return;
+    this.$("#body").innerHTML = `<div style="overflow:auto"><div class="notice info" style="margin-bottom:10px">Alege dosare de pe server; panoul citește textul din PDF, Word (.docx), .txt, .md, .csv, .html, îl indexează cu modelul <b>${esc(this.st.embed_model)}</b> și apoi poți pune întrebări pe ele în Chat (alegi colecția din lista „fără documente”). Documentele scanate (fără text) sunt sărite. Totul rămâne pe server.</div>
+      <div class="toolbar"><button class="primary" data-newcol>Colecție nouă</button></div><div id="ai_cols"><div class="empty">Se încarcă…</div></div></div>`;
+    await this.loadDocs();
+    this.timer = setInterval(() => this.loadDocs(), 2000);
+  },
+  async loadDocs() {
+    let cols; try { cols = await api("/api/ai/docs"); } catch (e) { return; }
+    if (this.tab !== "docs") return clearInterval(this.timer);
+    this.$("#ai_cols").innerHTML = cols.map((c) => {
+      const j = c.job || {};
+      return `<div class="box" style="margin-bottom:10px"><h2 style="display:flex;gap:10px;align-items:center">📁 ${esc(c.name)}
+        <span class="muted" style="font-weight:400;font-size:12.5px">${c.docs} documente · ${c.chunks} fragmente${c.skipped ? ` · <a data-skipped="${c.id}" style="cursor:pointer">${c.skipped} sărite</a>` : ""}${c.indexed ? ` · indexat ${new Date(c.indexed * 1000).toLocaleString("ro-RO")}` : ""}</span>
+        <span style="margin-left:auto">${j.running ? `<button class="small" data-colcancel="${c.id}">Oprește</button>` : `<button class="small" data-colidx="${c.id}" title="Doar fișierele noi sau modificate">Actualizează</button><button class="small" data-colfull="${c.id}">Reindexează tot</button>`}
+          <button class="small" data-colsearch="${c.id}">Caută…</button><button class="small danger" data-coldel="${c.id}" data-n="${esc(c.name)}">Șterge</button></span></h2>
+        <div class="mono" style="font-size:12px">${c.folders.map(esc).join("<br>")}</div>
+        ${j.running ? `<div style="margin-top:8px"><div class="bar"><div style="width:${j.total ? (j.done / j.total) * 100 : 3}%"></div></div><span class="muted" style="font-size:12px">${j.done}/${j.total || "?"} fișiere · ${esc(j.file || "se pregătește…")}</span></div>` : ""}
+        ${j.error ? `<div class="notice" style="margin-top:8px">${esc(j.error)}</div>` : ""}</div>`;
+    }).join("") || '<div class="empty">Nicio colecție. Creează una din dosarele cu documentele tale (ex. D:\\Lucrari).</div>';
+  },
+  // ---------------------------------------------------------------- ACCES DIN REȚEA
+  async renderLan() {
+    await this.load();
+    const c = this.st.cfg, base = `https://${location.hostname}${location.port ? ":" + location.port : ""}/ai`;
+    this.$("#body").innerHTML = `<div style="overflow:auto"><div class="box"><h2>Acces din rețeaua locală</h2>
+      <label><input type="checkbox" id="ai_lan" ${c.lan ? "checked" : ""}> permite calculatoarelor din birou să folosească modelele de pe BLADE</label>
+      <div class="hint" style="margin-top:6px">Merge doar de pe adrese din rețeaua locală (192.168.x.x), cu o cheie API. Din internet e refuzat chiar dacă cineva are cheia. Prin acest acces se pot doar folosi modelele (chat, completări, embedding, lista modelelor) — nu se pot descărca sau șterge.</div>
+      ${c.lan ? `<table class="tbl" style="margin-top:10px"><tbody>
+        <tr><td>Adresă compatibilă OpenAI</td><td><code class="copy" data-copy="${esc(base)}/v1">${esc(base)}/v1</code></td></tr>
+        <tr><td>Adresă nativă Ollama</td><td><code class="copy" data-copy="${esc(base)}">${esc(base)}</code> <span class="muted">(ex. /api/chat)</span></td></tr></tbody></table>
+        <div class="hint">În programe (LM Studio ca client, Open WebUI, AnythingLLM, Continue în VS Code, scripturi Python) alegi „OpenAI compatible”, pui adresa de mai sus și cheia.</div>` : ""}</div>
+      <div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Chei API <button class="small primary" data-newkey style="margin-left:auto">Cheie nouă</button></h2>
+      ${c.keys.length ? `<table class="tbl"><thead><tr><th>Nume</th><th>Cheie</th><th>Creată</th><th>Ultima folosire</th><th>Cereri</th><th></th></tr></thead><tbody>${c.keys.map((k) => `<tr><td><b>${esc(k.name)}</b></td><td class="mono">${esc(k.prefix)}</td>
+        <td>${new Date(k.created * 1000).toLocaleDateString("ro-RO")}</td><td>${k.last_used ? `${new Date(k.last_used * 1000).toLocaleString("ro-RO")} <span class="muted">${esc(k.last_ip || "")}</span>` : "—"}</td><td>${k.uses || 0}</td>
+        <td class="actions"><button class="small danger" data-delkey="${k.id}" data-n="${esc(k.name)}">Șterge</button></td></tr>`).join("")}</tbody></table>` : '<p class="muted" style="margin:0">Nicio cheie. Fă câte una pentru fiecare calculator sau program, ca să o poți retrage separat.</p>'}</div>
+      ${c.lan && c.keys.length ? `<div class="box" style="margin-top:12px"><h2>Exemplu (PowerShell, de pe alt calculator)</h2><pre class="ai-code"><code>${esc(`$h = @{ Authorization = "Bearer CHEIA_TA" }
+$b = @{ model = "${this.st.default_model || "qwen3:8b"}"; messages = @(@{ role = "user"; content = "Salut!" }) } | ConvertTo-Json -Depth 4
+Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -ContentType "application/json" -Body $b`)}</code></pre></div>` : ""}</div>`;
+    this.$("#ai_lan").addEventListener("change", async (e) => {
+      const on = e.target.checked;
+      const code = on ? await askCode("Pornești accesul la modelele AI din rețeaua locală (doar cu cheie API, doar de pe adrese 192.168.x.x).") : "-";
+      if (!code) { e.target.checked = !on; return; }
+      try { await act(() => post("/api/ai", { action: "settings", lan: on, code, values: { lan: on } }), on ? "Acces din rețea pornit." : "Acces din rețea oprit."); } catch { e.target.checked = !on; }
+      this.renderLan();
+    });
+  },
+  // ---------------------------------------------------------------- OLLAMA (instalare, serviciu, setări)
+  async renderSrv() {
+    await this.load();
+    const s = this.st; if (!s) return;
+    const ins = s.install || {};
+    this.$("#body").innerHTML = `<div style="overflow:auto">${notWin()}<div class="box"><h2>Ollama</h2><table class="tbl"><tbody>
+        <tr><td>Stare</td><td>${s.running ? `<span class="pill ok">pornit</span> versiunea ${esc(s.version)}` : s.installed ? '<span class="pill warn">oprit</span>' : '<span class="pill muted">neinstalat</span>'}</td></tr>
+        <tr><td>Pornire automată</td><td>${s.task ? "da, la pornirea serverului (sarcina „ServerManager-Ollama”, cont SYSTEM)" : "—"}</td></tr>
+        <tr><td>Instalat în</td><td class="mono">${esc(s.install_dir)}</td></tr>
+        <tr><td>Modele în</td><td class="mono">${esc(s.models_dir)}${s.free != null ? ` <span class="muted">(${bytes(s.free)} liber)</span>` : ""}</td></tr>
+        <tr><td>Ascultă pe</td><td class="mono">127.0.0.1:11434 <span class="muted">(doar local; din rețea doar prin panou, cu cheie)</span></td></tr>
+        ${s.loaded?.length ? `<tr><td>Încărcate pe placă</td><td>${s.loaded.map((m) => `${esc(m.name)} <span class="muted">${bytes(m.size_vram || 0)}</span>`).join(", ")}</td></tr>` : ""}</tbody></table>
+      <div class="toolbar" style="margin-top:10px">
+        <button class="primary" data-aiinst ${ins.running ? "disabled" : ""}>${s.installed ? "Actualizează la ultima versiune" : "Instalează Ollama"}</button>
+        ${s.installed ? `${s.running ? '<button data-aisvc="restart">Repornește</button><button data-aisvc="stop">Oprește</button>' : '<button data-aisvc="start">Pornește</button>'}<button class="danger" data-aiuninst>Dezinstalează</button>` : ""}</div>
+      <div id="ai_ins">${ins.running || ins.error || ins.msg ? this.insHtml(ins) : ""}</div>
+      <div class="hint">Se descarcă arhiva oficială <b>ollama-windows-amd64.zip</b> de la github.com/ollama/ollama (~1–2 GB, include bibliotecile CUDA pentru NVIDIA) și se verifică suma SHA-256 publicată înainte de instalare.</div></div>
+      <div class="box" style="margin-top:12px"><h2>Setări</h2>
+        <div class="form-row"><label>Dosar modele</label><input id="ai_md" class="mono" value="${esc(s.cfg.models_dir)}" style="width:340px"></div>
+        <div class="form-row"><label>Păstrare în placă</label><div><input id="ai_ka" value="${esc(s.cfg.keep_alive)}" style="width:80px"> <span class="muted">după ultima folosire (ex. 5m, 30m, 2h; -1 = mereu)</span></div></div>
+        <div class="form-row"><label>Context</label><div><select id="ai_cx">${[4096, 8192, 16384, 32768].map((v) => `<option ${+s.cfg.context === v ? "selected" : ""}>${v}</option>`).join("")}</select> <span class="muted">tokeni (cât text „ține minte” o conversație; mai mult = mai multă memorie video)</span></div></div>
+        <div class="form-row"><label>Model pentru documente</label><input id="ai_em" value="${esc(s.cfg.embed_model)}" style="width:200px"></div>
+        <div class="toolbar"><button class="primary" id="ai_save">Salvează</button><span class="muted">Ollama repornește singur dacă schimbi dosarul, păstrarea sau contextul.</span></div></div></div>`;
+    this.$("#ai_save").addEventListener("click", async () => {
+      const values = { models_dir: this.$("#ai_md").value.trim(), keep_alive: this.$("#ai_ka").value.trim(), context: +this.$("#ai_cx").value, embed_model: this.$("#ai_em").value.trim() };
+      try { await act(() => post("/api/ai", { action: "settings", values }), "Setări salvate."); } catch {}
+      this.renderSrv();
+    });
+    if (ins.running) this.pollInstall();
+  },
+  insHtml(i) {
+    const ph = { check: "Caut ultima versiune pe GitHub…", download: "Se descarcă", extract: "Se dezarhivează…", service: "Se pornește serviciul…", done: "Gata", error: "Eroare" }[i.phase] || i.phase;
+    return `<div style="margin:10px 0">${i.error ? `<div class="notice">${esc(i.error)}</div>` : i.msg && !i.running ? `<div class="notice info">${esc(i.msg)}</div>`
+      : `<b>${esc(ph)}</b> ${esc(i.version || "")}${i.total ? `<div class="bar"><div style="width:${(i.done / i.total) * 100}%"></div></div><span class="muted" style="font-size:12px">${bytes(i.done)} din ${bytes(i.total)}</span>` : ""}`}</div>`;
+  },
+  pollInstall() {
+    clearInterval(this.timer);
+    this.timer = setInterval(async () => {
+      if (this.tab !== "srv") return clearInterval(this.timer);
+      const s = await this.load(); if (!s) return;
+      const el = this.$("#ai_ins"); if (el) el.innerHTML = this.insHtml(s.install);
+      if (!s.install.running) { clearInterval(this.timer); this.renderSrv(); }
+    }, 1000);
+  },
+  // ---------------------------------------------------------------- acțiuni
+  async onClick(e) {
+    const t = (sel) => e.target.closest(sel);
+    if (t("[data-tab-go]")) return this.switchTab(t("[data-tab-go]").dataset.tabGo);
+    if (t("[data-copy]")) { navigator.clipboard?.writeText(t("[data-copy]").dataset.copy); return toast("Copiat."); }
+    if (t("[data-cite]") || t("[data-src]")) {
+      const el = t("[data-src]"); let m, s;
+      if (el) { const [i, j] = el.dataset.src.split(":").map(Number); s = this.chat.messages[i].sources[j]; }
+      else { const msg = t("[data-cite]").closest(".ai-msg"); const idx = [...msg.parentNode.children].indexOf(msg); m = this.chat.messages[idx]; s = m?.sources?.[+t("[data-cite]").dataset.cite - 1]; }
+      if (s) infoBox(`${s.name}${s.page ? `, pagina ${s.page}` : ""}`, `<div class="mono muted" style="font-size:12px;margin-bottom:6px">${esc(s.file)}</div><div style="white-space:pre-wrap;max-height:60vh;overflow:auto">${esc(s.text)}</div>`);
+      return;
+    }
+    if (t("[data-newchat]")) { this.chat = null; this.drawChats(); this.drawMsgs(); return this.$("#ai_q")?.focus(); }
+    if (t("[data-delchat]")) { e.stopPropagation(); const id = t("[data-delchat]").dataset.delchat; try { await post("/api/ai/chats", { action: "delete", id }); } catch {} if (this.chat?.id === id) this.chat = null; this.chats = this.chats.filter((c) => c.id !== id); this.drawChats(); return this.drawMsgs(); }
+    if (t("[data-chat]")) { this.chat = JSON.parse(JSON.stringify(this.chats.find((c) => c.id === t("[data-chat]").dataset.chat))); this.drawChats(); this.drawMsgs(); if (this.$("#ai_m") && this.chat.model) this.$("#ai_m").value = this.chat.model; if (this.$("#ai_d")) this.$("#ai_d").value = this.chat.docs || ""; return; }
+    if (t("[data-pullsug]")) return this.pull(t("[data-pullsug]").dataset.pullsug);
+    if (t("[data-cancelpull]")) { await post("/api/ai/models", { action: "cancel", name: t("[data-cancelpull]").dataset.cancelpull }).catch(() => {}); return; }
+    for (const [attr, action, msg] of [["data-load", "load", "Model încărcat pe placa video."], ["data-unload", "unload", "Model scos din placa video."]]) {
+      if (t(`[${attr}]`)) { const n = t(`[${attr}]`).getAttribute(attr); const b = t(`[${attr}]`); b.disabled = true; b.textContent = "…"; try { await act(() => post("/api/ai/models", { action, name: n }), msg); } catch {} this.mSig = null; return this.loadModels(); }
+    }
+    if (t("[data-mdef]")) { const n = t("[data-mdef]").dataset.mdef; try { await act(() => post("/api/ai", { action: "settings", values: { default_model: n } }), `${n} e modelul implicit.`); } catch {} await this.load(); this.mSig = null; return this.loadModels(); }
+    if (t("[data-mdel]")) { const n = t("[data-mdel]").dataset.mdel; if (!(await confirmBox(`Ștergi modelul <b>${esc(n)}</b> de pe disc?`, "Șterge"))) return; try { await act(() => post("/api/ai/models", { action: "delete", name: n }), "Model șters."); } catch {} this.mSig = null; return this.loadModels(); }
+    if (t("[data-newcol]")) {
+      const m = modal("Colecție nouă de documente", `<div class="form-row"><label>Nume</label><input id="nc_n" placeholder="ex. Dosare cadastru"></div>
+        <div class="form-row"><label>Dosare (unul pe rând)</label><textarea id="nc_f" rows="4" class="mono" placeholder="D:\\Lucrari\\2026"></textarea></div>
+        <div class="hint">Doar dosare din locațiile permise ale aplicației Fișiere. Prima indexare poate dura (câteva secunde pe document, mai mult la PDF-uri mari).</div>`,
+        `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Creează și indexează</button>`);
+      m.addEventListener("click", async (ev) => {
+        const x = ev.target.dataset.x; if (!x) return; if (x === "no") return m.remove();
+        try { await act(() => post("/api/ai/docs", { action: "create", name: $("#nc_n", m).value, folders: $("#nc_f", m).value.split("\n").map((v) => v.trim()).filter(Boolean) }), "Colecție creată; indexarea a pornit."); m.remove(); this.loadDocs(); } catch {}
+      });
+      return;
+    }
+    for (const [attr, action, extra] of [["data-colidx", "index", {}], ["data-colfull", "index", { full: true }], ["data-colcancel", "cancel", {}]]) {
+      if (t(`[${attr}]`)) { try { await act(() => post("/api/ai/docs", { action, id: t(`[${attr}]`).getAttribute(attr), ...extra })); } catch {} return this.loadDocs(); }
+    }
+    if (t("[data-coldel]")) { const b = t("[data-coldel]"); if (!(await confirmBox(`Ștergi colecția <b>${esc(b.dataset.n)}</b>? Se șterge doar indexul; documentele tale rămân neatinse.`, "Șterge"))) return; try { await act(() => post("/api/ai/docs", { action: "delete", id: b.dataset.coldel }), "Colecție ștearsă."); } catch {} return this.loadDocs(); }
+    if (t("[data-skipped]")) { const r = await post("/api/ai/docs", { action: "skipped", id: t("[data-skipped]").dataset.skipped }).catch(() => []); infoBox("Fișiere sărite", `<table class="tbl"><tbody>${r.map((x) => `<tr><td class="mono" style="font-size:12px">${esc(x.file)}</td><td class="muted">${esc(x.note)}</td></tr>`).join("")}</tbody></table>`); return; }
+    if (t("[data-colsearch]")) {
+      const id = t("[data-colsearch]").dataset.colsearch;
+      const m = modal("Caută în documente", `<div class="toolbar" style="margin:0"><input id="cs_q" style="flex:1" placeholder="ce cauți, în cuvintele tale"><button class="primary" id="cs_go">Caută</button></div><div id="cs_r" style="max-height:60vh;overflow:auto;margin-top:8px"></div>`, `<button data-x="no">Închide</button>`, "share-ed");
+      const go = async () => { $("#cs_r", m).innerHTML = '<span class="muted">Se caută…</span>'; try { const r = await post("/api/ai/docs", { action: "search", id, q: $("#cs_q", m).value }); $("#cs_r", m).innerHTML = r.map((x) => `<div class="box" style="margin-bottom:6px"><b>${esc(x.name)}</b>${x.page ? ` p.${x.page}` : ""} <span class="muted">potrivire ${(x.score * 100).toFixed(0)}%</span><div style="font-size:12.5px;white-space:pre-wrap">${esc(x.text.slice(0, 600))}${x.text.length > 600 ? "…" : ""}</div></div>`).join(""); } catch (err) { $("#cs_r", m).innerHTML = `<div class="notice">${esc(err.message)}</div>`; } };
+      $("#cs_go", m).addEventListener("click", go); $("#cs_q", m).addEventListener("keydown", (ev) => ev.key === "Enter" && go());
+      m.addEventListener("click", (ev) => ev.target.dataset.x === "no" && m.remove()); $("#cs_q", m).focus();
+      return;
+    }
+    if (t("[data-newkey]")) {
+      const v = await new Promise((res) => { const m = modal("Cheie API nouă", `<div class="form-row"><label>Pentru</label><input id="nk_n" placeholder="ex. PC birou, Open WebUI"></div>`, `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Creează</button>`);
+        m.addEventListener("click", (ev) => { const x = ev.target.dataset.x; if (!x) return; const n = $("#nk_n", m).value; m.remove(); res(x === "yes" ? n : null); }); setTimeout(() => $("#nk_n", m)?.focus(), 50); });
+      if (v == null) return;
+      const code = await askCode(`Creezi o cheie API pentru modelele AI: <b>${esc(v || "cheie")}</b>.`); if (!code) return;
+      try { const r = await post("/api/ai/keys", { action: "create", name: v, code });
+        infoBox("Cheia ta API", `<div class="notice warn">Copiaz-o acum: din motive de siguranță panoul păstrează doar o amprentă a ei și <b>nu o mai poate afișa</b>.</div><code class="copy mono" data-copy="${esc(r.key)}" style="display:block;padding:10px;font-size:13px;word-break:break-all">${esc(r.key)}</code>`, "Am copiat-o");
+      } catch (err) { toast(err.message, true); }
+      return this.renderLan();
+    }
+    if (t("[data-delkey]")) { const b = t("[data-delkey]"); if (!(await confirmBox(`Ștergi cheia <b>${esc(b.dataset.n)}</b>? Programele care o folosesc nu vor mai avea acces.`, "Șterge"))) return; try { await act(() => post("/api/ai/keys", { action: "delete", id: b.dataset.delkey }), "Cheie ștearsă."); } catch {} return this.renderLan(); }
+    if (t("[data-aiinst]")) {
+      const code = await askCode(this.st.installed ? "Actualizezi Ollama la ultima versiune de pe GitHub. Modelele rămân; Ollama repornește." : "Instalezi Ollama (arhiva oficială de pe GitHub, verificată SHA-256) și îl pornești automat la pornirea serverului.");
+      if (!code) return;
+      try { await post("/api/ai", { action: "install", code }); this.pollInstall(); this.renderSrv(); } catch (err) { toast(err.message, true); }
+      return;
+    }
+    if (t("[data-aisvc]")) { const a = t("[data-aisvc]").dataset.aisvc; const b = t("[data-aisvc]"); b.disabled = true; try { await act(() => post("/api/ai", { action: a }), { start: "Ollama pornit.", stop: "Ollama oprit.", restart: "Ollama repornit." }[a]); } catch {} return this.renderSrv(); }
+    if (t("[data-aiuninst]")) { const code = await askCode("Dezinstalezi Ollama. Modelele descărcate rămân în dosarul lor (le poți folosi la o reinstalare)."); if (!code) return; try { await act(() => post("/api/ai", { action: "uninstall", code }), "Ollama dezinstalat."); } catch {} return this.renderSrv(); }
   },
 };
 

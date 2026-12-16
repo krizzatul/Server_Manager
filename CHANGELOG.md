@@ -1,5 +1,14 @@
 # Noutăți Server Manager
 
+## 1.27.0
+- Secțiune nouă „AI” pe desktop, cu Ollama (modele AI locale, rulate pe placa video):
+  - Ollama: instalare și actualizare din panou cu arhiva oficială de pe GitHub (verificată SHA-256), pornire automată la pornirea serverului (cont SYSTEM), ascultă doar pe 127.0.0.1; dosarul modelelor, timpul de păstrare în placă și contextul se setează din panou.
+  - Modele: lista modelelor instalate (mărime, parametri, cuantizare, dacă sunt încărcate pe placă și cât VRAM folosesc), descărcare cu progres, încărcare/descărcare din placă, model implicit, ștergere; recomandări potrivite pentru Tesla T4.
+  - Chat: conversații cu răspuns în timp real, raționamentul modelelor care „gândesc” (ex. qwen3) într-un bloc separat, cod formatat, oprire generare, conversații salvate pe server pentru fiecare utilizator.
+  - Documente: colecții din dosarele de pe server (PDF, Word .docx, .txt, .md, .csv, .html), indexate incremental cu un model de embedding (implicit bge-m3); în chat alegi colecția și modelul răspunde din documente, cu trimiteri [1][2] la fișier și pagină; căutare directă în colecție; lista fișierelor sărite (ex. scanate).
+  - Acces din rețea: calculatoarele din birou pot folosi modelele prin panou (/ai/v1 compatibil OpenAI și /ai/api nativ Ollama), doar de pe adrese din rețeaua locală, cu chei API (păstrate doar ca amprentă, cu ultima folosire și numărul de cereri); doar folosire, niciodată descărcare sau ștergere de modele.
+- Biblioteci noi: numpy și pypdf (se instalează automat la actualizare).
+
 ## 1.26.0
 - Aplicație nouă „Placă video” (Sistem), pentru plăcile NVIDIA (ex. Tesla T4), citită cu nvidia-smi la 5 secunde: temperatură, încărcare, memorie video, consum față de limită, frecvență, starea (P0–P8) și modul (TCC/WDDM), driverul și versiunea CUDA, erori ECC, graficul ultimei ore și programele care folosesc placa.
 - Explică de ce placa nu merge la frecvența maximă (repaus, limită de consum, temperatură, încetinire hardware) și avertizează dacă driverul e prea vechi pentru programele AI (CUDA sub 12).
