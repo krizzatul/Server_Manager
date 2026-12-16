@@ -2,6 +2,7 @@
 import os
 import re
 import shutil
+import socket
 import sys
 import threading
 import time
@@ -14,7 +15,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import alerts, ark, disks, geoblock, geoip, hardware, idrac, memtest, network, perflog, ratelimit, shares, trafficlog, winadmin, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
+from . import alerts, ark, disks, geoblock, geoip, hardware, idrac, memtest, network, perflog, power, ratelimit, shares, trafficlog, winadmin, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
 from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
@@ -1064,6 +1065,28 @@ def api_net_speed_start(s=Depends(require_user)):
     r = _wa(network.speed_start, s["user"])
     audit(s["user"], "rețea", "test de viteză pornit", s["ip_now"])
     return r
+
+
+# ============================ ALIMENTARE (repornire / oprire) ============================
+@app.get("/api/power")
+def api_power(s=Depends(require_user)):
+    return power.status()
+
+
+@app.post("/api/power")
+async def api_power_action(request: Request, s=Depends(require_user)):
+    d = await request.json()
+    if d.get("action") == "cancel":
+        await run_in_threadpool(_wa, power.cancel, s["user"])
+        audit(s["user"], "alimentare", "repornire/oprire programată anulată", s["ip_now"])
+        return {"ok": True}
+    _need_code(s, d)
+    if d.get("action") == "shutdown" and str(d.get("confirm", "")).strip().upper() != socket.gethostname().upper():
+        _err(Exception("Pentru oprire scrie numele serverului exact."))
+    p = await run_in_threadpool(_wa, power.schedule, str(d.get("action")), str(d.get("when")), int(d.get("minutes") or 0),
+                                str(d.get("at") or ""), str(d.get("reason") or ""), s["user"])
+    audit(s["user"], "alimentare", f"{'repornire' if p['action'] == 'restart' else 'oprire'} la {p['at']} ({p['reason']})", s["ip_now"])
+    return {"ok": True, "pending": p}
 
 
 @app.get("/api/hardware")

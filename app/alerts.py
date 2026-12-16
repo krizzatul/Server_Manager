@@ -49,6 +49,7 @@ EVENTS = {
     "idrac_sel": ("Hardware: jurnal de erori", True, "Intrare nouă de tip critic/avertizare în jurnalul hardware iDRAC."),
     "new_port": ("Port nou deschis", True, "Un program a început să asculte pe un port nou, pe toate interfețele (ex: un serviciu instalat sau un program nedorit)."),
     "rdp_login": ("Conectare Remote Desktop din internet", True, "Cineva s-a conectat prin Remote Desktop de pe o adresă din afara rețelei locale."),
+    "power": ("Repornire / oprire din panou", True, "Cineva a repornit sau a oprit serverul din panou (sau a programat asta)."),
     "idrac_down": ("iDRAC nu răspunde", False, "Panoul nu se mai poate conecta la iDRAC de peste 10 minute."),
 }
 SEV_COLOR = {"crit": 0xEF4444, "warn": 0xF59E0B, "info": 0x3B82F6, "ok": 0x22C55E}

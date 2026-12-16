@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.25.0
+- Buton nou de alimentare în bara de sus: repornirea sau oprirea serverului acum, peste un număr de minute sau la o oră anume, cu motiv opțional. Oprirea cere scrierea numelui serverului. După o repornire imediată, pagina se reîncarcă singură când panoul revine.
+- Programarea activă apare în bara de sus („Repornire la 03:00”) și se anulează dintr-un clic; include și repornirile programate din Windows Update.
+- Punct portocaliu pe buton când Windows cere o repornire (actualizări, componente, fișiere în așteptare), plus de cât timp funcționează serverul.
+- Alertă nouă (Discord/email): „Repornire / oprire din panou”.
+
 ## 1.24.1
 - Test de viteză: cererile se trimit ca de la un browser (Cloudflare bloca cererile cu identitatea implicită a Python), ping-ul se măsoară prin conexiune TCP, iar dacă Cloudflare nu răspunde, descărcarea se măsoară cu serverele Hetzner sau OVH. Mesajele de eroare spun acum cauza reală (HTTP 403, DNS, firewall, certificat).
 
