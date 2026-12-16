@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.28.0
+- AI → Chat: imagini. Atașezi poze, planuri scanate sau capturi (buton „Imagine”, lipire cu Ctrl+V sau tragere în chat), iar modelele care înțeleg imagini (marcate cu 👁) răspund despre ele. Imaginile se micșorează în browser și rămân pe server, separat pentru fiecare utilizator.
+- Modele: insigna „👁 imagini” la modelele care le înțeleg; qwen3-vl:8b adăugat în recomandate.
+
 ## 1.27.9
 - AI → Documente: lista colecțiilor nu mai rămâne la „Se încarcă…” când revii în tab; erorile de încărcare sunt afișate.
 

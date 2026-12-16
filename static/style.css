@@ -463,3 +463,9 @@ label.btn{display:inline-flex;align-items:center;padding:3px 10px;border-radius:
 label.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
 
 a.btn{display:inline-flex;align-items:center;padding:3px 10px;border-radius:6px;border:1px solid var(--line);background:var(--panel);font-size:12.5px;cursor:pointer}a.btn:hover{background:#f2f4f7}
+
+.ai-att{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ai-att:not(:empty){margin-top:8px}
+.ai-th{position:relative;display:inline-block}.ai-th img{height:64px;width:auto;max-width:120px;object-fit:cover;border-radius:8px;border:1px solid #d6dbe3;display:block}
+.ai-th button{position:absolute;top:-6px;right:-6px;padding:0 5px;border-radius:50%;line-height:16px;font-size:11px}
+.ai-imgs{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;margin-bottom:4px}.ai-imgs img{max-height:160px;max-width:240px;border-radius:10px;cursor:zoom-in;border:1px solid #d6dbe3}
+.ai-main.drop{outline:2px dashed #1a73d9;outline-offset:-4px;border-radius:10px}

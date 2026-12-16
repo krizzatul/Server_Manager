@@ -43,6 +43,7 @@ SUGGEST = [
     {"name": "qwen2.5-coder:14b", "size": "9,0 GB", "desc": "Specializat pe programare (Python, AutoLISP, PowerShell)."},
     {"name": "deepseek-r1:14b", "size": "9,0 GB", "desc": "Raționament pas cu pas (matematică, logică); răspunde mai lent."},
     {"name": "bge-m3", "size": "1,2 GB", "desc": "Model de embedding (multilingv, bun în română) pentru întrebări pe documente.", "embed": True},
+    {"name": "qwen3-vl:8b", "size": "6,1 GB", "desc": "Înțelege imagini: poze, planuri scanate, schițe, capturi; citește text din imagini.", "vision": True},
     {"name": "qwen3-embedding:4b", "size": "2,5 GB", "desc": "Embedding de calitate mai mare, multilingv (și română); căutare mai precisă în documente.", "embed": True},
 ]
 
@@ -371,16 +372,25 @@ def _gpu_layers(digest: str):
 _blob_cache: dict = {}
 
 
-def _blob_digest(name: str) -> str:
-    """Fișierul GGUF al modelului (digest-ul din /api/ps e al manifestului, nu al fișierului)."""
+def _info(name: str) -> dict:
+    """Date fixe despre model din /api/show (fișierul GGUF și capabilitățile), ținute minte."""
     if name not in _blob_cache:
         try:
-            mf = api("/api/show", {"model": name}, timeout=10).get("modelfile") or ""
-            mt = re.search(r"sha256-([0-9a-f]{64})", mf)
-            _blob_cache[name] = mt.group(1) if mt else ""
+            d = api("/api/show", {"model": name}, timeout=10)
         except Exception:
-            return ""
+            return {"blob": "", "caps": []}
+        mt = re.search(r"sha256-([0-9a-f]{64})", d.get("modelfile") or "")
+        _blob_cache[name] = {"blob": mt.group(1) if mt else "", "caps": list(d.get("capabilities") or [])}
     return _blob_cache[name]
+
+
+def _blob_digest(name: str) -> str:
+    """Fișierul GGUF al modelului (digest-ul din /api/ps e al manifestului, nu al fișierului)."""
+    return _info(name)["blob"]
+
+
+def caps(name: str) -> list:
+    return _info(name)["caps"]
 
 
 def models() -> dict:
@@ -391,6 +401,7 @@ def models() -> dict:
         m["name"] = m.get("name") or m.get("model") or "?"
         m["details"] = m.get("details") or {}
         m["loaded"] = loaded.get(m["name"])
+        m["caps"] = caps(m["name"])
         if m["loaded"] and not m["loaded"].get("size_vram"):
             # unele modele (ex. bge-m3) apar cu 0 VRAM din cauza contabilității Ollama;
             # jurnalul spune câte straturi sunt de fapt pe placă
@@ -526,6 +537,67 @@ def chat_stream(body: dict, extra_first: dict | None = None):
             return
 
 
+# ------------------------------------------------------------------ imagini în chat
+_IMG_RE = re.compile(r"[0-9a-f]{64}")
+MAX_IMG = 15 * 1024 * 1024
+
+
+def _img_dir(user: str) -> Path:
+    d = CHATS_DIR / "img" / re.sub(r"[^A-Za-z0-9._-]", "_", user)
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _img_kind(b: bytes) -> str:
+    if b[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if b[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    return ""
+
+
+def image_save(user: str, data: bytes) -> str:
+    if not data or len(data) > MAX_IMG:
+        raise RuntimeError("Imaginea lipsește sau e prea mare (maxim 15 MB).")
+    kind = _img_kind(data)
+    if not kind:
+        raise RuntimeError("Sunt acceptate doar imagini JPEG sau PNG.")
+    h = hashlib.sha256(data).hexdigest()
+    p = _img_dir(user) / f"{h}.{kind}"
+    if not p.exists():
+        tmp = p.with_suffix(".tmp")
+        tmp.write_bytes(data)
+        tmp.replace(p)
+    return h
+
+
+def image_path(user: str, h: str) -> Path:
+    if not _IMG_RE.fullmatch(h or ""):
+        raise RuntimeError("Imagine invalidă.")
+    for ext in ("jpg", "png"):
+        p = _img_dir(user) / f"{h}.{ext}"
+        if p.exists():
+            return p
+    raise RuntimeError("Imaginea nu mai există.")
+
+
+def image_b64(user: str, h: str) -> str:
+    import base64
+    return base64.b64encode(image_path(user, h).read_bytes()).decode()
+
+
+def _img_gc(user: str):
+    """Șterge imaginile care nu mai apar în nicio conversație (cele mai vechi de o zi)."""
+    used = {h for c in chats(user) for m in c.get("messages", []) for h in (m.get("images") or [])}
+    now = time.time()
+    for p in _img_dir(user).iterdir():
+        if p.stem not in used and now - p.stat().st_mtime > 86400:
+            try:
+                p.unlink()
+            except OSError:
+                pass
+
+
 def _chat_file(user: str) -> Path:
     CHATS_DIR.mkdir(parents=True, exist_ok=True)
     return CHATS_DIR / (re.sub(r"[^A-Za-z0-9._-]", "_", user) + ".json")
@@ -543,7 +615,8 @@ def save_chat(user: str, chat: dict) -> dict:
     cid = str(chat.get("id") or "")
     if not re.fullmatch(r"[a-z0-9]{8,16}", cid):
         cid = secrets.token_hex(6)
-    msgs = [{"role": m.get("role"), "content": str(m.get("content", ""))[:200000], **({"sources": m["sources"]} if m.get("sources") else {})}
+    msgs = [{"role": m.get("role"), "content": str(m.get("content", ""))[:200000], **({"sources": m["sources"]} if m.get("sources") else {}),
+             **({"images": [h for h in m["images"] if isinstance(h, str) and _IMG_RE.fullmatch(h)][:10]} if m.get("images") else {})}
             for m in (chat.get("messages") or [])[-200:] if m.get("role") in ("user", "assistant", "system")]
     item = {"id": cid, "title": str(chat.get("title") or (msgs[0]["content"][:60] if msgs else "Conversație"))[:80],
             "model": str(chat.get("model", ""))[:200], "docs": str(chat.get("docs") or "")[:20], "updated": int(time.time()), "messages": msgs}
@@ -557,6 +630,10 @@ def save_chat(user: str, chat: dict) -> dict:
 def delete_chat(user: str, cid: str):
     lst = [x for x in chats(user) if x["id"] != cid]
     _chat_file(user).write_text(json.dumps(lst, ensure_ascii=False), encoding="utf-8")
+    try:
+        _img_gc(user)
+    except OSError:
+        pass
 
 
 # ================================================================== acces din rețeaua locală (chei API)

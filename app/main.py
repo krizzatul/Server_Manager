@@ -1199,10 +1199,18 @@ async def api_ai_models_action(request: Request, s=Depends(require_user)):
 async def api_ai_chat(request: Request, s=Depends(require_user)):
     d = await request.json()
     model = _ai(ai.check_name, str(d.get("model", "")))
-    msgs = [{"role": m["role"], "content": str(m.get("content", ""))} for m in (d.get("messages") or [])[-100:]
-            if m.get("role") in ("user", "assistant", "system")]
+    raw = [m for m in (d.get("messages") or [])[-100:] if m.get("role") in ("user", "assistant", "system")]
+    msgs = [{"role": m["role"], "content": str(m.get("content", ""))} for m in raw]
     if not msgs:
         _err(Exception("Mesaj gol."))
+    # imaginile: doar ale utilizatorului, după id; trimitem doar ultimele 6 ca să nu umplem contextul
+    budget = 6
+    for i in range(len(raw) - 1, -1, -1):
+        hs = [h for h in (raw[i].get("images") or []) if isinstance(h, str)][:10] if raw[i]["role"] == "user" else []
+        if hs and budget > 0:
+            hs = hs[:budget]
+            budget -= len(hs)
+            msgs[i]["images"] = [_ai(ai.image_b64, s["user"], h) for h in hs]
     first = None
     if d.get("docs"):
         q = next((m["content"] for m in reversed(msgs) if m["role"] == "user"), "")
@@ -1219,6 +1227,19 @@ async def api_ai_chat(request: Request, s=Depends(require_user)):
         body["think"] = bool(d["think"])
     return StreamingResponse(ai.chat_stream(body, first), media_type="application/x-ndjson",
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/ai/chat/image")
+async def api_ai_chat_image(file: UploadFile = File(...), s=Depends(require_user)):
+    data = await file.read(ai.MAX_IMG + 1)
+    return {"id": _ai(ai.image_save, s["user"], data)}
+
+
+@app.get("/api/ai/chat/image/{h}")
+def api_ai_chat_image_get(h: str, s=Depends(require_user)):
+    p = _ai(ai.image_path, s["user"], h)
+    return FileResponse(p, media_type="image/png" if p.suffix == ".png" else "image/jpeg",
+                        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
 
 
 @app.get("/api/ai/chats")
