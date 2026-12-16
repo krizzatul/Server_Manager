@@ -2689,19 +2689,69 @@ apps.ai = {
     await this.loadDocs();
     this.timer = setInterval(() => this.loadDocs(), 2000);
   },
-  async loadDocs() {
+  async loadDocs(force) {
     let cols; try { cols = await api("/api/ai/docs"); } catch (e) { return; }
     if (this.tab !== "docs") return clearInterval(this.timer);
+    const sig = JSON.stringify(cols.map((c) => [c.id, c.name, c.docs, c.chunks, c.skipped, c.indexed, c.job?.running, c.job?.done, c.job?.error]));
+    if (!force && sig === this.dSig) return;
+    const wasRunning = (this.dCols || []).filter((c) => c.job?.running).map((c) => c.id);
+    this.dSig = sig; this.dCols = cols;
     this.$("#ai_cols").innerHTML = cols.map((c) => {
       const j = c.job || {};
       return `<div class="box" style="margin-bottom:10px"><h2 style="display:flex;gap:10px;align-items:center">📁 ${esc(c.name)}
         <span class="muted" style="font-weight:400;font-size:12.5px">${c.docs} documente · ${c.chunks} fragmente${c.skipped ? ` · <a data-skipped="${c.id}" style="cursor:pointer">${c.skipped} sărite</a>` : ""}${c.indexed ? ` · indexat ${new Date(c.indexed * 1000).toLocaleString("ro-RO")}` : ""}</span>
         <span style="margin-left:auto">${j.running ? `<button class="small" data-colcancel="${c.id}">Oprește</button>` : `<button class="small" data-colidx="${c.id}" title="Doar fișierele noi sau modificate">Actualizează</button><button class="small" data-colfull="${c.id}">Reindexează tot</button>`}
-          <button class="small" data-colsearch="${c.id}">Caută…</button><button class="small danger" data-coldel="${c.id}" data-n="${esc(c.name)}">Șterge</button></span></h2>
-        <div class="mono" style="font-size:12px">${c.folders.map(esc).join("<br>")}</div>
+          <button class="small ${this.open === c.id ? "primary" : ""}" data-colfiles="${c.id}">${this.open === c.id ? "Ascunde fișierele" : "Fișiere"}</button>
+          <button class="small" data-colsearch="${c.id}">Caută…</button><button class="small danger" data-coldel="${c.id}" data-n="${esc(c.name)}" data-managed="${c.managed ? 1 : ""}">Șterge</button></span></h2>
+        <div class="mono" style="font-size:12px">${c.folders.map(esc).join("<br>")}${c.managed ? ' <span class="pill muted" style="font-family:inherit">bibliotecă AI</span>' : ""}</div>
+        <div class="ai-fb" id="fb_${c.id}"></div>
         ${j.running ? `<div style="margin-top:8px"><div class="bar"><div style="width:${j.total ? (j.done / j.total) * 100 : 3}%"></div></div><span class="muted" style="font-size:12px">${j.done}/${j.total || "?"} fișiere · ${esc(j.file || "se pregătește…")}</span></div>` : ""}
         ${j.error ? `<div class="notice" style="margin-top:8px">${esc(j.error)}</div>` : ""}</div>`;
-    }).join("") || '<div class="empty">Nicio colecție. Creează una din dosarele cu documentele tale (ex. D:\\Lucrari).</div>';
+    }).join("") || '<div class="empty">Nicio colecție. Apasă „Colecție nouă”: primești un dosar pe server în care încarci documentele.</div>';
+    if (this.open && cols.some((c) => c.id === this.open)) this.loadFiles(this.open, this.fbState?.folder || 0, this.fbState?.path || "");
+    // după o indexare terminată, actualizăm și starea fișierelor din navigator
+    void wasRunning;
+  },
+  async loadFiles(cid, folder = 0, path = "") {
+    const el = this.$("#fb_" + cid); if (!el) return;
+    let d; try { d = await api(`/api/ai/docs/files?id=${cid}&folder=${folder}&path=${encodeURIComponent(path)}`); } catch (e) { el.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
+    this.fbState = { cid, folder, path, managed: d.managed };
+    const parts = d.path ? d.path.split("/") : [];
+    const st = { ok: (x) => `<span class="pill ok" title="${x.chunks} fragmente">indexat</span>`, pending: () => '<span class="pill warn">de indexat</span>',
+      skipped: (x) => `<span class="pill muted" title="${esc(x.note || "")}">sărit</span>`, ignored: () => '<span class="muted" style="font-size:12px">ignorat (alt tip)</span>' };
+    const pend = d.items.filter((x) => x.status === "pending").length;
+    el.innerHTML = `<div class="ai-fbin">
+      <div class="toolbar" style="margin:0 0 6px;flex-wrap:wrap">
+        ${d.folders.length > 1 ? `<select data-fbfolder>${d.folders.map((f, i) => `<option value="${i}" ${i === d.folder ? "selected" : ""}>${esc(f)}</option>`).join("")}</select>` : ""}
+        <span class="crumbs"><a data-fbgo="">📁 ${esc(d.folders[d.folder].split(/[\\/]/).pop())}</a>${parts.map((p, i) => ` / <a data-fbgo="${esc(parts.slice(0, i + 1).join("/"))}">${esc(p)}</a>`).join("")}</span>
+        <span style="margin-left:auto;display:flex;gap:6px">${pend ? `<button class="small primary" data-colidx="${cid}">Indexează ${pend} fișiere noi</button>` : ""}
+        <button class="small" data-fbmkdir>Dosar nou</button><label class="btn small primary" style="cursor:pointer">Încarcă fișiere<input type="file" multiple data-fbup hidden accept="${d.ext.join(",")}"></label></span></div>
+      <div class="ai-drop" data-fbdrop>${d.items.length ? `<table class="tbl"><tbody>${d.items.map((x) => `<tr>
+          <td>${x.dir ? `<a data-fbgo="${esc((d.path ? d.path + "/" : "") + x.name)}" style="cursor:pointer">📁 <b>${esc(x.name)}</b></a>` : esc(x.name)}</td>
+          <td class="muted" style="width:90px">${x.dir ? "" : bytes(x.size)}</td><td class="muted mono" style="width:150px;font-size:12px">${new Date(x.mtime * 1000).toLocaleString("ro-RO", { dateStyle: "short", timeStyle: "short" })}</td>
+          <td style="width:130px">${x.dir ? "" : (st[x.status] || (() => ""))(x)}</td>
+          <td class="actions" style="width:70px">${d.managed ? `<button class="small danger" data-fbrm="${esc((d.path ? d.path + "/" : "") + x.name)}" data-dir="${x.dir ? 1 : ""}">Șterge</button>` : ""}</td></tr>`).join("")}</tbody></table>`
+        : '<div class="empty" style="padding:22px">Dosar gol. Trage fișierele aici sau apasă „Încarcă fișiere”.</div>'}</div>
+      <div class="hint" style="margin-top:4px">Se acceptă: ${esc(d.ext.join(" "))} · până la 200 MB pe fișier · poți trage fișierele direct în listă.${d.managed ? "" : " Dosar existent: fișierele se șterg din aplicația Fișiere."}</div></div>`;
+    const up = el.querySelector("[data-fbup]");
+    up.addEventListener("change", () => { this.uploadFiles(cid, [...up.files]); up.value = ""; });
+    const drop = el.querySelector("[data-fbdrop]");
+    drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); this.uploadFiles(cid, [...e.dataTransfer.files]); });
+    el.querySelector("[data-fbfolder]")?.addEventListener("change", (e) => this.loadFiles(cid, +e.target.value, ""));
+  },
+  async uploadFiles(cid, list) {
+    if (!list.length) return;
+    const { folder, path } = this.fbState;
+    let ok = 0;
+    for (const [i, f] of list.entries()) {
+      toast(`Se încarcă ${f.name} (${i + 1}/${list.length})…`);
+      const fd = new FormData(); fd.append("id", cid); fd.append("folder", folder); fd.append("path", path); fd.append("file", f);
+      try { await api("/api/ai/docs/upload", { method: "POST", body: fd }); ok++; } catch (e) { toast(e.message, true); }
+    }
+    if (ok) { toast(`${ok} fișiere încărcate; indexarea a pornit.`); try { await post("/api/ai/docs", { action: "index", id: cid }); } catch {} }
+    this.loadFiles(cid, folder, path); this.loadDocs(true);
   },
   // ---------------------------------------------------------------- ACCES DIN REȚEA
   async renderLan() {
@@ -2797,20 +2847,56 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
     if (t("[data-mdef]")) { const n = t("[data-mdef]").dataset.mdef; try { await act(() => post("/api/ai", { action: "settings", values: { default_model: n } }), `${n} e modelul implicit.`); } catch {} await this.load(); this.mSig = null; return this.loadModels(); }
     if (t("[data-mdel]")) { const n = t("[data-mdel]").dataset.mdel; if (!(await confirmBox(`Ștergi modelul <b>${esc(n)}</b> de pe disc?`, "Șterge"))) return; try { await act(() => post("/api/ai/models", { action: "delete", name: n }), "Model șters."); } catch {} this.mSig = null; return this.loadModels(); }
     if (t("[data-newcol]")) {
-      const m = modal("Colecție nouă de documente", `<div class="form-row"><label>Nume</label><input id="nc_n" placeholder="ex. Dosare cadastru"></div>
-        <div class="form-row"><label>Dosare (unul pe rând)</label><textarea id="nc_f" rows="4" class="mono" placeholder="D:\\Lucrari\\2026"></textarea></div>
-        <div class="hint">Doar dosare din locațiile permise ale aplicației Fișiere. Prima indexare poate dura (câteva secunde pe document, mai mult la PDF-uri mari).</div>`,
-        `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Creează și indexează</button>`);
+      const m = modal("Colecție nouă de documente", `<div class="form-row"><label>Nume</label><input id="nc_n" placeholder="ex. Legislație cadastru"></div>
+        <div class="form-row"><label>Documentele</label><div>
+          <label><input type="radio" name="nc_k" value="new" checked> într-un dosar nou pe server, în care le încarc eu (bibliotecă AI)</label><br>
+          <label><input type="radio" name="nc_k" value="old"> din dosare care există deja pe server</label></div></div>
+        <div class="form-row" id="nc_fr" style="display:none"><label>Dosare (unul pe rând)</label><textarea id="nc_f" rows="3" class="mono" placeholder="D:\\Lucrari\\2026"></textarea></div>
+        <div class="hint" id="nc_h">După creare se deschide dosarul colecției: creezi subdosare și încarci fișierele, iar indexarea pornește singură.</div>`,
+        `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Creează</button>`);
+      m.addEventListener("change", () => { const old = m.querySelector("[name=nc_k]:checked").value === "old"; $("#nc_fr", m).style.display = old ? "" : "none";
+        $("#nc_h", m).textContent = old ? "Doar dosare din locațiile permise ale aplicației Fișiere. Prima indexare pornește imediat." : "După creare se deschide dosarul colecției: creezi subdosare și încarci fișierele, iar indexarea pornește singură."; });
       m.addEventListener("click", async (ev) => {
         const x = ev.target.dataset.x; if (!x) return; if (x === "no") return m.remove();
-        try { await act(() => post("/api/ai/docs", { action: "create", name: $("#nc_n", m).value, folders: $("#nc_f", m).value.split("\n").map((v) => v.trim()).filter(Boolean) }), "Colecție creată; indexarea a pornit."); m.remove(); this.loadDocs(); } catch {}
+        const old = m.querySelector("[name=nc_k]:checked").value === "old";
+        const folders = old ? $("#nc_f", m).value.split("\n").map((v) => v.trim()).filter(Boolean) : [];
+        if (old && !folders.length) return toast("Scrie cel puțin un dosar.", true);
+        try { const r = await act(() => post("/api/ai/docs", { action: "create", name: $("#nc_n", m).value, folders }), "Colecție creată."); m.remove(); this.open = r.id; this.fbState = null; this.loadDocs(true); } catch {}
       });
+      setTimeout(() => $("#nc_n", m)?.focus(), 50);
       return;
     }
     for (const [attr, action, extra] of [["data-colidx", "index", {}], ["data-colfull", "index", { full: true }], ["data-colcancel", "cancel", {}]]) {
       if (t(`[${attr}]`)) { try { await act(() => post("/api/ai/docs", { action, id: t(`[${attr}]`).getAttribute(attr), ...extra })); } catch {} return this.loadDocs(); }
     }
-    if (t("[data-coldel]")) { const b = t("[data-coldel]"); if (!(await confirmBox(`Ștergi colecția <b>${esc(b.dataset.n)}</b>? Se șterge doar indexul; documentele tale rămân neatinse.`, "Șterge"))) return; try { await act(() => post("/api/ai/docs", { action: "delete", id: b.dataset.coldel }), "Colecție ștearsă."); } catch {} return this.loadDocs(); }
+    if (t("[data-colfiles]")) { const id = t("[data-colfiles]").dataset.colfiles; this.open = this.open === id ? null : id; this.fbState = null; return this.loadDocs(true); }
+    if (t("[data-fbgo]") && this.fbState) return this.loadFiles(this.fbState.cid, this.fbState.folder, t("[data-fbgo]").dataset.fbgo);
+    if (t("[data-fbmkdir]") && this.fbState) {
+      const v = await new Promise((res) => { const m = modal("Dosar nou", `<div class="form-row"><label>Nume</label><input id="md_n" placeholder="ex. Legislație"></div>`, `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Creează</button>`);
+        m.addEventListener("click", (ev) => { const x = ev.target.dataset.x; if (!x) return; const n = $("#md_n", m).value.trim(); m.remove(); res(x === "yes" ? n : null); });
+        m.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { const n = $("#md_n", m).value.trim(); m.remove(); res(n); } }); setTimeout(() => $("#md_n", m)?.focus(), 50); });
+      if (!v) return;
+      const { cid, folder, path } = this.fbState;
+      try { await act(() => post("/api/ai/docs", { action: "mkdir", id: cid, folder, path, name: v })); } catch {}
+      return this.loadFiles(cid, folder, path);
+    }
+    if (t("[data-fbrm]") && this.fbState) {
+      const b = t("[data-fbrm]"), rel = b.dataset.fbrm, { cid, folder, path } = this.fbState;
+      if (!(await confirmBox(`Ștergi ${b.dataset.dir ? "dosarul" : "fișierul"} <b>${esc(rel.split("/").pop())}</b>${b.dataset.dir ? " cu tot ce conține" : ""}? Nu se poate anula.`, "Șterge"))) return;
+      try { await act(() => post("/api/ai/docs", { action: "rm", id: cid, folder, path: rel }), "Șters."); await post("/api/ai/docs", { action: "index", id: cid }).catch(() => {}); } catch {}
+      return this.loadFiles(cid, folder, path);
+    }
+    if (t("[data-coldel]")) {
+      const b = t("[data-coldel]");
+      const res = await new Promise((done) => {
+        const m = modal("Confirmare", `<p style="margin:0">Ștergi colecția <b>${esc(b.dataset.n)}</b>?${b.dataset.managed ? '<br><br><label><input type="checkbox" id="cd_wf"> șterge și dosarul ei din biblioteca AI, cu toate fișierele încărcate</label>' : " Se șterge doar indexul; documentele rămân neatinse."}</p>`,
+          `<button data-x="no">Anulează</button><button class="danger" data-x="yes">Șterge</button>`);
+        m.addEventListener("click", (e) => { const x = e.target.dataset.x; if (!x) return; const wf = !!m.querySelector("#cd_wf")?.checked; m.remove(); done(x === "yes" ? { wf } : null); });
+      });
+      if (!res) return;
+      const wf = res.wf;
+      try { await act(() => post("/api/ai/docs", { action: "delete", id: b.dataset.coldel, with_files: wf }), "Colecție ștearsă."); } catch {} if (this.open === b.dataset.coldel) this.open = null; return this.loadDocs(true);
+    }
     if (t("[data-skipped]")) { const r = await post("/api/ai/docs", { action: "skipped", id: t("[data-skipped]").dataset.skipped }).catch(() => []); infoBox("Fișiere sărite", `<table class="tbl"><tbody>${r.map((x) => `<tr><td class="mono" style="font-size:12px">${esc(x.file)}</td><td class="muted">${esc(x.note)}</td></tr>`).join("")}</tbody></table>`); return; }
     if (t("[data-colsearch]")) {
       const id = t("[data-colsearch]").dataset.colsearch;

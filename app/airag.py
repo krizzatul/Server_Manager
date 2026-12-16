@@ -81,12 +81,42 @@ def _check_folders(folders: list) -> list:
     return out
 
 
-def create(name: str, folders: list) -> dict:
+_BAD_NAME = re.compile(r'[\x00-\x1f<>:"/\\|?*]')
+
+
+def docs_root() -> Path:
+    from .config import IS_WINDOWS
+    c = ai.cfg()
+    if c.get("docs_root"):
+        return Path(c["docs_root"])
+    if not IS_WINDOWS:
+        return DATA_DIR / "ai" / "biblioteca"
+    return Path(r"D:\AI\Documente") if os.path.isdir("D:\\") else Path(r"C:\ProgramData\ServerManager\ai-documente")
+
+
+def _dirname(name: str) -> str:
+    n = _BAD_NAME.sub("_", name).strip(" .")[:60] or "Documente"
+    return n
+
+
+def create(name: str, folders: list | None = None) -> dict:
     name = re.sub(r"[\x00-\x1f]", "", (name or "").strip())[:60] or "Documente"
+    managed = not folders
+    if managed:                                   # dosar propriu în biblioteca AI
+        base = docs_root()
+        target = base / _dirname(name)
+        i = 2
+        while target.exists():
+            target = base / f"{_dirname(name)} ({i})"
+            i += 1
+        target.mkdir(parents=True)
+        flist = [str(target)]
+    else:
+        flist = _check_folders(folders)
     cid = secrets.token_hex(4)
     d = RAG_DIR / cid
     d.mkdir(parents=True, exist_ok=True)
-    m = {"id": cid, "name": name, "folders": _check_folders(folders), "model": ai.cfg()["embed_model"], "created": int(time.time()),
+    m = {"id": cid, "name": name, "folders": flist, "managed": managed, "model": ai.cfg()["embed_model"], "created": int(time.time()),
          "indexed": None, "docs": 0, "chunks": 0, "skipped": 0, "files": {}}
     _save_meta(cid, m)
     return m
@@ -101,11 +131,16 @@ def update(cid: str, name: str | None, folders: list | None):
     _save_meta(cid, m)
 
 
-def delete(cid: str):
+def delete(cid: str, with_files: bool = False):
     import shutil
+    m = _meta(cid)
     if _jobs.get(cid, {}).get("running"):
         _jobs[cid]["cancel"] = True
         time.sleep(1)
+    if with_files and m.get("managed"):          # doar dosarul creat de panou în biblioteca AI, niciodată dosare existente
+        root = Path(m["folders"][0])
+        if docs_root().resolve() in root.resolve().parents:
+            shutil.rmtree(root, ignore_errors=True)
     shutil.rmtree(_cdir(cid), ignore_errors=True)
     _jobs.pop(cid, None)
 
@@ -349,3 +384,102 @@ def context_prompt(sources: list) -> str:
             "Citează sursele cu numărul lor între paranteze drepte, de ex. [1] sau [2][3]. "
             "Dacă fragmentele nu conțin răspunsul, spune clar că nu l-ai găsit în documente și abia apoi, separat, ce știi tu în general. "
             "Răspunde în limba în care e pusă întrebarea.\n\n--- FRAGMENTE ---\n" + "\n\n".join(parts))
+
+
+
+# ------------------------------------------------------------------ fișierele unei colecții (răsfoire, încărcare, dosare, ștergere)
+MAX_UPLOAD = 200 * 1024 * 1024
+
+
+def _place(cid: str, folder_idx: int, rel: str) -> tuple:
+    m = _meta(cid)
+    try:
+        root = Path(m["folders"][int(folder_idx)])
+    except (IndexError, ValueError):
+        raise RuntimeError("Dosar invalid.")
+    parts = [p for p in (rel or "").replace("\\", "/").split("/") if p]
+    if any(p in (".", "..") or _BAD_NAME.search(p) for p in parts):
+        raise RuntimeError("Cale invalidă.")
+    p = root.joinpath(*parts)
+    if not (p.resolve() == root.resolve() or root.resolve() in p.resolve().parents):
+        raise RuntimeError("Cale invalidă.")
+    return m, root, p, parts
+
+
+def list_files(cid: str, folder_idx: int = 0, rel: str = "") -> dict:
+    m, root, p, parts = _place(cid, folder_idx, rel)
+    if not p.is_dir():
+        raise RuntimeError("Dosarul nu există.")
+    info = m.get("files", {})
+    items = []
+    for e in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
+        if e.name.startswith(("$", "~$")) or e.name.lower() == "system volume information":
+            continue
+        try:
+            st = e.stat()
+        except OSError:
+            continue
+        it = {"name": e.name, "dir": e.is_dir(), "size": None if e.is_dir() else st.st_size, "mtime": int(st.st_mtime)}
+        if not e.is_dir():
+            f = info.get(str(e))
+            if e.suffix.lower() not in EXT:
+                it["status"] = "ignored"
+            elif not f or tuple(f["sig"]) != (int(st.st_mtime), st.st_size):
+                it["status"] = "pending"
+            elif f.get("chunks"):
+                it["status"], it["chunks"] = "ok", f["chunks"]
+            else:
+                it["status"], it["note"] = "skipped", f.get("note", "")
+        items.append(it)
+    return {"folders": m["folders"], "folder": int(folder_idx), "path": "/".join(parts), "items": items[:3000],
+            "managed": bool(m.get("managed")), "ext": sorted(EXT)}
+
+
+def make_dir(cid: str, folder_idx: int, rel: str, name: str) -> str:
+    _, _, p, _ = _place(cid, folder_idx, rel)
+    name = (name or "").strip()
+    if not name or _BAD_NAME.search(name) or name in (".", ".."):
+        raise RuntimeError("Nume de dosar invalid.")
+    (p / name).mkdir(exist_ok=False)
+    return str(p / name)
+
+
+def upload(cid: str, folder_idx: int, rel: str, filename: str, src) -> str:
+    _, _, p, _ = _place(cid, folder_idx, rel)
+    name = Path(filename or "fisier").name
+    if _BAD_NAME.search(name):
+        name = _BAD_NAME.sub("_", name)
+    if Path(name).suffix.lower() not in EXT:
+        raise RuntimeError(f"{name}: tip de fișier necunoscut pentru AI (se acceptă {', '.join(sorted(EXT))}).")
+    target = p / name
+    i = 1
+    while target.exists():
+        target = p / f"{Path(name).stem} ({i}){Path(name).suffix}"
+        i += 1
+    n = 0
+    with open(target, "wb") as out:
+        while True:
+            b = src.read(1 << 20)
+            if not b:
+                break
+            n += len(b)
+            if n > MAX_UPLOAD:
+                out.close()
+                target.unlink(missing_ok=True)
+                raise RuntimeError(f"{name}: mai mare de {MAX_UPLOAD // 1048576} MB.")
+            out.write(b)
+    return str(target)
+
+
+def delete_path(cid: str, folder_idx: int, rel: str) -> str:
+    import shutil
+    m, root, p, parts = _place(cid, folder_idx, rel)
+    if not parts:
+        raise RuntimeError("Nu șterg dosarul principal al colecției.")
+    if not m.get("managed"):
+        raise RuntimeError("Fișierele din dosarele existente se șterg din aplicația Fișiere, nu de aici.")
+    if p.is_dir():
+        shutil.rmtree(p)
+    elif p.exists():
+        p.unlink()
+    return str(p)

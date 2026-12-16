@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.27.2
+- AI → Documente: colecțiile pot avea acum dosarul lor propriu pe server (biblioteca AI, implicit D:\AI\Documente\<nume>). Din panou creezi subdosare, încarci fișiere (mai multe odată sau trăgându-le cu mouse-ul în listă, până la 200 MB fiecare) și le ștergi; indexarea pornește singură după încărcare.
+- Navigator de fișiere pentru fiecare colecție, cu starea fiecărui document: indexat, de indexat, sărit (ex. scanat, fără text) sau ignorat (alt tip de fișier).
+- La ștergerea unei colecții din biblioteca AI poți alege să ștergi și dosarul ei cu fișierele. Colecțiile făcute din dosare existente rămân doar citite (fișierele lor nu se șterg din AI).
+
 ## 1.27.1
 - AI → Modele: listă nouă „Toate modelele disponibile (ollama.com)”, cu căutare, filtru după capabilități (unelte, gândire, imagini, embedding) și sortare (populare / noi). Fiecare model arată descrierea, numărul de descărcări și mărimile; mărimile sunt colorate după cât de bine intră în placa video (verde = intră complet, portocaliu = parțial, roșu = prea mare) și se descarcă dintr-un clic. „Variante…” arată toate variantele (ex. qwen3:14b-q8_0) cu mărimea fișierului.
 - Reparat: lista modelelor instalate rămânea la „Se încarcă…” când niciun model nu era încărcat pe placă (versiunile noi de Ollama trimit o listă goală ca „null”).

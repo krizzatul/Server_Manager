@@ -1240,6 +1240,19 @@ def api_ai_docs(s=Depends(require_user)):
     return airag.collections()
 
 
+@app.get("/api/ai/docs/files")
+def api_ai_docs_files(id: str, folder: int = 0, path: str = "", s=Depends(require_user)):
+    return _ai(airag.list_files, id, folder, path)
+
+
+@app.post("/api/ai/docs/upload")
+async def api_ai_docs_upload(request: Request, id: str = Form(...), folder: int = Form(0), path: str = Form(""),
+                             file: UploadFile = File(...), s=Depends(require_user)):
+    target = await run_in_threadpool(_ai, airag.upload, id, folder, path, file.filename or "fisier", file.file)
+    audit(s["user"], "AI: încărcare document", target, s["ip_now"])
+    return {"ok": True, "path": target}
+
+
 @app.post("/api/ai/docs")
 async def api_ai_docs_action(request: Request, s=Depends(require_user)):
     d = await request.json()
@@ -1256,8 +1269,14 @@ async def api_ai_docs_action(request: Request, s=Depends(require_user)):
     elif a == "cancel":
         airag.cancel(cid)
     elif a == "delete":
-        _ai(airag.delete, cid)
-        audit(s["user"], "AI", f"colecție ștearsă: {cid}", s["ip_now"])
+        _ai(airag.delete, cid, bool(d.get("with_files")))
+        audit(s["user"], "AI", f"colecție ștearsă: {cid}" + (" (cu fișierele)" if d.get("with_files") else ""), s["ip_now"])
+    elif a == "mkdir":
+        p_ = _ai(airag.make_dir, cid, int(d.get("folder") or 0), str(d.get("path", "")), str(d.get("name", "")))
+        audit(s["user"], "AI", f"dosar nou: {p_}", s["ip_now"])
+    elif a == "rm":
+        p_ = _ai(airag.delete_path, cid, int(d.get("folder") or 0), str(d.get("path", "")))
+        audit(s["user"], "AI", f"șters din colecție: {p_}", s["ip_now"])
     elif a == "skipped":
         return _ai(airag.skipped_files, cid)
     elif a == "search":
