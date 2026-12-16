@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import alerts, ark, disks, geoblock, geoip, hardware, idrac, memtest, network, perflog, power, ratelimit, shares, trafficlog, winadmin, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
+from . import alerts, ark, disks, geoblock, gpu, geoip, hardware, idrac, memtest, network, perflog, power, ratelimit, shares, trafficlog, winadmin, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
 from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
@@ -43,6 +43,7 @@ async def lifespan(_app):
         geoblock.monthly()
         trafficlog.start()
         perflog.start()
+        gpu.start()
         threading.Thread(target=lambda: website.cloudips.refresh(), daemon=True).start()
     publicaccess.resume()         # la fiecare pornire: termină/verifică trecerea pe adresa publică
     yield
@@ -1087,6 +1088,12 @@ async def api_power_action(request: Request, s=Depends(require_user)):
                                 str(d.get("at") or ""), str(d.get("reason") or ""), s["user"])
     audit(s["user"], "alimentare", f"{'repornire' if p['action'] == 'restart' else 'oprire'} la {p['at']} ({p['reason']})", s["ip_now"])
     return {"ok": True, "pending": p}
+
+
+# ============================ PLACĂ VIDEO ============================
+@app.get("/api/gpu")
+def api_gpu(s=Depends(require_user)):
+    return gpu.status()
 
 
 @app.get("/api/hardware")

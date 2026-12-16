@@ -50,6 +50,8 @@ EVENTS = {
     "new_port": ("Port nou deschis", True, "Un program a început să asculte pe un port nou, pe toate interfețele (ex: un serviciu instalat sau un program nedorit)."),
     "rdp_login": ("Conectare Remote Desktop din internet", True, "Cineva s-a conectat prin Remote Desktop de pe o adresă din afara rețelei locale."),
     "power": ("Repornire / oprire din panou", True, "Cineva a repornit sau a oprit serverul din panou (sau a programat asta)."),
+    "gpu_temp": ("Placa video: temperatură", True, "Placa video (ex. Tesla T4) a stat peste prag 2 minute sau își reduce viteza din cauza căldurii."),
+    "gpu_lost": ("Placa video nu mai răspunde", True, "nvidia-smi nu mai poate citi placa (driver căzut sau placa a dispărut de pe magistrală)."),
     "idrac_down": ("iDRAC nu răspunde", False, "Panoul nu se mai poate conecta la iDRAC de peste 10 minute."),
 }
 SEV_COLOR = {"crit": 0xEF4444, "warn": 0xF59E0B, "info": 0x3B82F6, "ok": 0x22C55E}
@@ -70,12 +72,13 @@ class AlertError(Exception):
 def cfg() -> dict:
     c = {"discord": {"enabled": False, "webhook": ""},
          "email": {"enabled": False, "host": "", "port": 587, "security": "starttls", "user": "", "password": "", "from": "", "to": ""},
-         "events": {}, "disk_threshold": 90}
+         "events": {}, "disk_threshold": 90, "gpu_threshold": 85}
     saved = CONFIG.get("alerts", {})
     for k in ("discord", "email"):
         c[k].update(saved.get(k, {}))
     c["events"] = {k: saved.get("events", {}).get(k, v[1]) for k, v in EVENTS.items()}
     c["disk_threshold"] = int(saved.get("disk_threshold", 90))
+    c["gpu_threshold"] = int(saved.get("gpu_threshold", 85))
     return c
 
 
@@ -90,7 +93,7 @@ def public_cfg() -> dict:
     e["has_password"] = bool(e.pop("password"))
     return {"discord": {"enabled": c["discord"]["enabled"], "webhook_masked": _mask_webhook(c["discord"]["webhook"]),
                         "configured": bool(c["discord"]["webhook"])},
-            "email": e, "events": c["events"], "disk_threshold": c["disk_threshold"],
+            "email": e, "events": c["events"], "disk_threshold": c["disk_threshold"], "gpu_threshold": c["gpu_threshold"],
             "catalog": [{"id": k, "title": v[0], "desc": v[2]} for k, v in EVENTS.items()]}
 
 
@@ -147,6 +150,8 @@ def save(d: dict, user: str) -> dict:
         saved["email"] = e
     if "events" in d:
         saved["events"] = {k: bool(d["events"].get(k, c["events"][k])) for k in EVENTS}
+    if "gpu_threshold" in d:
+        saved["gpu_threshold"] = max(60, min(95, int(d["gpu_threshold"])))
     if "disk_threshold" in d:
         saved["disk_threshold"] = max(50, min(99, int(d["disk_threshold"])))
     save_config(CONFIG)
@@ -349,6 +354,36 @@ def _check(st: dict):
     _check_ports(st)
     _check_rdp(st)
     _check_idrac(st)
+    _check_gpu(st)
+
+
+def _check_gpu(st: dict):
+    from . import gpu
+    s = gpu.status()
+    if s["available"] is None:
+        return
+    st.setdefault("gpu_seen", False)
+    if s["gpus"]:
+        st["gpu_seen"] = True
+    stale = st["gpu_seen"] and (not s["gpus"] or time.time() - (s["time"] or 0) > 120)
+    _cond(st, "gpu_lost", bool(stale), "gpu_lost", "Placa video nu mai răspunde", s.get("error") or "nvidia-smi nu mai citește placa.",
+          "crit", resolved="Placa video răspunde din nou.")
+    thr = cfg()["gpu_threshold"]
+    for g in s["gpus"]:
+        i = int(g.get("index") or 0)
+        t = g.get("temperature.gpu")
+        hot_key = f"gpu_hot_since:{i}"
+        if t is not None and t >= thr:
+            st[hot_key] = st.get(hot_key) or time.time()
+        else:
+            st[hot_key] = 0
+        hot = bool(st[hot_key]) and time.time() - st[hot_key] >= 120
+        thermal = any(r["key"] in ("sw_thermal", "hw_thermal", "hw_slowdown") for r in g.get("reasons", []))
+        _cond(st, f"gpu_temp:{i}", hot or thermal, "gpu_temp",
+              f"Placa video {g.get('name') or i}: {t:.0f} °C" + (" (își reduce viteza)" if thermal else ""),
+              f"Prag {thr} °C. Încărcare {g.get('utilization.gpu') or 0:.0f}%, consum {g.get('power.draw') or 0:.0f} W. "
+              "Mărește turația ventilatoarelor din iDRAC (Thermal → Fan Speed Offset).", "crit" if (t or 0) >= thr + 5 or thermal else "warn",
+              resolved=f"Placa video a revenit la {t:.0f} °C." if t is not None else "Placa video s-a răcit.")
 
 
 def _check_ports(st: dict):

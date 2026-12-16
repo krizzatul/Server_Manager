@@ -44,6 +44,11 @@ def _sample() -> dict:
                 p["w"] = s["power"]
     except Exception:
         pass
+    try:
+        from . import gpu
+        p.update(gpu.minute_summary())
+    except Exception:
+        pass
     return {k: (round(v, 2) if isinstance(v, float) else v) for k, v in p.items() if v is not None}
 
 
@@ -111,7 +116,8 @@ def history(days: int) -> dict:
 
     res = {"days": days, "step": step, "start": start, "t": [start + i * step for i in range(n)],
            "cpu": series("c"), "cpu_max": series("cm", "max"), "ram": series("r"), "rx": series("rx"), "tx": series("tx"),
-           "disk_r": series("dr"), "disk_w": series("dw"), "temp": series("tp", "max"), "inlet": series("ti"), "power": series("w")}
+           "disk_r": series("dr"), "disk_w": series("dw"), "temp": series("tp", "max"), "inlet": series("ti"), "power": series("w"),
+           "gpu": series("gu"), "gpu_temp": series("gt", "max"), "gpu_power": series("gw"), "gpu_mem": series("gm", "max")}
     allp = [p for b in buckets for p in b]
     peak = max(allp, key=lambda p: p.get("cm", 0), default=None)
     res["summary"] = {
@@ -125,5 +131,7 @@ def history(days: int) -> dict:
         "power_avg": round(_avg([p.get("w") for p in allp]), 0) if any("w" in p for p in allp) else None,
         "kwh": round(sum(p.get("w", 0) for p in allp) / 60 / 1000, 1) if any("w" in p for p in allp) else None,
         "since": min((p["t"] for p in allp), default=None),
+        "gpu_avg": round(_avg([p.get("gu") for p in allp]), 1) if any("gu" in p for p in allp) else None,
+        "gpu_temp_max": max((p["gt"] for p in allp if "gt" in p), default=None),
     }
     return res

@@ -97,6 +97,7 @@ const ICONS = {
   ark: ["#8bc34a", "#33691e", `<ellipse cx="32" cy="42" rx="10" ry="9" fill="#fff"/><ellipse cx="18.5" cy="27" rx="4.6" ry="8" transform="rotate(-28 18.5 27)" fill="#fff"/><ellipse cx="32" cy="19.5" rx="4.6" ry="8.5" fill="#fff"/><ellipse cx="45.5" cy="27" rx="4.6" ry="8" transform="rotate(28 45.5 27)" fill="#fff"/>`],
   taskuri: ["#2a2a2e", "#0e0e10", `<rect x="13" y="15" width="38" height="36" rx="5" fill="none" stroke="#e8e8ea" stroke-width="3.5"/><path d="M13 25h38" stroke="#e8e8ea" stroke-width="3.5"/><path d="M22 11v8M42 11v8" stroke="#e8e8ea" stroke-width="3.5" stroke-linecap="round"/><circle cx="40" cy="39" r="9" fill="#e3262d"/><path d="M40 34v5.5l3.5 2" stroke="#fff" stroke-width="2.4" stroke-linecap="round" fill="none"/>`],
   conturi: ["#2a2a2e", "#0e0e10", `<circle cx="27" cy="24" r="8" fill="#e8e8ea"/><path d="M12 49c0-9 6.5-14 15-14s15 5 15 14z" fill="#e8e8ea"/><circle cx="44" cy="22" r="6" fill="#e3262d"/><path d="M36 37c2-2 4.5-3 8-3 6.5 0 10 4 10 11h-11" fill="#e3262d"/>`],
+  gpu: ["#2a2a2e", "#0e0e10", `<rect x="8" y="18" width="48" height="26" rx="3" fill="#e8e8ea"/><path d="M14 22v18M19 22v18M24 22v18M29 22v18M34 22v18" stroke="#9a9aa0" stroke-width="2"/><rect x="40" y="24" width="12" height="14" rx="2" fill="#e3262d"/><path d="M14 44v5h30v-5" fill="#e3262d"/>`],
   retea: ["#2a2a2e", "#0e0e10", `<rect x="18" y="12" width="28" height="30" rx="4" fill="#e8e8ea"/><rect x="24" y="18" width="16" height="10" rx="1" fill="#2a2a2e"/><path d="M27 18v5M31 18v5M35 18v5" stroke="#e3262d" stroke-width="2"/><path d="M32 42v14" stroke="#e3262d" stroke-width="5" stroke-linecap="round"/>`],
   discuri: ["#2a2a2e", "#0e0e10", `<rect x="12" y="14" width="40" height="36" rx="6" fill="#e8e8ea"/><circle cx="32" cy="30" r="10" fill="#9a9aa0"/><circle cx="32" cy="30" r="3" fill="#e3262d"/><rect x="18" y="44" width="28" height="3" rx="1.5" fill="#e3262d"/>`],
   partajari: ["#2a2a2e", "#0e0e10", `<path d="M10 20a4 4 0 0 1 4-4h11l4 5h21a4 4 0 0 1 4 4v15a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4z" fill="#e8e8ea"/><path d="M32 44v6M20 50h24" stroke="#e3262d" stroke-width="3.5" stroke-linecap="round"/><circle cx="20" cy="50" r="3.5" fill="#e3262d"/><circle cx="44" cy="50" r="3.5" fill="#e3262d"/><circle cx="32" cy="32" r="6" fill="#e3262d"/>`],
@@ -111,7 +112,7 @@ const ICONS = {
   jurnal: ["#8a97ab", "#566378", `<rect x="16" y="11" width="32" height="42" rx="4" fill="#fff"/><rect x="22" y="20" width="20" height="3.5" rx="1.75" fill="#7b889c"/><rect x="22" y="28" width="20" height="3.5" rx="1.75" fill="#7b889c"/><rect x="22" y="36" width="14" height="3.5" rx="1.75" fill="#7b889c"/>`],
 };
 // pictogramele aplicațiilor sunt imagini (PNG); cele SVG din ICONS rămân doar ca rezervă
-const ICON_IMG = Object.fromEntries(["monitor", "hw", "idrac", "wu", "procese", "servicii", "jurnal", "securitate", "firewall", "trafic", "fisiere", "backup", "site", "bd", "ark", "setari", "taskuri", "conturi", "umbre", "partajari", "discuri", "retea"].map((n) => [n, `/static/icons/app-${n}.png`]));
+const ICON_IMG = Object.fromEntries(["monitor", "hw", "idrac", "wu", "procese", "servicii", "jurnal", "securitate", "firewall", "trafic", "fisiere", "backup", "site", "bd", "ark", "setari", "taskuri", "conturi", "umbre", "partajari", "discuri", "retea", "gpu"].map((n) => [n, `/static/icons/app-${n}.png`]));
 function icon(name, cls = "") {
   if (ICON_IMG[name]) return `<img class="${cls} ico" src="${ICON_IMG[name]}" alt="" draggable="false">`;
   const [a, b, g] = ICONS[name];
@@ -338,7 +339,7 @@ $("#tasks").addEventListener("click", (e) => {
 // ============================================================ desktop, meniu, bară
 // Grupuri de aplicații (desktop și meniul principal)
 const GROUPS = [
-  { id: "sistem", title: "Sistem", apps: ["monitor", "hw", "idrac", "wu", "procese", "servicii", "taskuri", "jurnal"] },
+  { id: "sistem", title: "Sistem", apps: ["monitor", "hw", "idrac", "wu", "procese", "servicii", "taskuri", "gpu", "jurnal"] },
   { id: "secur", title: "Securitate și rețea", apps: ["securitate", "firewall", "trafic", "retea", "conturi"] },
   { id: "date", title: "Date", apps: ["fisiere", "discuri", "backup", "umbre", "partajari"] },
   { id: "web", title: "Web", apps: ["site", "bd"] },
@@ -508,6 +509,7 @@ apps.monitor = {
           <div class="chart"><div class="head"><b>Rețea</b><span><i class="dot" style="background:var(--rx)"></i>Primit</span><span><i class="dot" style="background:var(--tx)"></i>Trimis</span></div><canvas id="h3"></canvas></div>
           <div class="chart"><div class="head"><b>Disc</b><span><i class="dot" style="background:#e39a12"></i>Citire</span><span><i class="dot" style="background:#e0453a"></i>Scriere</span></div><canvas id="h4"></canvas></div>
           <div class="chart" id="h5w" hidden><div class="head"><b>Temperatură și consum (iDRAC)</b><span><i class="dot" style="background:#e0453a"></i>cea mai mare °C</span><span><i class="dot" style="background:#1a73d9"></i>aer intrare °C</span><span><i class="dot" style="background:#e39a12"></i>consum W</span></div><canvas id="h5"></canvas></div>
+          <div class="chart" id="h6w" hidden><div class="head"><b>Placa video</b><span><i class="dot" style="background:#76b900"></i>încărcare %</span><span><i class="dot" style="background:#e0453a"></i>temperatură °C</span><span><i class="dot" style="background:#e39a12"></i>consum W</span></div><canvas id="h6"></canvas></div>
         </div></div>`;
     this.$("#mviews").addEventListener("click", (e) => {
       const b = e.target.closest("[data-v]"); if (!b) return;
@@ -546,6 +548,7 @@ apps.monitor = {
       <div class="card"><div class="label">Procesor</div><div class="value">${S.cpu_avg}%</div><div class="sub">medie · vârf ${S.cpu_peak ?? "—"}%${S.cpu_peak_t ? " la " + esc(new Date(S.cpu_peak_t * 1000).toLocaleString("ro-RO", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) : ""}</div></div>
       <div class="card"><div class="label">Memorie</div><div class="value">${S.ram_avg}%</div><div class="sub">medie · maxim ${S.ram_max ?? "—"}%</div></div>
       <div class="card"><div class="label">Trafic</div><div class="value" style="font-size:16px;line-height:1.5">↓ ${bytes(S.rx_total)}<br>↑ ${bytes(S.tx_total)}</div></div>
+      ${S.gpu_avg != null ? `<div class="card"><div class="label">Placa video</div><div class="value">${S.gpu_avg}%</div><div class="sub">încărcare medie · max ${S.gpu_temp_max ?? "—"} °C</div></div>` : ""}
       ${S.power_avg != null ? `<div class="card"><div class="label">Consum</div><div class="value">${S.power_avg} W</div><div class="sub">medie · ${S.kwh} kWh în perioadă${S.temp_max != null ? ` · max ${S.temp_max} °C` : ""}</div></div>` : ""}` : "";
     const n = d.t.length, lab = [[0, when(d.t[0])], [Math.floor(n / 2), when(d.t[Math.floor(n / 2)])], [n - 1, when(d.t[n - 1])]];
     drawChart(this.$("#h1"), [{ data: d.cpu_max, color: "#e0453a", width: 1, nofill: true }, { data: d.cpu, color: "#1a73d9" }], { max: 100, fmt: (v) => v.toFixed(0) + "%", labels: lab });
@@ -560,6 +563,10 @@ apps.monitor = {
         { data: d.power.map((v) => (v == null ? null : v * scale)), color: "#e39a12", nofill: true, dash: [4, 3] }],
         { max: 100, fmt: (v) => `${v.toFixed(0)}° / ${(v / scale).toFixed(0)} W`, labels: lab });
     }
+    const hasG = (d.gpu || []).some((v) => v != null);
+    this.$("#h6w").hidden = !hasG;
+    if (hasG) drawChart(this.$("#h6"), [{ data: d.gpu, color: "#76b900" }, { data: d.gpu_temp, color: "#e0453a", nofill: true },
+      { data: d.gpu_power, color: "#e39a12", nofill: true, dash: [4, 3] }], { max: 100, fmt: (v) => v.toFixed(0), labels: lab });
   },
   draw() {
     const h = this.h;
@@ -2397,6 +2404,58 @@ apps.retea = {
   },
 };
 
+// ============================================================ APLICAȚIE: Placă video
+apps.gpu = {
+  title: "Placă video", icon: "gpu", w: 1100, h: 720, every: 5000,
+  init() {
+    this.root.classList.add("flex");
+    this.root.innerHTML = `${notWin()}<div id="gbody" style="overflow:auto" class="grow"><div class="empty">Se încarcă…</div></div>`;
+  },
+  async refresh() {
+    let d; try { d = await api("/api/gpu"); } catch (e) { this.$("#gbody").innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    const b = this.$("#gbody");
+    if (!d.gpus.length) {
+      b.innerHTML = `<div class="empty">${d.available === null ? "Se citește placa video…" : esc(d.error || "Nicio placă NVIDIA găsită.")}<br><span class="muted" style="font-size:12.5px">Panoul citește placa cu nvidia-smi, care se instalează odată cu driverul NVIDIA.</span></div>`;
+      return;
+    }
+    const cut = (v, n = 0) => (v == null ? "—" : (+v).toFixed(n));
+    b.innerHTML = d.gpus.map((g) => {
+      const i = +g.index || 0, t = g["temperature.gpu"], u = g["utilization.gpu"], mt = g["memory.total"], mu = g["memory.used"];
+      const pw = g["power.draw"], pl = g["enforced.power.limit"] || g["power.limit"], cl = g["clocks.sm"], cm = g["clocks.max.sm"];
+      const tcls = t >= 85 ? "bad" : t >= 75 ? "warn" : "ok";
+      const h = d.hist[i] || [];
+      const reasons = (g.reasons || []).filter((r) => r.key !== "idle");
+      const old = d.cuda && parseFloat(d.cuda) < 12;
+      return `<div class="box" style="margin-bottom:12px"><h2 style="display:flex;align-items:center;gap:10px">${esc(g.name)}
+          <span class="pill ${tcls}">${cut(t)} °C</span>${g.throttled ? '<span class="pill bad">își reduce viteza</span>' : ""}
+          <span class="muted" style="margin-left:auto;font-weight:400;font-size:12.5px">${esc(g["driver_model.current"] || "")} · ${esc(g.pstate || "")}</span></h2>
+        ${old ? `<div class="notice warn" style="margin-bottom:10px">Driverul ${esc(g.driver_version)} are CUDA ${esc(d.cuda)}. Programele AI actuale (LM Studio, Ollama) cer CUDA 12; instalează un driver NVIDIA Data Center mai nou.</div>` : ""}
+        <div class="cards">
+          <div class="card"><div class="label">Temperatură</div><div class="value">${cut(t)} °C</div><div class="sub">${g["temperature.gpu.tlimit"] != null ? `${cut(g["temperature.gpu.tlimit"])} °C până la limită` : "răcire pasivă, din ventilatoarele serverului"}</div></div>
+          <div class="card"><div class="label">Încărcare</div><div class="value">${cut(u)}%</div><div class="sub">controler memorie ${cut(g["utilization.memory"])}%</div><div class="bar"><div style="width:${u || 0}%"></div></div></div>
+          <div class="card"><div class="label">Memorie video</div><div class="value">${bytes((mu || 0) * 1048576)}</div><div class="sub">din ${bytes((mt || 0) * 1048576)}</div><div class="bar"><div style="width:${mt ? (mu / mt) * 100 : 0}%"></div></div></div>
+          <div class="card"><div class="label">Consum</div><div class="value">${cut(pw, 1)} W</div><div class="sub">limită ${cut(pl)} W</div><div class="bar"><div style="width:${pl ? (pw / pl) * 100 : 0}%"></div></div></div>
+          <div class="card"><div class="label">Frecvență</div><div class="value">${cut(cl)} MHz</div><div class="sub">maxim ${cut(cm)} MHz · memorie ${cut(g["clocks.mem"])} MHz</div></div>
+        </div>
+        ${reasons.length ? `<div class="notice ${g.throttled ? "" : "info"}" style="margin:10px 0">De ce nu merge la frecvența maximă: ${reasons.map((r) => esc(r.text)).join("; ")}.${g.throttled ? " Mărește turația ventilatoarelor din iDRAC (Thermal → Fan Speed Offset)." : ""}</div>` : ""}
+        <div class="charts" style="margin-top:10px"><div class="chart"><div class="head"><b>Ultima oră</b><span><i class="dot" style="background:#76b900"></i>încărcare %</span><span><i class="dot" style="background:#e0453a"></i>temperatură °C</span><span><i class="dot" style="background:#e39a12"></i>consum W</span></div><canvas id="gc${i}"></canvas></div></div>
+        <div class="grid3" style="gap:6px 18px;font-size:12.5px;margin-top:10px">
+          <div><span class="muted">Driver</span><br><b>${esc(g.driver_version || "—")}</b>${d.cuda ? ` · CUDA ${esc(d.cuda)}` : ""}</div>
+          <div><span class="muted">Magistrală PCI</span><br><span class="mono">${esc(g["pci.bus_id"] || "—")}</span></div>
+          <div><span class="muted">VBIOS</span><br><span class="mono">${esc(g.vbios_version || "—")}</span></div>
+          <div><span class="muted">Erori ECC (de la pornire)</span><br><span class="${g["ecc.errors.uncorrected.volatile.total"] ? "bad-t" : ""}">${cut(g["ecc.errors.uncorrected.volatile.total"])} necorectate</span> · ${cut(g["ecc.errors.corrected.volatile.total"])} corectate</div>
+          <div><span class="muted">UUID</span><br><span class="mono" style="font-size:11px">${esc(g.uuid || "—")}</span></div>
+        </div></div>`;
+    }).join("") + `<div class="box"><h2>Programe care folosesc placa</h2>${d.procs.length ? `<table class="tbl"><thead><tr><th>Program</th><th>PID</th><th>Cont</th><th>Memorie video</th></tr></thead><tbody>${d.procs.map((p) => `<tr><td title="${esc(p.path)}"><b>${esc(p.name)}</b></td><td class="mono">${p.pid}</td><td>${esc(p.user || "")}</td><td>${p.mem != null ? bytes(p.mem * 1048576) : "—"}</td></tr>`).join("")}</tbody></table>` : '<p class="muted" style="margin:0">Niciun program nu folosește placa acum.</p>'}</div>`;
+    for (const g of d.gpus) {
+      const i = +g.index || 0, h = d.hist[i] || [];
+      const pl = g["enforced.power.limit"] || g["power.limit"] || 70;
+      if (h.length > 1) drawChart(this.$("#gc" + i), [{ data: h.map((x) => x[2]), color: "#76b900" }, { data: h.map((x) => x[1]), color: "#e0453a", nofill: true },
+        { data: h.map((x) => (x[4] == null ? null : (x[4] / pl) * 100)), color: "#e39a12", nofill: true, dash: [4, 3] }], { max: 100, fmt: (v) => v.toFixed(0) });
+    }
+  },
+};
+
 // ============================================================ APLICAȚIE: Setări
 apps.setari = {
   title: "Setări", icon: "setari", w: 980, h: 680, tab: "general",
@@ -2766,6 +2825,7 @@ apps.setari = {
         <div class="toolbar" style="margin:6px 0 0"><button class="primary" id="n_e_save">Salvează</button><button id="n_e_test">Trimite un email de test</button></div></div>
       <div class="box" style="margin-top:12px"><h2>Ce să fie anunțat</h2>
         <div class="form-row"><label>Prag spațiu pe disc</label><div><input id="n_thr" type="number" min="50" max="99" style="width:80px"> % ocupat</div></div>
+        <div class="form-row"><label>Prag placă video</label><div><input id="n_gthr" type="number" min="60" max="95" style="width:80px"> °C, timp de 2 minute</div></div>
         <div id="n_ev" class="ev-list"></div></div>
       <div class="box" style="margin-top:12px"><h2>Ultimele alerte trimise</h2><div id="n_hist"></div></div>`;
     const $ = (q) => this.$(q);
@@ -2798,6 +2858,7 @@ apps.setari = {
       act(() => post("/api/alerts", { events: { [cb.dataset.ev]: cb.checked } }), "Salvat.").catch(() => {});
     });
     $("#n_thr").addEventListener("change", () => act(() => post("/api/alerts", { disk_threshold: +$("#n_thr").value }), "Salvat.").catch(() => {}));
+    $("#n_gthr").addEventListener("change", () => act(() => post("/api/alerts", { gpu_threshold: +$("#n_gthr").value }), "Salvat.").catch(() => {}));
   },
   async refresh_notif() {
     const d = await api("/api/alerts"), $ = (q) => this.$(q);
@@ -2809,6 +2870,7 @@ apps.setari = {
     $("#n_e_user").value = e.user; $("#n_e_from").value = e.from; $("#n_e_to").value = e.to;
     $("#n_e_pass").placeholder = e.has_password ? "•••••• (salvată — scrie alta doar ca s-o schimbi)" : "";
     $("#n_thr").value = d.disk_threshold;
+    $("#n_gthr").value = d.gpu_threshold ?? 85;
     $("#n_ev").innerHTML = d.catalog.map((x) => `<label class="ev"><input type="checkbox" data-ev="${x.id}" ${d.events[x.id] ? "checked" : ""}><span><b>${esc(x.title)}</b><small>${esc(x.desc)}</small></span></label>`).join("");
     const res = (r) => Object.entries(r || {}).map(([k, v]) => `<span class="pill ${v === "ok" ? "ok" : "bad"}" title="${esc(v)}">${esc(k)}${v === "ok" ? "" : ": eroare"}</span>`).join(" ");
     $("#n_hist").innerHTML = d.history.length ? `<table class="tbl"><thead><tr><th style="width:140px">Ora</th><th>Alertă</th><th style="width:200px">Trimisă pe</th></tr></thead><tbody>${d.history.slice(0, 40).map((h) =>

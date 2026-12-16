@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.26.0
+- Aplicație nouă „Placă video” (Sistem), pentru plăcile NVIDIA (ex. Tesla T4), citită cu nvidia-smi la 5 secunde: temperatură, încărcare, memorie video, consum față de limită, frecvență, starea (P0–P8) și modul (TCC/WDDM), driverul și versiunea CUDA, erori ECC, graficul ultimei ore și programele care folosesc placa.
+- Explică de ce placa nu merge la frecvența maximă (repaus, limită de consum, temperatură, încetinire hardware) și avertizează dacă driverul e prea vechi pentru programele AI (CUDA sub 12).
+- Monitor → Istoric: grafic nou cu încărcarea, temperatura și consumul plăcii video, pe 24 h / 7 / 30 / 90 de zile.
+- Alerte noi: „Placa video: temperatură” (peste prag 2 minute sau încetinire din cauza căldurii; pragul se setează în Alerte, implicit 85 °C) și „Placa video nu mai răspunde”.
+
 ## 1.25.1
 - Procesorul se măsoară acum ca în Task Manager: contorul Windows „% Processor Utility”, care ține cont de frecvența reală a procesorului. Înainte panoul folosea „% Processor Time” (doar timpul ocupat), care pe BLADE ieșea cu ~10 puncte mai mult când procesoarele merg sub frecvența de bază (ex. 1,3 GHz din 2,4 GHz).
 
