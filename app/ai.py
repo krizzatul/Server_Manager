@@ -50,7 +50,7 @@ SUGGEST = [
 
 def cfg() -> dict:
     c = {"install_dir": r"C:\Program Files\Ollama", "models_dir": "", "keep_alive": "30m", "lan": False, "keys": [],
-         "embed_model": "bge-m3", "default_model": "", "context": 8192, "debug": False}
+         "embed_model": "bge-m3", "ocr_model": "qwen3-vl:8b", "default_model": "", "context": 8192, "debug": False}
     c.update(CONFIG.get("ai", {}))
     if not c["models_dir"]:
         c["models_dir"] = r"D:\AI\ollama\models" if (not IS_WINDOWS or os.path.isdir("D:\\")) else r"C:\ProgramData\ServerManager\ollama\models"
@@ -112,7 +112,7 @@ def status() -> dict:
     c = cfg()
     st = {"windows": IS_WINDOWS, "installed": _exe().exists() if IS_WINDOWS else running(), "running": False, "version": "",
           "task": False, "models_dir": c["models_dir"], "install_dir": c["install_dir"], "loaded": [], "install": dict(_install),
-          "free": None, "lan": c["lan"], "keep_alive": c["keep_alive"], "embed_model": c["embed_model"],
+          "free": None, "lan": c["lan"], "keep_alive": c["keep_alive"], "embed_model": c["embed_model"], "ocr_model": c.get("ocr_model", ""),
           "default_model": c["default_model"], "context": c["context"]}
     try:
         st["version"] = api("/api/version", timeout=3).get("version", "")
@@ -305,7 +305,7 @@ def set_settings(d: dict) -> list:
         if not re.fullmatch(r"[A-Za-z]:\\[^<>\"|?*]{1,200}", v):
             raise RuntimeError("Dosar invalid (ex. D:\\AI\\ollama\\models).")
         c["models_dir"] = v; changed.append("models_dir")
-    for k in ("embed_model", "default_model"):
+    for k in ("embed_model", "default_model", "ocr_model"):
         if k in d:
             v = str(d[k]).strip()
             if v and not _MODEL_RE.match(v):

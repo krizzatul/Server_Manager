@@ -2736,7 +2736,7 @@ apps.ai = {
   // ---------------------------------------------------------------- DOCUMENTE
   async renderDocs() {
     if (this.needRun()) return;
-    this.$("#body").innerHTML = `<div style="overflow:auto"><div class="notice info" style="margin-bottom:10px">Alege dosare de pe server; panoul citește textul din PDF, Word (.docx), .txt, .md, .csv, .html, îl indexează cu modelul <b>${esc(this.st.embed_model)}</b> și apoi poți pune întrebări pe ele în Chat (alegi colecția din lista „fără documente”). Documentele scanate (fără text) sunt sărite. Totul rămâne pe server.</div>
+    this.$("#body").innerHTML = `<div style="overflow:auto"><div class="notice info" style="margin-bottom:10px">Alege dosare de pe server; panoul citește textul din PDF, Word (.docx), .txt, .md, .csv, .html, îl indexează cu modelul <b>${esc(this.st.embed_model)}</b> și apoi poți pune întrebări pe ele în Chat (alegi colecția din lista „fără documente”). ${this.st.ocr_model ? `PDF-urile scanate și imaginile (.jpg, .png, .tif) sunt citite pagină cu pagină cu modelul <b>${esc(this.st.ocr_model)}</b> (durează câteva secunde pe pagină; textul citit se păstrează, nu se citește din nou).` : "Documentele scanate (fără text) sunt sărite; citirea lor se pornește din Ollama → Setări."} Totul rămâne pe server.</div>
       <div class="toolbar"><button class="primary" data-newcol>Colecție nouă</button></div><div id="ai_cols"><div class="empty">Se încarcă…</div></div></div>`;
     this.dSig = null;   // pagina e nouă: lista trebuie desenată din nou chiar dacă nu s-a schimbat
     await this.loadDocs();
@@ -2861,10 +2861,11 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
         <div class="form-row"><label>Păstrare în placă</label><div><input id="ai_ka" value="${esc(s.cfg.keep_alive)}" style="width:80px"> <span class="muted">după ultima folosire (ex. 5m, 30m, 2h; -1 = mereu)</span></div></div>
         <div class="form-row"><label>Context</label><div><select id="ai_cx">${[4096, 8192, 16384, 32768].map((v) => `<option ${+s.cfg.context === v ? "selected" : ""}>${v}</option>`).join("")}</select> <span class="muted">tokeni (cât text „ține minte” o conversație; mai mult = mai multă memorie video)</span></div></div>
         <div class="form-row"><label>Model pentru documente</label><input id="ai_em" value="${esc(s.cfg.embed_model)}" style="width:200px"></div>
+        <div class="form-row"><label>Model pentru citirea scanărilor</label><input id="ai_om" value="${esc(s.cfg.ocr_model || "")}" placeholder="gol = oprit" style="width:200px"> <span class="muted" style="font-size:12px">un model care înțelege imagini (👁), ex. qwen3-vl:8b; citește PDF-urile scanate și imaginile din Documente</span></div>
         <div class="form-row"><label>Jurnal detaliat</label><label><input type="checkbox" id="ai_dbg" ${s.cfg.debug ? "checked" : ""}> scrie în jurnal și detaliile de diagnostic (ex. de ce nu e găsită placa video); oprește-l după ce afli cauza</label></div>
         <div class="toolbar"><button class="primary" id="ai_save">Salvează</button><span class="muted">Ollama repornește singur dacă schimbi dosarul, păstrarea, contextul sau jurnalul detaliat.</span></div></div></div>`;
     this.$("#ai_save").addEventListener("click", async () => {
-      const values = { models_dir: this.$("#ai_md").value.trim(), keep_alive: this.$("#ai_ka").value.trim(), context: +this.$("#ai_cx").value, embed_model: this.$("#ai_em").value.trim(), debug: this.$("#ai_dbg").checked };
+      const values = { models_dir: this.$("#ai_md").value.trim(), keep_alive: this.$("#ai_ka").value.trim(), context: +this.$("#ai_cx").value, embed_model: this.$("#ai_em").value.trim(), ocr_model: this.$("#ai_om").value.trim(), debug: this.$("#ai_dbg").checked };
       try { await act(() => post("/api/ai", { action: "settings", values }), "Setări salvate."); } catch {}
       this.renderSrv();
     });

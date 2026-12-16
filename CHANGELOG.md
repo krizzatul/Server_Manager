@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.29.0
+- AI → Documente: PDF-urile scanate și imaginile (.jpg, .png, .tif, .bmp) sunt citite pagină cu pagină cu un model care înțelege imagini (implicit qwen3-vl:8b), apoi indexate ca restul. Textul citit se păstrează, deci o reindexare nu le mai citește din nou.
+- Fișierele scanate sărite înainte se citesc automat la următorul „Actualizează”, după ce descarci modelul de imagini.
+- Ollama → Setări: „Model pentru citirea scanărilor” (gol = oprit).
+- Se instalează automat bibliotecile pillow și pypdfium2.
+
 ## 1.28.0
 - AI → Chat: imagini. Atașezi poze, planuri scanate sau capturi (buton „Imagine”, lipire cu Ctrl+V sau tragere în chat), iar modelele care înțeleg imagini (marcate cu 👁) răspund despre ele. Imaginile se micșorează în browser și rămân pe server, separat pentru fiecare utilizator.
 - Modele: insigna „👁 imagini” la modelele care le înțeleg; qwen3-vl:8b adăugat în recomandate.

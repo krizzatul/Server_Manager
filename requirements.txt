@@ -8,3 +8,5 @@ cryptography>=42
 pymysql>=1.1
 numpy>=1.26
 pypdf>=4.0
+pillow>=10.0
+pypdfium2>=4.30

@@ -18,7 +18,14 @@ from . import ai, files
 from .config import DATA_DIR
 
 RAG_DIR = DATA_DIR / "ai" / "rag"
-EXT = {".pdf", ".docx", ".txt", ".md", ".csv", ".rtf", ".html", ".htm"}
+IMG_EXT = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp"}
+EXT = {".pdf", ".docx", ".txt", ".md", ".csv", ".rtf", ".html", ".htm"} | IMG_EXT
+OCR_MAX_PAGES = 150       # pagini citite cu modelul de imagini pe fișier
+OCR_PX = 1800             # latura mare a paginii trimise modelului
+OCR_PROMPT = ("Transcrie fidel tot textul din această pagină scanată, în ordinea de citire. Păstrează diacriticele, "
+              "numerele, datele, numerele cadastrale și de carte funciară exact cum apar. Tabelele le scrii rând cu rând, "
+              "cu coloanele separate prin |. Nu adăuga comentarii, explicații sau rezumate. "
+              "Dacă pagina nu conține text, răspunde doar: [fără text]")
 MAX_FILE = 60 * 1024 * 1024
 CHUNK, OVERLAP = 1200, 200
 _jobs: dict = {}         # id colecție → stare indexare
@@ -146,20 +153,121 @@ def delete(cid: str, with_files: bool = False):
 
 
 # ------------------------------------------------------------------ extragere text
-def _pdf(p: Path) -> list:
+def _pdf(p: Path, ocr=None) -> list:
     try:
         from pypdf import PdfReader
     except ImportError:
         raise RuntimeError("lipsește biblioteca pypdf")
-    out = []
-    for i, page in enumerate(PdfReader(str(p)).pages, 1):
+    out, empty = [], []
+    pages = PdfReader(str(p)).pages
+    for i, page in enumerate(pages, 1):
         try:
             t = page.extract_text() or ""
         except Exception:
             t = ""
-        if t.strip():
+        if len(t.strip()) >= 30:
             out.append((i, t))
+        else:
+            empty.append(i)
+    if empty and ocr:
+        out += ocr.pdf_pages(p, empty)
+        out.sort(key=lambda x: x[0] or 0)
     return out
+
+
+# ------------------------------------------------------------------ citire (OCR) cu un model care înțelege imagini
+class Ocr:
+    """Citește paginile scanate cu un model vision din Ollama. Textul citit se păstrează în ocr/ al colecției,
+    ca o reindexare (ex. alt model de embedding) să nu mai citească din nou paginile."""
+
+    def __init__(self, model: str, cache_dir: Path, job: dict):
+        self.model, self.cache, self.job = model, cache_dir, job
+        cache_dir.mkdir(parents=True, exist_ok=True)
+
+    def _key(self, p: Path) -> Path:
+        import hashlib
+        st = p.stat()
+        return self.cache / (hashlib.sha256(f"{p}|{int(st.st_mtime)}|{st.st_size}|{self.model}".encode()).hexdigest()[:32] + ".json")
+
+    def _read(self, jpeg: bytes) -> str:
+        import base64
+        d = ai.api("/api/chat", {"model": self.model, "stream": False, "keep_alive": ai.cfg()["keep_alive"],
+                                 "options": {"temperature": 0, "num_ctx": 8192},
+                                 "messages": [{"role": "user", "content": OCR_PROMPT, "images": [base64.b64encode(jpeg).decode()]}]},
+                   timeout=900)
+        t = (d.get("message") or {}).get("content") or ""
+        t = re.sub(r"(?s)^\s*<think>.*?</think>", "", t).strip()
+        return "" if t.strip("[] .").lower() == "fără text" else t
+
+    @staticmethod
+    def _jpeg(img) -> bytes:
+        import io
+        k = min(1.0, OCR_PX / max(img.size))
+        if k < 1:
+            img = img.resize((max(1, int(img.size[0] * k)), max(1, int(img.size[1] * k))))
+        if img.mode not in ("RGB", "L"):
+            from PIL import Image
+            bg = Image.new("RGB", img.size, "white")
+            bg.paste(img.convert("RGBA"), mask=img.convert("RGBA").split()[-1])
+            img = bg
+        buf = io.BytesIO()
+        img.convert("RGB").save(buf, "JPEG", quality=88)
+        return buf.getvalue()
+
+    def _run(self, p: Path, pages: list, render) -> list:
+        key = self._key(p)
+        try:
+            done = {int(k): v for k, v in json.loads(key.read_text(encoding="utf-8")).items()}
+        except Exception:
+            done = {}
+        out, name = [], self.job.get("file", p.name)
+        pages = pages[:OCR_MAX_PAGES]
+        for n, pg in enumerate(pages, 1):
+            if self.job.get("cancel"):
+                raise RuntimeError("Indexarea a fost oprită.")
+            if pg not in done:
+                self.job["file"] = f"{name} · citire pagina {n}/{len(pages)}"
+                done[pg] = self._read(self._jpeg(render(pg)))
+                key.write_text(json.dumps(done, ensure_ascii=False), encoding="utf-8")
+            if done[pg].strip():
+                out.append((pg, done[pg]))
+        self.job["file"] = name
+        return out
+
+    def pdf_pages(self, p: Path, pages: list) -> list:
+        try:
+            import pypdfium2 as pdfium
+        except ImportError:
+            raise RuntimeError("lipsește biblioteca pypdfium2 (se instalează la actualizarea panoului)")
+        doc = pdfium.PdfDocument(str(p))
+        try:
+            def render(pg):
+                page = doc[pg - 1]
+                w, h = page.get_size()
+                return page.render(scale=max(0.5, min(4.0, OCR_PX / max(w, h, 1)))).to_pil()
+            return self._run(p, pages, render)
+        finally:
+            doc.close()
+
+    def image(self, p: Path) -> list:
+        from PIL import Image, ImageSequence
+        with Image.open(p) as im:
+            frames = [f.copy() for f in ImageSequence.Iterator(im)][:OCR_MAX_PAGES]
+        many = len(frames) > 1
+        res = self._run(p, list(range(1, len(frames) + 1)), lambda pg: frames[pg - 1])
+        return res if many else [(None, t) for _, t in res]
+
+
+def ocr_model() -> str:
+    """Modelul de citire setat, dacă e descărcat și înțelege imagini; altfel „”."""
+    m = (ai.cfg().get("ocr_model") or "").strip()
+    if not m:
+        return ""
+    names = [x.get("name") or x.get("model") for x in (ai.api("/api/tags").get("models") or [])]
+    hit = next((n for n in names if n == m or (":" not in m and n.split(":")[0] == m)), None)
+    if not hit or "vision" not in ai.caps(hit):
+        return ""
+    return hit
 
 
 def _docx(p: Path) -> list:
@@ -194,10 +302,12 @@ def _plain(p: Path) -> list:
     return [(None, t)] if t.strip() else []
 
 
-def extract(p: Path) -> list:
+def extract(p: Path, ocr=None) -> list:
     ext = p.suffix.lower()
     if ext == ".pdf":
-        return _pdf(p)
+        return _pdf(p, ocr)
+    if ext in IMG_EXT:
+        return ocr.image(p) if ocr else []
     if ext == ".docx":
         return _docx(p)
     return _plain(p)
@@ -248,6 +358,8 @@ def index(cid: str, full: bool = False):
             names = [x.get("name") or x.get("model") for x in (ai.api("/api/tags").get("models") or [])]
             if not any(n == model or n.split(":")[0] == model.split(":")[0] for n in names):
                 raise RuntimeError(f"Modelul de embedding „{model}” nu e descărcat. Descarcă-l din tab-ul Modele.")
+            om = ocr_model()
+            ocr = Ocr(om, d / "ocr", job) if om else None
             # lista de fișiere
             found = {}
             for folder in m["folders"]:
@@ -263,6 +375,10 @@ def index(cid: str, full: bool = False):
                             if st.st_size <= MAX_FILE:
                                 found[str(p)] = (int(st.st_mtime), st.st_size)
             old_files = {} if full else m.get("files", {})
+            # fișierele sărite pentru că nu aveam model de citire se reiau când există unul
+            todo = [f for f in found if full or f not in old_files or tuple(old_files[f]["sig"]) != found[f]
+                    or (ocr and old_files[f].get("retry"))]
+            todo_set = set(todo)
             # păstrăm fragmentele fișierelor neschimbate
             keep_chunks, keep_vecs = [], []
             if not full and (d / "chunks.jsonl").exists() and (d / "vectors.npy").exists():
@@ -270,27 +386,37 @@ def index(cid: str, full: bool = False):
                 with open(d / "chunks.jsonl", encoding="utf-8") as fh:
                     for i, line in enumerate(fh):
                         c = json.loads(line)
-                        info = old_files.get(c["f"])
-                        if info and c["f"] in found and tuple(info["sig"]) == found[c["f"]] and i < len(vecs):
+                        if c["f"] in found and c["f"] in old_files and c["f"] not in todo_set and i < len(vecs):
                             keep_chunks.append(c)
                             keep_vecs.append(vecs[i])
-            todo = [f for f in found if full or f not in old_files or tuple(old_files[f]["sig"]) != found[f]]
             job["total"] = len(todo)
-            new_files = {f: old_files[f] for f in found if f in old_files and f not in todo}
+            new_files = {f: old_files[f] for f in found if f in old_files and f not in todo_set}
             new_chunks, new_vecs, skipped = [], [], 0
             for f in todo:
                 if job["cancel"]:
                     raise RuntimeError("Indexarea a fost oprită.")
                 job["file"] = os.path.basename(f)
+                retry = False
                 try:
-                    pieces = _chunks(extract(Path(f)))
+                    pieces = _chunks(extract(Path(f), ocr))
+                except RuntimeError as e:
+                    if "oprită" in str(e):
+                        raise
+                    pieces, err = [], str(e)[:160]
                 except Exception as e:  # noqa: BLE001
-                    pieces, err = [], str(e)[:120]
+                    pieces, err = [], str(e)[:160]
                 else:
-                    err = "" if pieces else "fără text (poate e scanat)"
+                    err = ""
+                    if not pieces:
+                        if ocr:
+                            err = "fără text, nici după citirea paginilor"
+                        else:
+                            retry = True
+                            err = "scanat sau imagine (fără text); se citește automat după ce descarci modelul de imagini " + (ai.cfg().get("ocr_model") or "") \
+                                if (ai.cfg().get("ocr_model") or "") else "scanat (fără text); citirea paginilor e oprită din Setări"
                 if not pieces:
                     skipped += 1
-                    new_files[f] = {"sig": list(found[f]), "chunks": 0, "note": err}
+                    new_files[f] = {"sig": list(found[f]), "chunks": 0, "note": err, **({"retry": True} if retry else {})}
                     job["done"] += 1
                     continue
                 for b in range(0, len(pieces), 32):
