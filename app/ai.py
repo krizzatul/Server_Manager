@@ -49,7 +49,7 @@ SUGGEST = [
 
 def cfg() -> dict:
     c = {"install_dir": r"C:\Program Files\Ollama", "models_dir": "", "keep_alive": "30m", "lan": False, "keys": [],
-         "embed_model": "bge-m3", "default_model": "", "context": 8192}
+         "embed_model": "bge-m3", "default_model": "", "context": 8192, "debug": False}
     c.update(CONFIG.get("ai", {}))
     if not c["models_dir"]:
         c["models_dir"] = r"D:\AI\ollama\models" if (not IS_WINDOWS or os.path.isdir("D:\\")) else r"C:\ProgramData\ServerManager\ollama\models"
@@ -172,6 +172,7 @@ def _serve_cmd() -> Path:
         f"set OLLAMA_MODELS={c['models_dir']}",
         f"set OLLAMA_KEEP_ALIVE={c['keep_alive']}",
         f"set OLLAMA_CONTEXT_LENGTH={int(c['context'])}",
+        f"set OLLAMA_DEBUG={'1' if c.get('debug') else '0'}",
         f"\"{_exe()}\" serve >> \"{AI_DIR / 'ollama.log'}\" 2>&1",
     ]) + "\r\n", encoding="utf-8")
     return p
@@ -311,8 +312,10 @@ def set_settings(d: dict) -> list:
             c[k] = v; changed.append(k)
     if "lan" in d:
         c["lan"] = bool(d["lan"]); changed.append("lan")
+    if "debug" in d:
+        c["debug"] = bool(d["debug"]); changed.append("debug")
     _save(c)
-    if IS_WINDOWS and _exe().exists() and set(changed) & {"keep_alive", "context", "models_dir"}:
+    if IS_WINDOWS and _exe().exists() and set(changed) & {"keep_alive", "context", "models_dir", "debug"}:
         was = running()
         register_task()
         if was:

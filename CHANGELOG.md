@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.27.6
+- AI → Ollama → Setări: opțiunea „Jurnal detaliat” (OLLAMA_DEBUG), pentru a vedea în jurnal de ce nu e găsită placa video; Ollama repornește singur la schimbare.
+
 ## 1.27.5
 - AI → Ollama: buton „Descarcă jurnalul” pentru jurnalul complet al lui Ollama (fișier .log cu numele serverului și data).
 
