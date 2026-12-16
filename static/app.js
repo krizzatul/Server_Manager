@@ -2621,7 +2621,9 @@ apps.ai = {
     this.$("#ai_lq").addEventListener("input", lib); this.$("#ai_lc").addEventListener("change", lib); this.$("#ai_ls").addEventListener("change", lib);
     this.loadLib();
     await this.loadModels();
-    this.timer = setInterval(() => this.loadModels(true), 2000);
+    // des (la 2 s) doar cât se descarcă un model; altfel la 15 s, ca să nu umplem jurnalul lui Ollama
+    let tick = 0;
+    this.timer = setInterval(() => { tick++; if (this.pulling || tick % 8 === 0) this.loadModels(true); }, 2000);
   },
   ago(t) {
     const m = /^(\d+|an?|one)\s+(second|minute|hour|day|week|month|year)s?\s+ago$/i.exec(t.trim());
@@ -2660,6 +2662,7 @@ apps.ai = {
     const inst = new Set(d.models.map((m) => m.name));
     this.$("#ai_free").textContent = this.st?.free != null ? `liber pe discul modelelor: ${bytes(this.st.free)}` : "";
     const pulls = Object.entries(d.pulls).filter(([n, p]) => !p.done || p.error);
+    this.pulling = pulls.some(([, p]) => !p.done);
     this.$("#ai_pulls").innerHTML = pulls.map(([n, p]) => `<div class="ai-pull"><b>${esc(n)}</b> <span class="muted">${esc(p.error || p.status)}</span>
       ${p.total ? `<div class="bar"><div style="width:${(p.completed / p.total) * 100}%"></div></div><span class="muted" style="font-size:12px">${bytes(p.completed)} din ${bytes(p.total)}</span>` : ""}
       ${p.done ? "" : `<button class="small" data-cancelpull="${esc(n)}">Oprește</button>`}</div>`).join("");
@@ -2676,12 +2679,12 @@ apps.ai = {
       <td>${m.loaded ? (m.loaded.size_vram ? `<span class="pill ok">încărcat</span> <span class="muted" style="font-size:12px">${bytes(m.loaded.size_vram)} VRAM${m.loaded.size && m.loaded.size_vram < m.loaded.size * 0.95 ? ` · ${Math.round((1 - m.loaded.size_vram / m.loaded.size) * 100)}% pe procesor` : ""}</span>`
         : '<span class="pill bad" title="Ollama nu folosește placa video; vezi tab-ul Ollama">pe procesor</span>') : '<span class="muted">—</span>'}</td>
       <td class="actions">${m.loaded ? `<button class="small" data-unload="${esc(m.name)}">Descarcă din placă</button>` : `<button class="small" data-load="${esc(m.name)}">Încarcă</button>`}
-        <button class="small" data-mdef="${esc(m.name)}">Implicit</button><button class="small danger" data-mdel="${esc(m.name)}">Șterge</button></td></tr>`).join("")}</tbody></table>
+        ${/embed|bge|e5-|minilm|arctic-embed/i.test(m.name) ? "" : `<button class="small" data-mdef="${esc(m.name)}">Implicit</button>`}<button class="small danger" data-mdel="${esc(m.name)}">Șterge</button></td></tr>`).join("")}</tbody></table>
       <div class="hint" style="margin-top:6px">„Încărcat” = modelul stă în memoria plăcii video și răspunde imediat; se descarcă singur după ${esc(this.st.keep_alive)} fără folosire.</div>` : '<div class="empty">Niciun model instalat. Alege unul din recomandări.</div>';
   },
   async pull(n) {
     if (!n) return toast("Scrie numele modelului.", true);
-    try { await post("/api/ai/models", { action: "pull", name: n }); toast(`Se descarcă ${n}…`); this.sugDone = false; this.loadModels(); } catch (e) { toast(e.message, true); }
+    try { await post("/api/ai/models", { action: "pull", name: n }); toast(`Se descarcă ${n}…`); this.pulling = true; this.sugDone = false; this.loadModels(); } catch (e) { toast(e.message, true); }
   },
   // ---------------------------------------------------------------- DOCUMENTE
   async renderDocs() {

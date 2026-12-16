@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.27.7
+- AI → Modele: „Încarcă” la modelele de embedding (ex. bge-m3:latest) dădea eroarea „does not support generate”. Acum panoul întreabă Ollama ce știe modelul și îl încarcă corect; butonul „Implicit” nu mai apare la modelele de embedding.
+- AI → Modele: lista se reîmprospătează la 2 secunde doar cât se descarcă un model, altfel la 15 secunde (jurnalul lui Ollama nu se mai umple cu cereri repetate).
+
 ## 1.27.6
 - AI → Ollama → Setări: opțiunea „Jurnal detaliat” (OLLAMA_DEBUG), pentru a vedea în jurnal de ce nu e găsită placa video; Ollama repornește singur la schimbare.
 

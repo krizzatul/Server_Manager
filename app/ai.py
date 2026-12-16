@@ -406,13 +406,29 @@ def delete(name: str):
     _pulls.pop(name, None)
 
 
+def _is_embed(name: str) -> bool:
+    try:
+        caps = api("/api/show", {"model": name}, timeout=20).get("capabilities") or []
+        if caps:
+            return "embedding" in caps and "completion" not in caps
+    except RuntimeError:
+        pass
+    return bool(re.search(r"embed|bge|e5-|minilm|arctic-embed", name, re.I))
+
+
 def load(name: str, unload=False):
     name = check_name(name)
-    emb = any(s["name"] == name and s.get("embed") for s in SUGGEST)
-    if emb:
-        api("/api/embed", {"model": name, "input": "test", "keep_alive": 0 if unload else cfg()["keep_alive"]}, timeout=300)
-    else:
-        api("/api/generate", {"model": name, "keep_alive": 0 if unload else cfg()["keep_alive"]}, timeout=300)
+    ka = 0 if unload else cfg()["keep_alive"]
+    if _is_embed(name):
+        api("/api/embed", {"model": name, "input": "test", "keep_alive": ka}, timeout=300)
+        return
+    try:
+        api("/api/generate", {"model": name, "keep_alive": ka}, timeout=300)
+    except RuntimeError as e:
+        if "does not support generate" in str(e):          # siguranță: model de embedding nerecunoscut după nume
+            api("/api/embed", {"model": name, "input": "test", "keep_alive": ka}, timeout=300)
+        else:
+            raise
 
 
 def show(name: str) -> dict:
