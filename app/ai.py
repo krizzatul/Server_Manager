@@ -43,7 +43,7 @@ SUGGEST = [
     {"name": "qwen2.5-coder:14b", "size": "9,0 GB", "desc": "Specializat pe programare (Python, AutoLISP, PowerShell)."},
     {"name": "deepseek-r1:14b", "size": "9,0 GB", "desc": "Raționament pas cu pas (matematică, logică); răspunde mai lent."},
     {"name": "bge-m3", "size": "1,2 GB", "desc": "Model de embedding (multilingv, bun în română) pentru întrebări pe documente.", "embed": True},
-    {"name": "nomic-embed-text", "size": "0,3 GB", "desc": "Embedding mic și rapid (mai bun pe texte în engleză).", "embed": True},
+    {"name": "qwen3-embedding:4b", "size": "2,5 GB", "desc": "Embedding de calitate mai mare, multilingv (și română); căutare mai precisă în documente.", "embed": True},
 ]
 
 
@@ -328,6 +328,61 @@ def set_settings(d: dict) -> list:
 _pulls: dict = {}       # nume → {status, total, completed, error, done, cancel}
 
 
+_OFFLOAD_RE = re.compile(r"offloaded (\d+)/(\d+) layers to GPU")
+_gl_cache: dict = {}
+
+
+def _gpu_layers(digest: str):
+    """[pe_placă, total] din ultima încărcare a modelului în jurnal, sau None."""
+    digest = (digest or "").split(":")[-1].lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return None
+    p = AI_DIR / "ollama.log"
+    try:
+        st = p.stat()
+    except OSError:
+        return None
+    key = (digest, st.st_mtime, st.st_size)
+    if key in _gl_cache:
+        return _gl_cache[key]
+    try:
+        with open(p, "rb") as f:
+            f.seek(max(0, st.st_size - 4_000_000))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return None
+    res = None
+    tag = "sha256-" + digest
+    for i in range(len(lines) - 1, -1, -1):
+        if tag in lines[i]:
+            for j in range(i, max(-1, i - 800), -1):
+                mt = _OFFLOAD_RE.search(lines[j])
+                if mt:
+                    res = [int(mt.group(1)), int(mt.group(2))]
+                    break
+            if res:
+                break
+    if len(_gl_cache) > 50:
+        _gl_cache.clear()
+    _gl_cache[key] = res
+    return res
+
+
+_blob_cache: dict = {}
+
+
+def _blob_digest(name: str) -> str:
+    """Fișierul GGUF al modelului (digest-ul din /api/ps e al manifestului, nu al fișierului)."""
+    if name not in _blob_cache:
+        try:
+            mf = api("/api/show", {"model": name}, timeout=10).get("modelfile") or ""
+            mt = re.search(r"sha256-([0-9a-f]{64})", mf)
+            _blob_cache[name] = mt.group(1) if mt else ""
+        except Exception:
+            return ""
+    return _blob_cache[name]
+
+
 def models() -> dict:
     # Ollama poate întoarce „models”: null când lista e goală
     tags = api("/api/tags", timeout=10).get("models") or []
@@ -336,6 +391,10 @@ def models() -> dict:
         m["name"] = m.get("name") or m.get("model") or "?"
         m["details"] = m.get("details") or {}
         m["loaded"] = loaded.get(m["name"])
+        if m["loaded"] and not m["loaded"].get("size_vram"):
+            # unele modele (ex. bge-m3) apar cu 0 VRAM din cauza contabilității Ollama;
+            # jurnalul spune câte straturi sunt de fapt pe placă
+            m["loaded"]["gpu_layers"] = _gpu_layers(_blob_digest(m["name"]))
     return {"models": tags, "pulls": {k: {x: v[x] for x in ("status", "total", "completed", "error", "done")} for k, v in _pulls.items()},
             "suggest": SUGGEST}
 
@@ -349,6 +408,7 @@ def check_name(name: str) -> str:
 
 def pull(name: str):
     name = check_name(name)
+    _blob_cache.pop(name, None)
     if name in _pulls and not _pulls[name]["done"]:
         raise RuntimeError("Modelul se descarcă deja.")
     st = {"status": "pornește", "total": 0, "completed": 0, "error": "", "done": False, "cancel": False}
@@ -401,6 +461,7 @@ def cancel_pull(name: str):
 
 
 def delete(name: str):
+    _blob_cache.pop(name, None)
     name = check_name(name)
     api("/api/delete", {"model": name, "name": name}, method="DELETE")
     _pulls.pop(name, None)

@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.27.8
+- AI → Modele: modelele pe care Ollama le raportează cu 0 VRAM (ex. bge-m3) nu mai apar greșit „pe procesor”; panoul verifică în jurnal câte straturi sunt de fapt pe placă.
+- Recomandate: nomic-embed-text (orientat pe engleză) înlocuit cu qwen3-embedding:4b (multilingv).
+
 ## 1.27.7
 - AI → Modele: „Încarcă” la modelele de embedding (ex. bge-m3:latest) dădea eroarea „does not support generate”. Acum panoul întreabă Ollama ce știe modelul și îl încarcă corect; butonul „Implicit” nu mai apare la modelele de embedding.
 - AI → Modele: lista se reîmprospătează la 2 secunde doar cât se descarcă un model, altfel la 15 secunde (jurnalul lui Ollama nu se mai umple cu cereri repetate).
