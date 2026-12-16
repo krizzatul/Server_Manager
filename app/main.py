@@ -1146,6 +1146,16 @@ def api_ai_models(s=Depends(require_user)):
     return _ai(ai.models)
 
 
+@app.get("/api/ai/library")
+def api_ai_library(q: str = "", cap: str = "", sort: str = "", s=Depends(require_user)):
+    return _ai(ai.library, q, cap, sort)
+
+
+@app.get("/api/ai/library/tags")
+def api_ai_library_tags(name: str, s=Depends(require_user)):
+    return _ai(ai.library_tags, name)
+
+
 @app.get("/api/ai/models/show")
 def api_ai_model_show(name: str, s=Depends(require_user)):
     return _ai(ai.show, name)

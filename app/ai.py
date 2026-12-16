@@ -115,7 +115,7 @@ def status() -> dict:
     try:
         st["version"] = api("/api/version", timeout=3).get("version", "")
         st["running"] = True
-        st["loaded"] = api("/api/ps", timeout=5).get("models", [])
+        st["loaded"] = api("/api/ps", timeout=5).get("models") or []
     except RuntimeError:
         pass
     try:
@@ -324,9 +324,12 @@ _pulls: dict = {}       # nume → {status, total, completed, error, done, cance
 
 
 def models() -> dict:
-    tags = api("/api/tags", timeout=10).get("models", [])
-    loaded = {m["name"]: m for m in api("/api/ps", timeout=5).get("models", [])}
+    # Ollama poate întoarce „models”: null când lista e goală
+    tags = api("/api/tags", timeout=10).get("models") or []
+    loaded = {(m.get("name") or m.get("model")): m for m in (api("/api/ps", timeout=5).get("models") or [])}
     for m in tags:
+        m["name"] = m.get("name") or m.get("model") or "?"
+        m["details"] = m.get("details") or {}
         m["loaded"] = loaded.get(m["name"])
     return {"models": tags, "pulls": {k: {x: v[x] for x in ("status", "total", "completed", "error", "done")} for k, v in _pulls.items()},
             "suggest": SUGGEST}
@@ -532,3 +535,107 @@ def proxy(method: str, path: str, body: bytes):
                     break
                 yield b
     return resp.status, resp.headers.get("Content-Type", "application/json"), gen()
+
+
+# ================================================================== biblioteca ollama.com (modele disponibile)
+_lib_cache: dict = {}
+_SIZE_RE = re.compile(r"^(?:e?\d+(?:\.\d+)?[bmk]|\d+x\d+(?:\.\d+)?b)$")
+
+
+def _get_html(url: str) -> str:
+    hit = _lib_cache.get(url)
+    if hit and time.time() - hit[0] < 3600:
+        return hit[1]
+    r = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 ServerManager", "Accept": "text/html"})
+    try:
+        with urllib.request.urlopen(r, timeout=20) as f:
+            html = f.read().decode("utf-8", "replace")
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(f"Nu pot citi biblioteca de pe ollama.com: {e}")
+    _lib_cache[url] = (time.time(), html)
+    return html
+
+
+def _txt(h: str) -> str:
+    import html as H
+    return re.sub(r"\s+", " ", H.unescape(re.sub(r"<[^>]+>", " ", h))).strip()
+
+
+def _params_b(size: str):
+    m = re.match(r"^(?:(\d+)x)?(e?)(\d+(?:\.\d+)?)([bmk])$", size.lower())
+    if not m:
+        return None
+    n = float(m.group(3)) * (int(m.group(1)) if m.group(1) else 1)
+    return n if m.group(4) == "b" else n / 1000 if m.group(4) == "m" else n / 1e6
+
+
+def library(q: str = "", cap: str = "", sort: str = "") -> list:
+    """Lista modelelor de pe ollama.com (prima pagină a căutării), cu descriere, capabilități, mărimi, descărcări."""
+    from urllib.parse import urlencode
+    params = {}
+    if q:
+        params["q"] = q[:80]
+    if cap in ("tools", "thinking", "vision", "embedding", "cloud"):
+        params["c"] = cap
+    if sort == "newest":
+        params["o"] = "newest"
+    html = _get_html("https://ollama.com/search" + ("?" + urlencode(params) if params else ""))
+    out = []
+    # fiecare model e un <li x-test-model ...> ... </li>; dacă structura se schimbă, cădem pe linkurile /library/<nume>
+    items = re.findall(r"<li[^>]*x-test-model[^>]*>(.*?)</li>", html, flags=re.S)
+    for it in items:
+        name = re.search(r"x-test-search-response-title[^>]*>(.*?)<", it, re.S)
+        href = re.search(r'href="/library/([^"/?#]+)"', it)
+        nm = (name and _txt(name.group(1))) or (href and href.group(1))
+        if not nm or nm in [x["name"] for x in out]:
+            continue
+        desc = re.search(r"<p[^>]*>(.*?)</p>", it, re.S)
+        caps = [_txt(x) for x in re.findall(r"x-test-capability[^>]*>(.*?)<", it, re.S)]
+        sizes = [_txt(x) for x in re.findall(r"x-test-size[^>]*>(.*?)<", it, re.S)]
+        pulls = re.search(r"x-test-pull-count[^>]*>(.*?)<", it, re.S)
+        tags = re.search(r"x-test-tag-count[^>]*>(.*?)<", it, re.S)
+        upd = re.search(r"x-test-updated[^>]*>(.*?)<", it, re.S)
+        out.append({"name": nm, "desc": _txt(desc.group(1)) if desc else "", "caps": [c for c in caps if c],
+                    "sizes": [{"s": z, "b": _params_b(z)} for z in sizes if z],
+                    "pulls": _txt(pulls.group(1)) if pulls else "", "tags": _txt(tags.group(1)) if tags else "",
+                    "updated": _txt(upd.group(1)) if upd else ""})
+    if not out:
+        # structura alternativă: un link /library/<nume> al cărui text conține totul în ordine:
+        # nume, descriere, capabilități, mărimi, „X Pulls”, „N Tags”, „Updated …”
+        CAPS = {"tools", "thinking", "vision", "embedding", "cloud", "audio"}
+        for nm, inner in re.findall(r'<a[^>]+href="/library/([A-Za-z0-9._-]+)"[^>]*>(.*?)</a>', html, flags=re.S):
+            if nm in [x["name"] for x in out]:
+                continue
+            words = [_txt(w) for w in re.split(r"<[^>]+>", inner)]
+            words = [w for w in words if w]
+            if words and words[0] == nm:
+                words = words[1:]
+            caps = [w for w in words if w.lower() in CAPS]
+            sizes = [w for w in words if _SIZE_RE.match(w)]
+            text = " ".join(words)
+            pulls = re.search(r"([\d.,]+[KMB]?)\s*Pulls", text)
+            tags = re.search(r"(\d+)\s*Tags", text)
+            upd = re.search(r"Updated\s+(.+?)$", text)
+            desc = next((w for w in words if len(w) > 25 and w.lower() not in CAPS), "")
+            out.append({"name": nm, "desc": desc, "caps": caps, "sizes": [{"s": z, "b": _params_b(z)} for z in sizes],
+                        "pulls": pulls.group(1) if pulls else "", "tags": tags.group(1) if tags else "",
+                        "updated": upd.group(1) if upd else ""})
+    return out[:80]
+
+
+def library_tags(name: str) -> list:
+    """Variantele unui model (ex. qwen3:8b, qwen3:14b-q8_0) cu mărimea fișierului, de pe ollama.com/library/<nume>/tags."""
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", name or ""):
+        raise RuntimeError("Nume invalid.")
+    html = _get_html(f"https://ollama.com/library/{name}/tags")
+    out, seen = [], set()
+    for m in re.finditer(r'href="/library/(' + re.escape(name) + r':[A-Za-z0-9._-]+)"', html):
+        tag = m.group(1)
+        if tag in seen:
+            continue
+        seen.add(tag)
+        tail = _txt(html[m.end(): m.end() + 1500])
+        size = re.search(r"(\d+(?:\.\d+)?\s?[KMGT]B)\b", tail)
+        ctx = re.search(r"(\d+K)\s+context", tail)
+        out.append({"tag": tag, "size": size.group(1).replace(" ", "") if size else "", "context": ctx.group(1) if ctx else ""})
+    return out[:120]

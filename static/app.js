@@ -2608,13 +2608,53 @@ apps.ai = {
       <div class="box"><h2>Descarcă un model</h2><div class="toolbar" style="margin:0"><input id="ai_pn" placeholder="nume din ollama.com/library, ex. qwen3:8b" style="width:320px"><button class="primary" id="ai_pull">Descarcă</button>
         <span class="muted" id="ai_free" style="margin-left:auto"></span></div><div id="ai_pulls"></div>
         <div class="ai-sug" id="ai_sug"></div></div>
-      <div class="box" style="margin-top:12px"><h2>Modele instalate</h2><div id="ai_ml"><div class="empty">Se încarcă…</div></div></div></div>`;
+      <div class="box" style="margin-top:12px"><h2>Modele instalate</h2><div id="ai_ml"><div class="empty">Se încarcă…</div></div></div>
+      <div class="box" style="margin-top:12px"><h2>Toate modelele disponibile (ollama.com)</h2>
+        <div class="toolbar" style="margin:0 0 8px"><input id="ai_lq" placeholder="caută, ex. qwen, llama, coder, embed" style="width:260px">
+          <select id="ai_lc"><option value="">toate</option><option value="tools">unelte (tools)</option><option value="thinking">gândire</option><option value="vision">imagini</option><option value="embedding">embedding (documente)</option></select>
+          <select id="ai_ls"><option value="">cele mai populare</option><option value="newest">cele mai noi</option></select>
+          <span class="muted" style="font-size:12px;margin-left:auto"><span class="lg-fit ok"></span>intră în placă <span class="lg-fit warn"></span>parțial (lent) <span class="lg-fit bad"></span>prea mare</span></div>
+        <div id="ai_lib" class="ai-lib"><div class="empty">Se încarcă…</div></div></div></div>`;
     this.$("#ai_pull").addEventListener("click", () => this.pull(this.$("#ai_pn").value.trim()));
+    let lt; const lib = () => { clearTimeout(lt); lt = setTimeout(() => this.loadLib(), 350); };
+    this.$("#ai_lq").addEventListener("input", lib); this.$("#ai_lc").addEventListener("change", lib); this.$("#ai_ls").addEventListener("change", lib);
+    this.loadLib();
     await this.loadModels();
     this.timer = setInterval(() => this.loadModels(true), 2000);
   },
+  ago(t) {
+    const m = /^(\d+|an?|one)\s+(second|minute|hour|day|week|month|year)s?\s+ago$/i.exec(t.trim());
+    if (!m) return t.replace(/yesterday/i, "ieri");
+    const n = /^\d+$/.test(m[1]) ? +m[1] : 1, u = m[2].toLowerCase();
+    const w = { second: ["secundă", "secunde"], minute: ["minut", "minute"], hour: ["oră", "ore"], day: ["zi", "zile"], week: ["săptămână", "săptămâni"], month: ["lună", "luni"], year: ["an", "ani"] }[u];
+    return `acum ${n === 1 ? (u === "hour" || u === "week" || u === "second" || u === "month" || u === "day" && false ? "o" : "un") + " " + w[0] : n + " " + w[1]}`.replace("acum un zi", "acum o zi").replace("acum un lună", "acum o lună");
+  },
+  fit(b) { return b == null ? "" : b <= 15 ? "ok" : b <= 32 ? "warn" : "bad"; },
+  async loadLib() {
+    const el = this.$("#ai_lib"); if (!el) return;
+    const q = new URLSearchParams({ q: this.$("#ai_lq").value.trim(), cap: this.$("#ai_lc").value, sort: this.$("#ai_ls").value });
+    el.innerHTML = '<div class="empty">Se încarcă…</div>';
+    let r; try { r = await api("/api/ai/library?" + q); } catch (e) { el.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
+    if (this.tab !== "models") return;
+    el.innerHTML = r.length ? r.map((m) => `<div class="ai-lc"><div style="display:flex;gap:6px;align-items:baseline;flex-wrap:wrap"><b>${esc(m.name)}</b>${m.caps.map((c) => `<span class="pill muted" style="font-size:11px">${esc({ tools: "unelte", thinking: "gândire", vision: "imagini", embedding: "embedding", cloud: "cloud" }[c] || c)}</span>`).join("")}
+        <span class="muted" style="font-size:11.5px;margin-left:auto">${m.pulls ? esc(m.pulls) + " descărcări" : ""}${m.updated ? " · " + esc(this.ago(m.updated)) : ""}</span></div>
+      <div class="muted" style="font-size:12.5px;margin:3px 0 6px">${esc(m.desc)}</div>
+      <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">${m.sizes.length ? m.sizes.map((z) => `<button class="small fit-${this.fit(z.b)}" data-pullsug="${esc(m.name)}:${esc(z.s)}" title="${z.b != null ? (z.b <= 15 ? "Intră complet în cei 16 GB ai plăcii (cuantizat)" : z.b <= 32 ? "Intră doar parțial în placă; restul pe procesor — lent" : "Prea mare pentru T4; ar rula aproape tot pe procesor") : ""}">${esc(z.s)}</button>`).join("")
+        : `<button class="small" data-pullsug="${esc(m.name)}">Descarcă</button>`}
+        <button class="small" data-libtags="${esc(m.name)}" style="margin-left:auto">Variante…</button></div></div>`).join("") : '<div class="empty">Niciun model găsit.</div>';
+  },
+  async libTags(name) {
+    const m = infoBox(`Variante ${name}`, '<div class="empty">Se încarcă…</div>');
+    m.querySelector(".modal").classList.add("share-ed");
+    const body = m.querySelector(".mb");
+    let r; try { r = await api("/api/ai/library/tags?name=" + encodeURIComponent(name)); } catch (e) { body.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
+    const gb = (s) => { const x = /^([\d.]+)([KMGT])B$/.exec(s || ""); return x ? +x[1] * { K: 1e-6, M: 1e-3, G: 1, T: 1000 }[x[2]] : null; };
+    body.innerHTML = `<div class="hint" style="margin-bottom:6px">Mărimea fișierului ≈ memoria video necesară (plus ~1–2 GB pentru context). Placa ta are 16 GB.</div><div style="max-height:60vh;overflow:auto"><table class="tbl"><thead><tr><th>Variantă</th><th>Mărime</th><th>Context</th><th></th></tr></thead><tbody>${r.map((t) => { const g = gb(t.size), f = g == null ? "" : g <= 14 ? "ok" : g <= 24 ? "warn" : "bad";
+      return `<tr><td class="mono">${esc(t.tag)}</td><td><span class="lg-fit ${f}"></span>${esc(t.size)}</td><td>${esc(t.context)}</td><td class="actions"><button class="small" data-pullsug="${esc(t.tag)}">Descarcă</button></td></tr>`; }).join("") || '<tr><td colspan="4" class="empty">Nicio variantă găsită.</td></tr>'}</tbody></table></div>`;
+    m.addEventListener("click", (e) => { const b = e.target.closest("[data-pullsug]"); if (b) { this.pull(b.dataset.pullsug); m.remove(); } });
+  },
   async loadModels(quiet) {
-    let d; try { d = await api("/api/ai/models"); } catch (e) { if (!quiet) toast(e.message, true); return; }
+    let d; try { d = await api("/api/ai/models"); } catch (e) { if (!quiet) { toast(e.message, true); const el = this.$("#ai_ml"); if (el) el.innerHTML = `<div class="notice">${esc(e.message)}</div>`; } return; }
     if (this.tab !== "models") return clearInterval(this.timer);
     const inst = new Set(d.models.map((m) => m.name));
     this.$("#ai_free").textContent = this.st?.free != null ? `liber pe discul modelelor: ${bytes(this.st.free)}` : "";
@@ -2748,7 +2788,8 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
     if (t("[data-newchat]")) { this.chat = null; this.drawChats(); this.drawMsgs(); return this.$("#ai_q")?.focus(); }
     if (t("[data-delchat]")) { e.stopPropagation(); const id = t("[data-delchat]").dataset.delchat; try { await post("/api/ai/chats", { action: "delete", id }); } catch {} if (this.chat?.id === id) this.chat = null; this.chats = this.chats.filter((c) => c.id !== id); this.drawChats(); return this.drawMsgs(); }
     if (t("[data-chat]")) { this.chat = JSON.parse(JSON.stringify(this.chats.find((c) => c.id === t("[data-chat]").dataset.chat))); this.drawChats(); this.drawMsgs(); if (this.$("#ai_m") && this.chat.model) this.$("#ai_m").value = this.chat.model; if (this.$("#ai_d")) this.$("#ai_d").value = this.chat.docs || ""; return; }
-    if (t("[data-pullsug]")) return this.pull(t("[data-pullsug]").dataset.pullsug);
+    if (t("[data-libtags]")) return this.libTags(t("[data-libtags]").dataset.libtags);
+    if (t("[data-pullsug]") && !t(".modal")) return this.pull(t("[data-pullsug]").dataset.pullsug);
     if (t("[data-cancelpull]")) { await post("/api/ai/models", { action: "cancel", name: t("[data-cancelpull]").dataset.cancelpull }).catch(() => {}); return; }
     for (const [attr, action, msg] of [["data-load", "load", "Model încărcat pe placa video."], ["data-unload", "unload", "Model scos din placa video."]]) {
       if (t(`[${attr}]`)) { const n = t(`[${attr}]`).getAttribute(attr); const b = t(`[${attr}]`); b.disabled = true; b.textContent = "…"; try { await act(() => post("/api/ai/models", { action, name: n }), msg); } catch {} this.mSig = null; return this.loadModels(); }

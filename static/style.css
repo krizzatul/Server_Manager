@@ -450,3 +450,9 @@ sup.cite{color:#c62828;cursor:pointer;font-weight:600}
 .ai-sug{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px}
 .ai-sc{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid #e1e5ec;border-radius:8px}
 .ai-pull{padding:8px 0;border-bottom:1px solid #eef0f3}
+
+.ai-lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:8px}
+.ai-lc{padding:9px 11px;border:1px solid #e1e5ec;border-radius:8px}
+.lg-fit{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 8px;vertical-align:0}
+.lg-fit.ok{background:#22a55b}.lg-fit.warn{background:#e39a12}.lg-fit.bad{background:#d23b3b}.lg-fit:empty:not(.ok):not(.warn):not(.bad){display:none}
+button.fit-ok{border-color:#9bd3b0;background:#effaf3}button.fit-warn{border-color:#f0cf8f;background:#fff8ea}button.fit-bad{border-color:#f0b2b2;background:#fff1f1;color:#a33}

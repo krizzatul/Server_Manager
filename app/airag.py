@@ -210,7 +210,7 @@ def index(cid: str, full: bool = False):
             model = m.get("model") or ai.cfg()["embed_model"]
             if not ai.running():
                 raise RuntimeError("Ollama nu rulează.")
-            names = [x["name"] for x in ai.api("/api/tags").get("models", [])]
+            names = [x.get("name") or x.get("model") for x in (ai.api("/api/tags").get("models") or [])]
             if not any(n == model or n.split(":")[0] == model.split(":")[0] for n in names):
                 raise RuntimeError(f"Modelul de embedding „{model}” nu e descărcat. Descarcă-l din tab-ul Modele.")
             # lista de fișiere

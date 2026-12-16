@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.27.1
+- AI → Modele: listă nouă „Toate modelele disponibile (ollama.com)”, cu căutare, filtru după capabilități (unelte, gândire, imagini, embedding) și sortare (populare / noi). Fiecare model arată descrierea, numărul de descărcări și mărimile; mărimile sunt colorate după cât de bine intră în placa video (verde = intră complet, portocaliu = parțial, roșu = prea mare) și se descarcă dintr-un clic. „Variante…” arată toate variantele (ex. qwen3:14b-q8_0) cu mărimea fișierului.
+- Reparat: lista modelelor instalate rămânea la „Se încarcă…” când niciun model nu era încărcat pe placă (versiunile noi de Ollama trimit o listă goală ca „null”).
+
 ## 1.27.0
 - Secțiune nouă „AI” pe desktop, cu Ollama (modele AI locale, rulate pe placa video):
   - Ollama: instalare și actualizare din panou cu arhiva oficială de pe GitHub (verificată SHA-256), pornire automată la pornirea serverului (cont SYSTEM), ascultă doar pe 127.0.0.1; dosarul modelelor, timpul de păstrare în placă și contextul se setează din panou.
