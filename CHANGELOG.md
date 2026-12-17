@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.31.2
+- După o actualizare, browserul folosește imediat noua interfață (nu mai rămâne cu versiunea veche din memoria lui, care putea cere confirmări fără câmpul pentru codul 2FA).
+
 ## 1.31.1
 - AI: Ollama pornește la 90 de secunde după pornirea serverului, ca driverul plăcii video să fie gata.
 - AI: dacă Ollama a pornit totuși doar pe procesor, deși placa e văzută și driverul e bun, panoul îl repornește automat (de cel mult două ori).

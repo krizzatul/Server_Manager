@@ -116,6 +116,10 @@ async def security_headers(request: Request, call_next):
         resp.headers["Strict-Transport-Security"] = "max-age=31536000"
     if request.url.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"
+    elif request.url.path.startswith("/static/") or request.url.path in ("/", "/login"):
+        # după o actualizare, browserul trebuie să ia imediat noul cod al interfeței (verifică cu serverul, fără să descarce
+        # din nou ce nu s-a schimbat)
+        resp.headers.setdefault("Cache-Control", "no-cache")
     return resp
 
 
