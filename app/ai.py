@@ -518,9 +518,16 @@ def chat_stream(body: dict, extra_first: dict | None = None):
         yield json.dumps(extra_first, ensure_ascii=False) + "\n"
     for attempt in (1, 2):
         try:
+            done = False
             with _req("/api/chat", body, timeout=600) as r:
                 for line in r:
-                    yield line.decode("utf-8", "replace")
+                    t = line.decode("utf-8", "replace")
+                    if '"done":true' in t.replace(" ", ""):
+                        done = True
+                    yield t
+            if not done:
+                yield json.dumps({"error": "Ollama a închis răspunsul înainte de final (posibil lipsă de memorie pe placa "
+                                           "video sau model oprit). Detalii în AI → Ollama → jurnal."}, ensure_ascii=False) + "\n"
             return
         except urllib.error.HTTPError as e:
             try:
@@ -922,3 +929,21 @@ def start_watch():
     if IS_WINDOWS and not _watch["started"]:
         _watch["started"] = True
         threading.Thread(target=_watch_loop, daemon=True, name="ollama-gpu-watch").start()
+
+
+def fit_history(msgs: list, num_ctx: int, reserve: int) -> tuple[list, int]:
+    """Păstrează mesajele cele mai noi care încap în context (estimare: ~3 caractere pe token), ca modelul să aibă
+    loc și pentru documente, raționament și răspuns. Întoarce (mesaje, câte au fost scoase)."""
+    budget = max(1000, (num_ctx - reserve) * 3)
+    sys_ = [m for m in msgs if m["role"] == "system"]
+    rest = [m for m in msgs if m["role"] != "system"]
+    used = sum(len(m.get("content", "")) for m in sys_) + sum(3000 for m in rest if m.get("images"))
+    keep = []
+    for m in reversed(rest):
+        n = len(m.get("content", "")) + (3000 * len(m.get("images") or []))
+        if keep and used + n > budget:
+            break
+        keep.append(m)
+        used += n
+    keep.reverse()
+    return sys_ + keep, len(rest) - len(keep)

@@ -1299,12 +1299,18 @@ async def api_ai_chat(request: Request, s=Depends(require_user)):
         src = await run_in_threadpool(_ai, airag.search, str(d["docs"]), q, int(d.get("k") or 6))
         msgs = [{"role": "system", "content": airag.context_prompt(src)}] + msgs
         first = {"sources": [{k: x[k] for k in ("name", "file", "page", "score", "text")} for x in src]}
+    # contextul: cel din setări, dar cel puțin 16K când răspunde din documente (fragmentele ocupă mult)
+    num_ctx = int(ai.cfg().get("context") or 8192)
+    if d.get("docs"):
+        num_ctx = max(num_ctx, 16384)
+    msgs, dropped = ai.fit_history(msgs, num_ctx, reserve=6000 if d.get("think") else 3000)
+    if dropped:
+        first = {**(first or {}), "trimmed": dropped}
     body = {"model": model, "messages": msgs, "stream": True, "keep_alive": ai.cfg()["keep_alive"]}
-    opts = {}
+    opts = {"num_ctx": num_ctx}
     if d.get("temperature") is not None:
         opts["temperature"] = max(0.0, min(2.0, float(d["temperature"])))
-    if opts:
-        body["options"] = opts
+    body["options"] = opts
     if d.get("think") is not None:
         body["think"] = bool(d["think"])
     return StreamingResponse(ai.chat_stream(body, first), media_type="application/x-ndjson",

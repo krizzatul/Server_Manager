@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.31.4
+- AI → Chat: răspunsurile din documente nu mai ies goale sau tăiate: modelul primește o memorie de lucru (context) de cel puțin 16K când folosește documentele, iar mesajele vechi care nu mai încap sunt lăsate deoparte (se spune sub răspuns).
+- Dacă un răspuns e totuși întrerupt, gol sau s-a umplut contextul, panoul spune clar ce s-a întâmplat și ce poți face, în loc de un mesaj gol.
+
 ## 1.31.3
 - AI → Documente: progresul indexării se vede în timp real: bară și procent pentru total și pentru fișierul curent, pasul în lucru (ex. „citire pagina 2 din 4”), de cât timp rulează pasul, încărcarea plăcii video și ultimul text citit de model.
 - Butonul „Indexează … fișiere noi” nu mai apare cât timp indexarea rulează.

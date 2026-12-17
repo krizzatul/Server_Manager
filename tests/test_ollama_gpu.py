@@ -38,3 +38,11 @@ def test_driver_ok(monkeypatch):
     assert ai.driver_ok() is True
     monkeypatch.setattr(ai, "driver_version", lambda: "539.72")
     assert ai.driver_ok() is False
+
+
+def test_istoric_taiat_sa_incapa():
+    msgs = [{"role": "system", "content": "x" * 9000}] + [{"role": r, "content": "y" * 6000} for r in ("user", "assistant") * 5] \
+        + [{"role": "user", "content": "întrebarea nouă"}]
+    out, dropped = ai.fit_history(msgs, 16384, 6000)
+    assert out[0]["role"] == "system" and out[-1]["content"] == "întrebarea nouă"
+    assert dropped > 0 and sum(len(m["content"]) for m in out) <= (16384 - 6000) * 3

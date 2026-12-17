@@ -2597,7 +2597,7 @@ apps.ai = {
       return `<div class="ai-msg ${m.role}">${m.role === "assistant" && think ? `<details class="ai-think" ${live && i === msgs.length - 1 && !body ? "open" : ""}><summary>Raționament</summary>${esc(think).replace(/\n/g, "<br>")}</details>` : ""}
         ${m.images?.length ? `<div class="ai-imgs">${m.images.map((h) => `<img src="/api/ai/chat/image/${h}" data-imgview="${h}" alt="" title="Mărește">`).join("")}</div>` : ""}
         <div class="ai-bubble">${m.role === "user" ? esc(body).replace(/\n/g, "<br>") : mdLite(body) || (live && i === msgs.length - 1 ? '<span class="ai-dots">…</span>' : "")}</div>${src}
-        ${m.role === "assistant" && m.stats ? `<div class="muted ai-stats">${esc(m.stats)}</div>` : ""}</div>`;
+        ${m.role === "assistant" && (m.stats || m.note) ? `<div class="muted ai-stats">${esc([m.stats, m.note].filter(Boolean).join(" · "))}</div>` : ""}</div>`;
     }).join("");
     el.scrollTop = el.scrollHeight;
   },
@@ -2613,6 +2613,7 @@ apps.ai = {
     this.chat.messages.push({ role: "user", content: text, ...(imgs.length ? { images: imgs } : {}) });
     this.att = []; this.drawAtt();
     const ans = { role: "assistant", content: "", thinking: "" };
+    let gotDone = false;
     this.chat.messages.push(ans);
     q.value = ""; this.busy = true; this.$("#ai_send").disabled = true; this.$("#ai_stop").disabled = false;
     this.drawMsgs(true);
@@ -2636,13 +2637,21 @@ apps.ai = {
           if (j.error) throw new Error(j.error);
           if (j.sources) ans.sources = j.sources;
           if (j.message) { ans.content += j.message.content || ""; ans.thinking += j.message.thinking || ""; }
+          if (j.trimmed) ans.note = `${j.trimmed} mesaje mai vechi din conversație nu au mai încăput în memoria modelului.`;
           if (j.done) {
+            gotDone = true;
             const tps = j.eval_count && j.eval_duration ? (j.eval_count / (j.eval_duration / 1e9)).toFixed(1) : null;
             ans.stats = `${model} · ${((Date.now() - t0) / 1000).toFixed(1)} s${tps ? ` · ${tps} token/s` : ""}`;
+            if (j.done_reason === "length") ans.content += "\n\n⚠ _Răspuns întrerupt: s-a umplut memoria de lucru a modelului (contextul). Începe o conversație nouă sau oprește „gândire”._";
           }
         }
         if (Date.now() - last > 80) { this.drawMsgs(true); last = Date.now(); }
       }
+      if (!gotDone) throw new Error("Răspunsul s-a întrerupt înainte de final.");
+      const visible = ans.content.replace(/^\s*<think>[\s\S]*?(<\/think>|$)/, "").trim();
+      if (!visible) ans.content += ans.thinking || /<think>/.test(ans.content)
+        ? "⚠ _Modelul a folosit tot spațiul pentru raționament și n-a mai scris răspunsul. Reîncearcă fără „gândire” sau într-o conversație nouă._"
+        : "⚠ _Modelul n-a returnat niciun text. Reîncearcă; dacă se repetă, vezi jurnalul Ollama._";
     } catch (e) {
       if (e.name === "AbortError") ans.content += "\n\n_(oprit)_"; else ans.content += (ans.content ? "\n\n" : "") + "⚠ " + e.message;
     }
