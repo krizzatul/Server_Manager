@@ -87,6 +87,7 @@ def collections() -> list:
             except Exception:
                 continue
             m.pop("files", None)
+            m["old_count"] = len(m.pop("old", None) or [])
             m["job"] = _job_view(m["id"])
             out.append(m)
     return out
@@ -387,6 +388,106 @@ def _embed(model: str, texts: list) -> list:
     return d.get("embeddings") or []
 
 
+def _scan(m: dict) -> dict:
+    """Fișierele colecției care pot fi indexate: cale → (mtime, mărime)."""
+    found = {}
+    for folder in m["folders"]:
+        for root, dirs, fs in os.walk(folder):
+            dirs[:] = [x for x in dirs if not x.startswith(("$", ".")) and x.lower() != "system volume information"]
+            for f in fs:
+                if f.startswith(("~$", "$")):
+                    continue
+                p = Path(root) / f
+                if p.suffix.lower() in EXT:
+                    try:
+                        st = p.stat()
+                    except OSError:
+                        continue
+                    if st.st_size <= MAX_FILE:
+                        found[str(p)] = (int(st.st_mtime), st.st_size)
+    return found
+
+
+# ------------------------------------------------------------------ articole de lege (pentru citare)
+_ART_HEAD = re.compile(r"(?:^|\n)[ \t]*(?:ARTICOLUL|Articolul|ART\.|Art\.)[ \t]*(\d+(?:\^\d+)?)(?=[ \t]*(?:[.\-–—:(]|\n|$))")
+_ART_QUERY = re.compile(r"\bart(?:icolul|icolului|\.)?\s*(\d+(?:\^\d+)?)", re.I)
+
+
+def _art_num(a: str) -> float:
+    a = a.replace(" ", "")
+    if "^" in a:
+        x, y = a.split("^", 1)
+        return int(x) + int(y) / 1000
+    return float(int(a))
+
+
+def _with_articles(pieces: list) -> list:
+    """Pentru fiecare fragment (pagina, text) dintr-un fișier: (pagina, text, „art. 32” / „art. 32–34” / „”).
+    Articolul curent se poartă de la un fragment la altul, deci și un fragment din mijlocul unui articol îl primește."""
+    out, cur = [], None
+    for page, text in pieces:
+        heads = [(m.start(), m.group(1).replace(" ", "")) for m in _ART_HEAD.finditer(text)]
+        arts = []
+        if cur and (not heads or len(text[:heads[0][0]].strip()) > 40):
+            arts.append(cur)
+        arts += [h for _, h in heads]
+        if heads:
+            cur = heads[-1][1]
+        label = "" if not arts else (f"art. {arts[0]}" if len(set(arts)) == 1 else f"art. {arts[0]}–{arts[-1]}")
+        out.append((page, text, label))
+    return out
+
+
+def _art_range(label: str):
+    nums = re.findall(r"\d+(?:\^\d+)?", label or "")
+    if not nums:
+        return None
+    v = [_art_num(n) for n in nums]
+    return min(v), max(v)
+
+
+# ------------------------------------------------------------------ căutare după cuvinte (BM25), pentru căutarea hibridă
+_STOP = set("si sau in la de pe cu din care ce este sunt a al ai ale un o unei unui prin pentru fie nu se sa ca mai iar "
+            "lui lor cel cea cei cele acest aceasta acesta aceste acestor fost fi va vor poate pot dupa catre".split())
+
+
+def _tokens(text: str) -> list:
+    import unicodedata
+    t = unicodedata.normalize("NFD", (text or "").lower().replace("ş", "s").replace("ţ", "t"))
+    t = "".join(ch for ch in t if unicodedata.category(ch) != "Mn")
+    out = []
+    for w in re.findall(r"[a-z]+|\d+", t):
+        if w.isdigit():
+            out.append(w)
+        elif len(w) > 2 and w not in _STOP:
+            out.append(w[:7] if len(w) > 7 else w)   # „rădăcină” simplă: cadastrală/cadastrale → cadastr
+    return out
+
+
+class _Bm25:
+    def __init__(self, texts: list, k1: float = 1.4, b: float = 0.75):
+        import math
+        from collections import Counter
+        self.k1, self.b = k1, b
+        docs = [Counter(_tokens(t)) for t in texts]
+        self.len = [sum(d.values()) for d in docs]
+        self.avg = (sum(self.len) / len(docs)) if docs else 1
+        self.post: dict = {}
+        for i, d in enumerate(docs):
+            for w, n in d.items():
+                self.post.setdefault(w, []).append((i, n))
+        N = len(docs)
+        self.idf = {w: math.log(1 + (N - len(p) + 0.5) / (len(p) + 0.5)) for w, p in self.post.items()}
+
+    def scores(self, query: str) -> dict:
+        out: dict = {}
+        for w in set(_tokens(query)):
+            for i, n in self.post.get(w, ()):
+                denom = n + self.k1 * (1 - self.b + self.b * self.len[i] / (self.avg or 1))
+                out[i] = out.get(i, 0.0) + self.idf[w] * n * (self.k1 + 1) / denom
+        return out
+
+
 # ------------------------------------------------------------------ indexare (incrementală: doar fișierele noi/modificate)
 def index(cid: str, full: bool = False):
     if _jobs.get(cid, {}).get("running"):
@@ -408,20 +509,7 @@ def index(cid: str, full: bool = False):
                 raise RuntimeError(f"Modelul de embedding „{model}” nu e descărcat. Descarcă-l din tab-ul Modele.")
             om = ocr_model()
             ocr = Ocr(om, d / "ocr", job) if om else None
-            # lista de fișiere
-            found = {}
-            for folder in m["folders"]:
-                for root, dirs, fs in os.walk(folder):
-                    dirs[:] = [x for x in dirs if not x.startswith(("$", ".")) and x.lower() != "system volume information"]
-                    for f in fs:
-                        p = Path(root) / f
-                        if p.suffix.lower() in EXT:
-                            try:
-                                st = p.stat()
-                            except OSError:
-                                continue
-                            if st.st_size <= MAX_FILE:
-                                found[str(p)] = (int(st.st_mtime), st.st_size)
+            found = _scan(m)
             old_files = {} if full else m.get("files", {})
             # fișierele sărite pentru că nu aveam model de citire se reiau când există unul
             todo = [f for f in found if full or f not in old_files or tuple(old_files[f]["sig"]) != found[f]
@@ -474,16 +562,17 @@ def index(cid: str, full: bool = False):
                     job["done"] += 1
                     continue
                 base = OCR_SHARE if (ocr and ocr.used) else 0
+                pieces = _with_articles(pieces)
                 for b in range(0, len(pieces), 32):
                     _step(job, f"indexez textul: fragmentele {b + 1}–{min(b + 32, len(pieces))} din {len(pieces)} (model {model})",
                           base + (100 - base) * b / len(pieces))
                     batch = pieces[b:b + 32]
-                    embs = _embed(model, [t for _, t in batch])
-                    for (page, text), e in zip(batch, embs):
+                    embs = _embed(model, [t for _, t, _a in batch])
+                    for (page, text, art), e in zip(batch, embs):
                         v = np.asarray(e, dtype=np.float32)
                         n = np.linalg.norm(v)
                         new_vecs.append(v / n if n else v)
-                        new_chunks.append({"f": f, "p": page, "t": text})
+                        new_chunks.append({"f": f, "p": page, "t": text, **({"a": art} if art else {})})
                 new_files[f] = {"sig": list(found[f]), "chunks": len(pieces), **({"note": "parțial: " + ocr.partial} if ocr and ocr.partial else {})}
                 job["done"] += 1
             all_chunks = keep_chunks + new_chunks
@@ -543,36 +632,68 @@ def _load(cid: str):
     if len(vecs) != len(chunks):    # index nepotrivit (oprire în timpul scrierii): mai bine nimic decât surse greșite
         raise RuntimeError("Indexul colecției e incomplet. Apasă „Reindexează tot”.")
     _cache[cid] = (mt, vecs, chunks)
+    _bm25.pop(cid, None)
     return vecs, chunks
 
 
-def search(cid: str, query: str, k: int = 6) -> list:
+_bm25: dict = {}
+RRF_K = 60
+
+
+def search(cid: str, query: str, k: int = 6, include_old: bool = False) -> list:
+    """Căutare hibridă: după sens (vectori) și după cuvinte (BM25), combinate prin rang (RRF).
+    Cuvintele exacte (numere de articole, „HG 1112”, numere cadastrale) nu se mai pierd printre fragmente „asemănătoare”.
+    Dacă întrebarea pomenește „art. 32”, fragmentele din articolul 32 urcă în față. Versiunile vechi sunt excluse."""
     np = _np()
     m = _meta(cid)
     vecs, chunks = _load(cid)
     if vecs is None or not len(chunks):
         raise RuntimeError("Colecția nu e indexată încă.")
+    old = set(m.get("old") or []) if not include_old else set()
+    allowed = np.array([c["f"] not in old for c in chunks], dtype=bool)
+    if not allowed.any():
+        raise RuntimeError("Toate documentele colecției sunt marcate ca versiuni vechi.")
     q = np.asarray(_embed(m.get("model") or ai.cfg()["embed_model"], [query])[0], dtype=np.float32)
     q /= (np.linalg.norm(q) or 1)
-    scores = vecs @ q
-    idx = np.argsort(-scores)[: k * 3]
+    vs = vecs @ q
+    vs_masked = np.where(allowed, vs, -np.inf)
+    deep = max(50, k * 8)
+    vec_rank = [int(i) for i in np.argsort(-vs_masked)[:deep] if allowed[int(i)]]
+    if cid not in _bm25:
+        _bm25[cid] = _Bm25([c["t"] for c in chunks])
+    bs = _bm25[cid].scores(query)
+    kw_rank = [i for i, _ in sorted(((i, v) for i, v in bs.items() if allowed[i]), key=lambda x: -x[1])[:deep]]
+    fused: dict = {}
+    for rank_list in (vec_rank, kw_rank):
+        for r, i in enumerate(rank_list):
+            fused[i] = fused.get(i, 0.0) + 1.0 / (RRF_K + r + 1)
+    # articole cerute explicit în întrebare
+    want = [_art_num(a) for a in _ART_QUERY.findall(query or "")]
+    if want:
+        for i, c in enumerate(chunks):
+            rng = _art_range(c.get("a", ""))
+            if allowed[i] and rng and any(rng[0] <= w <= rng[1] for w in want):
+                fused[i] = fused.get(i, 0.0) + 2.0 / RRF_K
     out, seen = [], set()
-    for i in idx:
-        c = chunks[int(i)]
-        key = (c["f"], c["p"], c["t"][:80])
+    for i in sorted(fused, key=lambda x: -fused[x]):
+        c = chunks[i]
+        key = (c["f"], c["p"], c["t"])         # doar fragmentele identice sunt dubluri (nu cele care încep la fel)
         if key in seen:
             continue
         seen.add(key)
-        out.append({"file": c["f"], "name": os.path.basename(c["f"]), "page": c["p"], "text": c["t"], "score": round(float(scores[i]), 3)})
+        out.append({"file": c["f"], "name": os.path.basename(c["f"]), "page": c["p"], "article": c.get("a", ""),
+                    "text": c["t"], "score": round(float(vs[i]), 3), "kw": round(float(bs.get(i, 0.0)), 2)})
         if len(out) >= k:
             break
     return out
 
 
 def context_prompt(sources: list) -> str:
-    parts = [f"[{i}] {s['name']}{f', pagina {s['page']}' if s['page'] else ''}:\n{s['text']}" for i, s in enumerate(sources, 1)]
+    parts = [f"[{i}] {s['name']}{f', pagina {s['page']}' if s['page'] else ''}{f', {s['article']}' if s.get('article') else ''}:\n{s['text']}"
+             for i, s in enumerate(sources, 1)]
     return ("Răspunde la întrebarea utilizatorului folosind în primul rând fragmentele de mai jos din documentele lui. "
-            "Citează sursele cu numărul lor între paranteze drepte, de ex. [1] sau [2][3]. "
+            "Citează sursele cu numărul lor între paranteze drepte, de ex. [1] sau [2][3]. Când fragmentul e dintr-un act normativ "
+            "și are articolul indicat, pomenește și articolul (de ex. „conform art. 32 [2]”). "
             "Dacă fragmentele nu conțin răspunsul, spune clar că nu l-ai găsit în documente și abia apoi, separat, ce știi tu în general. "
             "Răspunde în limba în care e pusă întrebarea.\n\n--- FRAGMENTE ---\n" + "\n\n".join(parts))
 
@@ -602,6 +723,7 @@ def list_files(cid: str, folder_idx: int = 0, rel: str = "") -> dict:
     if not p.is_dir():
         raise RuntimeError("Dosarul nu există.")
     info = m.get("files", {})
+    old = set(m.get("old") or [])
     items = []
     for e in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
         if e.name.startswith(("$", "~$")) or e.name.lower() == "system volume information":
@@ -610,7 +732,8 @@ def list_files(cid: str, folder_idx: int = 0, rel: str = "") -> dict:
             st = e.stat()
         except OSError:
             continue
-        it = {"name": e.name, "dir": e.is_dir(), "size": None if e.is_dir() else st.st_size, "mtime": int(st.st_mtime)}
+        it = {"name": e.name, "dir": e.is_dir(), "size": None if e.is_dir() else st.st_size, "mtime": int(st.st_mtime),
+              **({"old": True} if str(e) in old else {})}
         if not e.is_dir():
             f = info.get(str(e))
             if e.suffix.lower() not in EXT:
@@ -674,3 +797,68 @@ def delete_path(cid: str, folder_idx: int, rel: str) -> str:
     elif p.exists():
         p.unlink()
     return str(p)
+
+
+# ------------------------------------------------------------------ versiuni: un document înlocuit rămâne, dar nu mai e folosit la răspunsuri
+def set_old(cid: str, folder_idx: int, rel: str, old: bool) -> bool:
+    with _lock:
+        m, root, p, parts = _place(cid, folder_idx, rel)
+        if not p.is_file():
+            raise RuntimeError("Fișierul nu există.")
+        lst = [x for x in (m.get("old") or []) if x != str(p)]
+        if old:
+            lst.append(str(p))
+        m["old"] = lst
+        _save_meta(cid, m)
+    return old
+
+
+# ------------------------------------------------------------------ indexare automată: fișierele puse în dosare (și prin rețea)
+AUTO_EVERY = 300      # secunde între verificări
+AUTO_SETTLE = 120     # un fișier e luat abia când n-a mai fost modificat de atâtea secunde (copiere terminată)
+_auto = {"started": False, "last": {}}
+
+
+def pending_changes(cid: str) -> int:
+    """Câte fișiere sunt noi, modificate sau dispărute față de index (doar cele „așezate”)."""
+    m = _meta(cid)
+    found = _scan(m)
+    files = m.get("files", {})
+    now = time.time()
+    changed = [f for f, sig in found.items() if (f not in files or tuple(files[f]["sig"]) != sig) and now - sig[0] > AUTO_SETTLE]
+    gone = [f for f in files if f not in found]
+    return len(changed) + len(gone)
+
+
+def _auto_loop():
+    import logging
+    log = logging.getLogger("servermanager")
+    while True:
+        time.sleep(AUTO_EVERY)
+        try:
+            if not ai.running():
+                continue
+            for c in collections():
+                cid = c["id"]
+                if c.get("auto") is False or _jobs.get(cid, {}).get("running") or not c.get("indexed"):
+                    continue
+                n = pending_changes(cid)
+                if n:
+                    log.info("indexare automată %s: %d fișiere schimbate", c.get("name"), n)
+                    _auto["last"][cid] = int(time.time())
+                    index(cid)
+        except Exception as e:  # noqa: BLE001
+            log.warning("indexare automată: %s", e)
+
+
+def start_auto():
+    if not _auto["started"]:
+        _auto["started"] = True
+        threading.Thread(target=_auto_loop, daemon=True, name="rag-auto").start()
+
+
+def set_auto(cid: str, on: bool):
+    with _lock:
+        m = _meta(cid)
+        m["auto"] = bool(on)
+        _save_meta(cid, m)

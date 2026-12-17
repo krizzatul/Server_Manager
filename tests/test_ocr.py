@@ -48,13 +48,13 @@ def test_index_nepotrivit_refuzat(tmp_path, monkeypatch):
     import json
     import numpy as np
     monkeypatch.setattr(airag, "RAG_DIR", tmp_path)
-    d = tmp_path / "c1"
+    d = tmp_path / "c0c0c0c0"
     d.mkdir()
     np.save(d / "vectors.npy", np.zeros((3, 4), dtype=np.float32))
     (d / "chunks.jsonl").write_text(json.dumps({"f": "a", "p": 1, "t": "x"}) + "\n")
-    airag._cache.pop("c1", None)
-    with pytest.raises(RuntimeError):
-        airag._load("c1")
+    airag._cache.pop("c0c0c0c0", None)
+    with pytest.raises(RuntimeError, match="incomplet"):
+        airag._load("c0c0c0c0")
 
 
 def test_prompt_glm_ocr():

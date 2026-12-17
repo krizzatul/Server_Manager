@@ -51,6 +51,7 @@ async def lifespan(_app):
         perflog.start()
         gpu.start()
         ai.start_watch()
+        airag.start_auto()
         threading.Thread(target=lambda: website.cloudips.refresh(), daemon=True).start()
     publicaccess.resume()         # la fiecare pornire: termină/verifică trecerea pe adresa publică
     yield
@@ -1298,7 +1299,7 @@ async def api_ai_chat(request: Request, s=Depends(require_user)):
         q = next((m["content"] for m in reversed(msgs) if m["role"] == "user"), "")
         src = await run_in_threadpool(_ai, airag.search, str(d["docs"]), q, int(d.get("k") or 6))
         msgs = [{"role": "system", "content": airag.context_prompt(src)}] + msgs
-        first = {"sources": [{k: x[k] for k in ("name", "file", "page", "score", "text")} for x in src]}
+        first = {"sources": [{k: x.get(k) for k in ("name", "file", "page", "article", "score", "text")} for x in src]}
     # contextul: cel din setări, dar cel puțin 16K când răspunde din documente (fragmentele ocupă mult)
     num_ctx = int(ai.cfg().get("context") or 8192)
     if d.get("docs"):
@@ -1404,7 +1405,13 @@ async def api_ai_docs_action(request: Request, s=Depends(require_user)):
     elif a == "skipped":
         return _ai(airag.skipped_files, cid)
     elif a == "search":
-        return await run_in_threadpool(_ai, airag.search, cid, str(d.get("q", "")), 8)
+        return await run_in_threadpool(_ai, airag.search, cid, str(d.get("q", "")), 8, bool(d.get("include_old")))
+    elif a == "old":
+        p_ = str(d.get("path", ""))
+        _ai(airag.set_old, cid, int(d.get("folder") or 0), p_, bool(d.get("old")))
+        audit(s["user"], "AI", f"{'versiune veche' if d.get('old') else 'versiune curentă'}: {p_}", s["ip_now"])
+    elif a == "auto":
+        _ai(airag.set_auto, cid, bool(d.get("on")))
     else:
         _err(Exception("Acțiune necunoscută."))
     return {"ok": True}

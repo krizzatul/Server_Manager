@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.32.0 — AI: răspunsuri mai bune din documente
+- Căutare hibridă: după sens și după cuvintele exacte (numere de articole, „HG 1112”, numere cadastrale), combinate; ce scrii exact nu se mai pierde printre fragmente doar „asemănătoare”.
+- Citare pe articole: la indexare se recunosc articolele actelor normative („Art. 32”, „ARTICOLUL 32”, „Art. 32^1”); sursele arată pagina și articolul, iar modelul e rugat să pomenească articolul. Dacă întrebi de „art. 32”, fragmentele din articolul 32 vin primele. Pentru colecțiile existente apasă o dată „Reindexează tot” (paginile scanate deja citite nu se mai citesc din nou).
+- Versiunile documentelor: un document înlocuit (ex. o versiune veche a Ordinului 600) se marchează „Versiune veche”: rămâne în colecție, dar nu mai e folosit la răspunsuri. În „Caută…” poți include și versiunile vechi.
+- Indexare automată: la 5 minute panoul verifică dosarele colecțiilor; fișierele noi, modificate sau șterse (inclusiv cele puse prin rețea) se indexează singure, după ce s-au terminat de copiat. Se poate opri pe fiecare colecție.
+
 ## 1.31.5
 - AI → Documente: suport pentru GLM-OCR ca model de citire a scanărilor (primește comanda lui specifică); adăugat în modelele recomandate.
 

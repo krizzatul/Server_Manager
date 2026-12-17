@@ -2593,7 +2593,7 @@ apps.ai = {
       let body = m.content || "", think = m.thinking || "";
       const tm = body.match(/^\s*<think>([\s\S]*?)(<\/think>|$)/);
       if (tm) { think = think || tm[1]; body = body.slice(tm[0].length); }
-      const src = m.sources?.length ? `<div class="ai-src">${m.sources.map((s, j) => `<span class="pill muted" data-src="${i}:${j}" title="${esc(s.file)}">[${j + 1}] ${esc(s.name)}${s.page ? ` p.${s.page}` : ""}</span>`).join(" ")}</div>` : "";
+      const src = m.sources?.length ? `<div class="ai-src">${m.sources.map((s, j) => `<span class="pill muted" data-src="${i}:${j}" title="${esc(s.file)}">[${j + 1}] ${esc(s.name)}${s.page ? ` p.${s.page}` : ""}${s.article ? ` · ${esc(s.article)}` : ""}</span>`).join(" ")}</div>` : "";
       return `<div class="ai-msg ${m.role}">${m.role === "assistant" && think ? `<details class="ai-think" ${live && i === msgs.length - 1 && !body ? "open" : ""}><summary>Raționament</summary>${esc(think).replace(/\n/g, "<br>")}</details>` : ""}
         ${m.images?.length ? `<div class="ai-imgs">${m.images.map((h) => `<img src="/api/ai/chat/image/${h}" data-imgview="${h}" alt="" title="Mărește">`).join("")}</div>` : ""}
         <div class="ai-bubble">${m.role === "user" ? esc(body).replace(/\n/g, "<br>") : mdLite(body) || (live && i === msgs.length - 1 ? '<span class="ai-dots">…</span>' : "")}</div>${src}
@@ -2771,7 +2771,7 @@ apps.ai = {
   async loadDocs(force) {
     let cols; try { cols = await api("/api/ai/docs"); } catch (e) { const el = this.$("#ai_cols"); if (el && !this.dSig) el.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
     if (this.tab !== "docs") return clearInterval(this.timer);
-    const sig = JSON.stringify(cols.map((c) => [c.id, c.name, c.docs, c.chunks, c.skipped, c.indexed, c.job?.running, c.job?.done, c.job?.error]));
+    const sig = JSON.stringify(cols.map((c) => [c.id, c.name, c.docs, c.chunks, c.skipped, c.indexed, c.auto, c.old_count, c.job?.running, c.job?.done, c.job?.error]));
     // progresul se actualizează pe loc la fiecare citire, fără să redesenăm lista (și navigatorul de fișiere)
     for (const c of cols) { const el = this.$(`#pg_${c.id}`); if (el) el.innerHTML = this.progHtml(c.job || {}); }
     if (!force && sig === this.dSig) return;
@@ -2785,6 +2785,7 @@ apps.ai = {
           <button class="small ${this.open === c.id ? "primary" : ""}" data-colfiles="${c.id}">${this.open === c.id ? "Ascunde fișierele" : "Fișiere"}</button>
           <button class="small" data-colsearch="${c.id}">Caută…</button><button class="small danger" data-coldel="${c.id}" data-n="${esc(c.name)}" data-managed="${c.managed ? 1 : ""}">Șterge</button></span></h2>
         <div class="mono" style="font-size:12px">${c.folders.map(esc).join("<br>")}${c.managed ? ' <span class="pill muted" style="font-family:inherit">bibliotecă AI</span>' : ""}</div>
+        <div style="font-size:12.5px;margin-top:4px;display:flex;gap:14px;flex-wrap:wrap"><label title="La 5 minute panoul verifică dosarele; fișierele noi sau modificate (și cele puse prin rețea) se indexează singure"><input type="checkbox" data-colauto="${c.id}" ${c.auto === false ? "" : "checked"}> indexare automată</label>${c.old_count ? `<span class="muted">${c.old_count} ${c.old_count === 1 ? "document marcat" : "documente marcate"} ca versiune veche (nu sunt folosite la răspunsuri)</span>` : ""}</div>
         <div class="ai-fb" id="fb_${c.id}"></div>
         <div id="pg_${c.id}">${this.progHtml(j)}</div>
         ${j.error ? `<div class="notice" style="margin-top:8px">${esc(j.error)}</div>` : ""}</div>`;
@@ -2810,7 +2811,8 @@ apps.ai = {
       <div class="ai-drop" data-fbdrop>${d.items.length ? `<table class="tbl"><tbody>${d.items.map((x) => `<tr>
           <td>${x.dir ? `<a data-fbgo="${esc((d.path ? d.path + "/" : "") + x.name)}" style="cursor:pointer">📁 <b>${esc(x.name)}</b></a>` : esc(x.name)}</td>
           <td class="muted" style="width:90px">${x.dir ? "" : bytes(x.size)}</td><td class="muted mono" style="width:150px;font-size:12px">${new Date(x.mtime * 1000).toLocaleString("ro-RO", { dateStyle: "short", timeStyle: "short" })}</td>
-          <td style="width:130px">${x.dir ? "" : (st[x.status] || (() => ""))(x)}</td>
+          <td style="width:130px">${x.dir ? "" : (st[x.status] || (() => ""))(x)}${x.old ? ' <span class="pill bad" title="Nu e folosit la răspunsuri">versiune veche</span>' : ""}</td>
+          <td style="width:120px">${x.dir || x.status === "ignored" ? "" : `<button class="small" data-fbold="${esc((d.path ? d.path + "/" : "") + x.name)}" data-v="${x.old ? "" : 1}" title="${x.old ? "Folosește din nou acest document la răspunsuri" : "Documentul a fost înlocuit de o versiune nouă: păstrează-l, dar nu-l mai folosi la răspunsuri"}">${x.old ? "Fă-l curent" : "Versiune veche"}</button>`}</td>
           <td class="actions" style="width:70px">${d.managed ? `<button class="small danger" data-fbrm="${esc((d.path ? d.path + "/" : "") + x.name)}" data-dir="${x.dir ? 1 : ""}">Șterge</button>` : ""}</td></tr>`).join("")}</tbody></table>`
         : '<div class="empty" style="padding:22px">Dosar gol. Trage fișierele aici sau apasă „Încarcă fișiere”.</div>'}</div>
       <div class="hint" style="margin-top:4px">Se acceptă: ${esc(d.ext.join(" "))} · până la 200 MB pe fișier · poți trage fișierele direct în listă.${d.managed ? "" : " Dosar existent: fișierele se șterg din aplicația Fișiere."}</div></div>`;
@@ -2933,7 +2935,7 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
       const el = t("[data-src]"); let m, s;
       if (el) { const [i, j] = el.dataset.src.split(":").map(Number); s = this.chat.messages[i].sources[j]; }
       else { const msg = t("[data-cite]").closest(".ai-msg"); const idx = [...msg.parentNode.children].indexOf(msg); m = this.chat.messages[idx]; s = m?.sources?.[+t("[data-cite]").dataset.cite - 1]; }
-      if (s) infoBox(`${s.name}${s.page ? `, pagina ${s.page}` : ""}`, `<div class="mono muted" style="font-size:12px;margin-bottom:6px">${esc(s.file)}</div><div style="white-space:pre-wrap;max-height:60vh;overflow:auto">${esc(s.text)}</div>`);
+      if (s) infoBox(`${s.name}${s.page ? `, pagina ${s.page}` : ""}${s.article ? `, ${s.article}` : ""}`, `<div class="mono muted" style="font-size:12px;margin-bottom:6px">${esc(s.file)}</div><div style="white-space:pre-wrap;max-height:60vh;overflow:auto">${esc(s.text)}</div>`);
       return;
     }
     if (t("[data-unatt]")) { const h = t("[data-unatt]").dataset.unatt; this.att = this.att.filter((x) => x !== h); return this.drawAtt(); }
@@ -2983,6 +2985,18 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
       try { await act(() => post("/api/ai/docs", { action: "mkdir", id: cid, folder, path, name: v })); } catch {}
       return this.loadFiles(cid, folder, path);
     }
+    if (t("[data-fbold]") && this.fbState) {
+      const b = t("[data-fbold]"), { cid, folder, path } = this.fbState;
+      try { await act(() => post("/api/ai/docs", { action: "old", id: cid, folder, path: b.dataset.fbold, old: !!b.dataset.v }),
+        b.dataset.v ? "Marcat ca versiune veche: nu mai e folosit la răspunsuri." : "Documentul e din nou folosit la răspunsuri."); } catch {}
+      return this.loadFiles(cid, folder, path);
+    }
+    if (t("[data-colauto]")) {
+      const b = t("[data-colauto]");
+      try { await act(() => post("/api/ai/docs", { action: "auto", id: b.dataset.colauto, on: b.checked }),
+        b.checked ? "Fișierele noi din dosar se indexează singure." : "Indexarea automată e oprită pentru colecție."); } catch {}
+      return this.loadDocs(true);
+    }
     if (t("[data-fbrm]") && this.fbState) {
       const b = t("[data-fbrm]"), rel = b.dataset.fbrm, { cid, folder, path } = this.fbState;
       if (!(await confirmBox(`Ștergi ${b.dataset.dir ? "dosarul" : "fișierul"} <b>${esc(rel.split("/").pop())}</b>${b.dataset.dir ? " cu tot ce conține" : ""}? Nu se poate anula.`, "Șterge"))) return;
@@ -3003,8 +3017,9 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
     if (t("[data-skipped]")) { const r = await post("/api/ai/docs", { action: "skipped", id: t("[data-skipped]").dataset.skipped }).catch(() => []); infoBox("Fișiere sărite", `<table class="tbl"><tbody>${r.map((x) => `<tr><td class="mono" style="font-size:12px">${esc(x.file)}</td><td class="muted">${esc(x.note)}</td></tr>`).join("")}</tbody></table>`); return; }
     if (t("[data-colsearch]")) {
       const id = t("[data-colsearch]").dataset.colsearch;
-      const m = modal("Caută în documente", `<div class="toolbar" style="margin:0"><input id="cs_q" style="flex:1" placeholder="ce cauți, în cuvintele tale"><button class="primary" id="cs_go">Caută</button></div><div id="cs_r" style="max-height:60vh;overflow:auto;margin-top:8px"></div>`, `<button data-x="no">Închide</button>`, "share-ed");
-      const go = async () => { $("#cs_r", m).innerHTML = '<span class="muted">Se caută…</span>'; try { const r = await post("/api/ai/docs", { action: "search", id, q: $("#cs_q", m).value }); $("#cs_r", m).innerHTML = r.map((x) => `<div class="box" style="margin-bottom:6px"><b>${esc(x.name)}</b>${x.page ? ` p.${x.page}` : ""} <span class="muted">potrivire ${(x.score * 100).toFixed(0)}%</span><div style="font-size:12.5px;white-space:pre-wrap">${esc(x.text.slice(0, 600))}${x.text.length > 600 ? "…" : ""}</div></div>`).join(""); } catch (err) { $("#cs_r", m).innerHTML = `<div class="notice">${esc(err.message)}</div>`; } };
+      const m = modal("Caută în documente", `<div class="toolbar" style="margin:0"><input id="cs_q" style="flex:1" placeholder="ce cauți: în cuvintele tale, sau exact (ex. art. 32, HG 1112)"><button class="primary" id="cs_go">Caută</button></div>
+        <label class="muted" style="font-size:12.5px"><input type="checkbox" id="cs_old"> include și versiunile vechi</label><div id="cs_r" style="max-height:60vh;overflow:auto;margin-top:8px"></div>`, `<button data-x="no">Închide</button>`, "share-ed");
+      const go = async () => { $("#cs_r", m).innerHTML = '<span class="muted">Se caută…</span>'; try { const r = await post("/api/ai/docs", { action: "search", id, q: $("#cs_q", m).value, include_old: $("#cs_old", m).checked }); $("#cs_r", m).innerHTML = r.map((x) => `<div class="box" style="margin-bottom:6px"><b>${esc(x.name)}</b>${x.page ? ` p.${x.page}` : ""}${x.article ? ` · <b>${esc(x.article)}</b>` : ""} <span class="muted">sens ${(x.score * 100).toFixed(0)}%${x.kw ? " · cuvinte potrivite" : ""}</span><div style="font-size:12.5px;white-space:pre-wrap">${esc(x.text.slice(0, 600))}${x.text.length > 600 ? "…" : ""}</div></div>`).join(""); } catch (err) { $("#cs_r", m).innerHTML = `<div class="notice">${esc(err.message)}</div>`; } };
       $("#cs_go", m).addEventListener("click", go); $("#cs_q", m).addEventListener("keydown", (ev) => ev.key === "Enter" && go());
       m.addEventListener("click", (ev) => ev.target.dataset.x === "no" && m.remove()); $("#cs_q", m).focus();
       return;
