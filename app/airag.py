@@ -21,7 +21,8 @@ RAG_DIR = DATA_DIR / "ai" / "rag"
 IMG_EXT = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp"}
 EXT = {".pdf", ".docx", ".txt", ".md", ".csv", ".rtf", ".html", ".htm"} | IMG_EXT
 OCR_MAX_PAGES = 150       # pagini citite cu modelul de imagini pe fișier
-OCR_PX = 1800             # latura mare a paginii trimise modelului
+OCR_PX = 1800
+OCR_SHARE = 90            # cât din bara fișierului curent înseamnă citirea paginilor (restul: indexarea textului)             # latura mare a paginii trimise modelului
 OCR_PROMPT = ("Transcrie fidel tot textul din această pagină scanată, în ordinea de citire. Păstrează diacriticele, "
               "numerele, datele, numerele cadastrale și de carte funciară exact cum apar. Tabelele le scrii rând cu rând, "
               "cu coloanele separate prin |. Nu adăuga comentarii, explicații sau rezumate. "
@@ -58,6 +59,25 @@ def _save_meta(cid: str, m: dict):
     os.replace(tmp, f)
 
 
+def _job_view(cid: str) -> dict:
+    """Starea indexării pentru interfață, cu timpul pe pasul curent și încărcarea plăcii video (ca să se vadă că lucrează)."""
+    j = {k: v for k, v in _jobs.get(cid, {}).items() if k != "cancel"}
+    if j.get("running"):
+        j["step_age"] = int(time.time() - j.get("step_start", time.time()))
+        try:
+            from . import gpu
+            g = (gpu._state.get("gpus") or [None])[0]
+            if g:
+                j["gpu"] = {"util": g.get("utilization.gpu"), "temp": g.get("temperature.gpu"), "power": g.get("power.draw")}
+        except Exception:  # noqa: BLE001
+            pass
+    return j
+
+
+def _step(job: dict, stage: str, pct: float):
+    job.update(stage=stage, pct=max(0, min(100, int(pct))), step_start=time.time())
+
+
 def collections() -> list:
     out = []
     if RAG_DIR.exists():
@@ -67,7 +87,7 @@ def collections() -> list:
             except Exception:
                 continue
             m.pop("files", None)
-            m["job"] = {k: v for k, v in _jobs.get(m["id"], {}).items() if k != "cancel"}
+            m["job"] = _job_view(m["id"])
             out.append(m)
     return out
 
@@ -189,7 +209,7 @@ class Ocr:
 
     def __init__(self, model: str, cache_dir: Path, job: dict):
         self.model, self.cache, self.job = model, cache_dir, job
-        self.partial = ""
+        self.partial, self.used = "", False
         cache_dir.mkdir(parents=True, exist_ok=True)
 
     def _key(self, p: Path) -> Path:
@@ -228,7 +248,7 @@ class Ocr:
             done = {int(k): v for k, v in json.loads(key.read_text(encoding="utf-8")).items()}
         except Exception:
             done = {}
-        out, name = [], self.job.get("file", p.name)
+        out = []
         if len(pages) > OCR_MAX_PAGES:
             self.partial = f"citite doar primele {OCR_MAX_PAGES} din {len(pages)} pagini scanate"
         pages = pages[:OCR_MAX_PAGES]
@@ -236,10 +256,12 @@ class Ocr:
             if self.job.get("cancel"):
                 raise RuntimeError("Indexarea a fost oprită.")
             if pg not in done:
-                self.job["file"] = f"{name} · citire pagina {n}/{len(pages)}"
+                _step(self.job, f"citire pagina {n} din {len(pages)} (model {self.model})", (n - 1) / len(pages) * OCR_SHARE)
                 for attempt in range(3):     # erorile trecătoare (Ollama ocupat, model în încărcare) se reîncearcă
                     try:
                         done[pg] = self._read(self._jpeg(render(pg)))
+                        self.job["preview"] = re.sub(r"\s+", " ", done[pg]).strip()[:220]
+                        self.used = True
                         break
                     except RuntimeError as e:
                         if attempt == 2 or "oprită" in str(e):
@@ -248,7 +270,6 @@ class Ocr:
                 key.write_text(json.dumps(done, ensure_ascii=False), encoding="utf-8")
             if done[pg].strip():
                 out.append((pg, done[pg]))
-        self.job["file"] = name
         return out
 
     def pdf_pages(self, p: Path, pages: list) -> list:
@@ -418,9 +439,11 @@ def index(cid: str, full: bool = False):
                 if job["cancel"]:
                     raise RuntimeError("Indexarea a fost oprită.")
                 job["file"] = os.path.basename(f)
+                job.pop("preview", None)
+                _step(job, "extrag textul", 0)
                 retry = False
                 if ocr:
-                    ocr.partial = ""
+                    ocr.partial, ocr.used = "", False
                 try:
                     pieces = _chunks(extract(Path(f), ocr))
                 except OcrTransient as e:
@@ -445,7 +468,10 @@ def index(cid: str, full: bool = False):
                     new_files[f] = {"sig": list(found[f]), "chunks": 0, "note": err, **({"retry": True} if retry else {})}
                     job["done"] += 1
                     continue
+                base = OCR_SHARE if (ocr and ocr.used) else 0
                 for b in range(0, len(pieces), 32):
+                    _step(job, f"indexez textul: fragmentele {b + 1}–{min(b + 32, len(pieces))} din {len(pieces)} (model {model})",
+                          base + (100 - base) * b / len(pieces))
                     batch = pieces[b:b + 32]
                     embs = _embed(model, [t for _, t in batch])
                     for (page, text), e in zip(batch, embs):
@@ -478,6 +504,7 @@ def index(cid: str, full: bool = False):
         finally:
             job["running"] = False
             job["file"] = ""
+            job.pop("stage", None); job.pop("preview", None)
     threading.Thread(target=run, daemon=True, name=f"rag-{cid}").start()
 
 

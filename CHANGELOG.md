@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.31.3
+- AI → Documente: progresul indexării se vede în timp real: bară și procent pentru total și pentru fișierul curent, pasul în lucru (ex. „citire pagina 2 din 4”), de cât timp rulează pasul, încărcarea plăcii video și ultimul text citit de model.
+- Butonul „Indexează … fișiere noi” nu mai apare cât timp indexarea rulează.
+
 ## 1.31.2
 - După o actualizare, browserul folosește imediat noua interfață (nu mai rămâne cu versiunea veche din memoria lui, care putea cere confirmări fără câmpul pentru codul 2FA).
 

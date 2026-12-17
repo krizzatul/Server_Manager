@@ -469,3 +469,11 @@ a.btn{display:inline-flex;align-items:center;padding:3px 10px;border-radius:6px;
 .ai-th button{position:absolute;top:-6px;right:-6px;padding:0 5px;border-radius:50%;line-height:16px;font-size:11px}
 .ai-imgs{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;margin-bottom:4px}.ai-imgs img{max-height:160px;max-width:240px;border-radius:10px;cursor:zoom-in;border:1px solid #d6dbe3}
 .ai-main.drop{outline:2px dashed #1a73d9;outline-offset:-4px;border-radius:10px}
+
+.ai-prog{margin-top:10px;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+.ai-prog-row{display:grid;grid-template-columns:110px 1fr 42px minmax(0,40%);gap:10px;align-items:center}
+.ai-prog-row .bar{margin:0}.ai-prog-row b{text-align:right}
+.ai-prog-st{display:flex;align-items:center;gap:4px;flex-wrap:wrap}.ok-t{color:#18864b}
+.ai-spin{width:11px;height:11px;border:2px solid #c9d6e8;border-top-color:#1a73d9;border-radius:50%;display:inline-block;margin-right:4px;animation:aispin .8s linear infinite}
+@keyframes aispin{to{transform:rotate(360deg)}}
+.ai-prog-pv{font-style:italic;color:#5b6676;background:#f5f7fa;border-radius:6px;padding:6px 8px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

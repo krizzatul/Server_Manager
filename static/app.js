@@ -2746,10 +2746,25 @@ apps.ai = {
     await this.loadDocs();
     clearInterval(this.timer); this.timer = setInterval(() => this.loadDocs(), 2000);
   },
+  progHtml(j) {
+    if (!j.running) return "";
+    const total = j.total || 0, pct = j.pct || 0;
+    const overall = total ? ((j.done + pct / 100) / total) * 100 : 2;
+    const age = j.step_age || 0, g = j.gpu;
+    const dur = age < 60 ? `${age} s` : `${Math.floor(age / 60)} min ${age % 60} s`;
+    return `<div class="ai-prog">
+      <div class="ai-prog-row"><span>Total</span><div class="bar"><div style="width:${overall.toFixed(1)}%"></div></div><b>${Math.floor(overall)}%</b><span class="muted">${j.done}/${total || "?"} fișiere</span></div>
+      ${j.file ? `<div class="ai-prog-row"><span>Fișierul curent</span><div class="bar"><div style="width:${pct}%"></div></div><b>${pct}%</b><span class="muted trunc" title="${esc(j.file)}">${esc(j.file)}</span></div>` : ""}
+      <div class="ai-prog-st"><span class="ai-spin"></span>${esc(j.stage || "se pregătește…")} · <span class="muted">de ${dur}</span>
+        ${g && g.util != null ? ` · <span class="${g.util > 20 ? "ok-t" : "muted"}">placa video ${g.util}%${g.temp != null ? `, ${g.temp} °C` : ""}${g.power != null ? `, ${Math.round(g.power)} W` : ""}</span>` : ""}</div>
+      ${j.preview ? `<div class="ai-prog-pv" title="Ultimul text citit de model">„${esc(j.preview)}…”</div>` : ""}</div>`;
+  },
   async loadDocs(force) {
     let cols; try { cols = await api("/api/ai/docs"); } catch (e) { const el = this.$("#ai_cols"); if (el && !this.dSig) el.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
     if (this.tab !== "docs") return clearInterval(this.timer);
     const sig = JSON.stringify(cols.map((c) => [c.id, c.name, c.docs, c.chunks, c.skipped, c.indexed, c.job?.running, c.job?.done, c.job?.error]));
+    // progresul se actualizează pe loc la fiecare citire, fără să redesenăm lista (și navigatorul de fișiere)
+    for (const c of cols) { const el = this.$(`#pg_${c.id}`); if (el) el.innerHTML = this.progHtml(c.job || {}); }
     if (!force && sig === this.dSig) return;
     const wasRunning = (this.dCols || []).filter((c) => c.job?.running).map((c) => c.id);
     this.dSig = sig; this.dCols = cols;
@@ -2762,7 +2777,7 @@ apps.ai = {
           <button class="small" data-colsearch="${c.id}">Caută…</button><button class="small danger" data-coldel="${c.id}" data-n="${esc(c.name)}" data-managed="${c.managed ? 1 : ""}">Șterge</button></span></h2>
         <div class="mono" style="font-size:12px">${c.folders.map(esc).join("<br>")}${c.managed ? ' <span class="pill muted" style="font-family:inherit">bibliotecă AI</span>' : ""}</div>
         <div class="ai-fb" id="fb_${c.id}"></div>
-        ${j.running ? `<div style="margin-top:8px"><div class="bar"><div style="width:${j.total ? (j.done / j.total) * 100 : 3}%"></div></div><span class="muted" style="font-size:12px">${j.done}/${j.total || "?"} fișiere · ${esc(j.file || "se pregătește…")}</span></div>` : ""}
+        <div id="pg_${c.id}">${this.progHtml(j)}</div>
         ${j.error ? `<div class="notice" style="margin-top:8px">${esc(j.error)}</div>` : ""}</div>`;
     }).join("") || '<div class="empty">Nicio colecție. Apasă „Colecție nouă”: primești un dosar pe server în care încarci documentele.</div>';
     if (this.open && cols.some((c) => c.id === this.open)) this.loadFiles(this.open, this.fbState?.folder || 0, this.fbState?.path || "");
@@ -2781,7 +2796,7 @@ apps.ai = {
       <div class="toolbar" style="margin:0 0 6px;flex-wrap:wrap">
         ${d.folders.length > 1 ? `<select data-fbfolder>${d.folders.map((f, i) => `<option value="${i}" ${i === d.folder ? "selected" : ""}>${esc(f)}</option>`).join("")}</select>` : ""}
         <span class="crumbs"><a data-fbgo="">📁 ${esc(d.folders[d.folder].split(/[\\/]/).pop())}</a>${parts.map((p, i) => ` / <a data-fbgo="${esc(parts.slice(0, i + 1).join("/"))}">${esc(p)}</a>`).join("")}</span>
-        <span style="margin-left:auto;display:flex;gap:6px">${pend ? `<button class="small primary" data-colidx="${cid}">Indexează ${pend} fișiere noi</button>` : ""}
+        <span style="margin-left:auto;display:flex;gap:6px">${pend && !(this.dCols || []).find((c) => c.id === cid)?.job?.running ? `<button class="small primary" data-colidx="${cid}">Indexează ${pend} ${pend === 1 ? "fișier nou" : "fișiere noi"}</button>` : ""}
         <button class="small" data-fbmkdir>Dosar nou</button><label class="btn small primary" style="cursor:pointer">Încarcă fișiere<input type="file" multiple data-fbup hidden accept="${d.ext.join(",")}"></label></span></div>
       <div class="ai-drop" data-fbdrop>${d.items.length ? `<table class="tbl"><tbody>${d.items.map((x) => `<tr>
           <td>${x.dir ? `<a data-fbgo="${esc((d.path ? d.path + "/" : "") + x.name)}" style="cursor:pointer">📁 <b>${esc(x.name)}</b></a>` : esc(x.name)}</td>
