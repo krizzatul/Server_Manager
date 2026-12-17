@@ -42,12 +42,57 @@ def roots() -> list[dict]:
     return out
 
 
+def _real(p) -> Path:
+    return Path(os.path.realpath(p))
+
+
+def _panel_dirs():
+    from .config import BASE_DIR, DATA_DIR
+    return _real(BASE_DIR), _real(DATA_DIR)
+
+
+def _site_dir():
+    """Dosarul site-ului web: singurul loc din dosarul panoului în care Fișiere poate scrie."""
+    try:
+        from .website import root_dir
+        base, data = _panel_dirs()
+        site = _real(root_dir())
+        # nu acceptăm un „site” care ar acoperi panoul sau datele lui
+        if site == base or _inside(base, site) or _inside(data, site) or site == data or _inside(site, data):
+            return None
+        return site
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def guard_read(path: Path):
+    """Datele panoului (parole, secrete 2FA, chei, certificate, jurnale) nu se citesc, listează sau descarcă din Fișiere."""
+    _, data = _panel_dirs()
+    if path == data or _inside(path, data):
+        raise FileError("Dosarul de date al Server Manager (parole, chei, setări) nu poate fi accesat din Fișiere.")
+
+
+def guard_write(path: Path):
+    """În dosarul panoului nu se scrie, nu se creează, nu se redenumește și nu se șterge nimic din Fișiere
+    (codul rulează ca SYSTEM); excepție: dosarul site-ului, dacă stă acolo."""
+    guard_read(path)
+    base, _ = _panel_dirs()
+    if path == base or _inside(path, base):
+        site = _site_dir()
+        if site and (path == site or _inside(path, site)) and path != site:
+            return
+        if site and path == site:
+            raise FileError("Dosarul rădăcină al site-ului nu poate fi modificat; lucrează în interiorul lui.")
+        raise FileError("Dosarul Server Manager este protejat: fișierele panoului nu pot fi modificate din Fișiere.")
+
+
 def safe_path(p: str) -> Path:
     if not p:
         raise FileError("Cale lipsă")
-    path = Path(os.path.realpath(p))
+    path = _real(p)
     for r in allowed_roots():
-        if _inside(path, Path(os.path.realpath(r))):
+        if _inside(path, _real(r)):
+            guard_read(path)
             return path
     raise FileError("Calea nu este într-un dosar permis.")
 
@@ -78,8 +123,12 @@ def is_protected(p: Path, st=None) -> str:
     except OSError:
         pass
     base = Path(os.path.realpath(BASE_DIR))
-    if rp == base or _inside(base, rp) or (_inside(rp, base) and rp.name in ("app", "data", "static", ".venv", "caddy")):
+    if rp == base or _inside(base, rp):
         return "folosit de Server Manager"
+    if _inside(rp, base):
+        site = _site_dir()
+        if not (site and _inside(rp, site) and rp != site):
+            return "folosit de Server Manager"
     return ""
 
 
@@ -119,13 +168,15 @@ def list_dir(p: str) -> dict:
 
 
 def _child(folder: str, name: str) -> Path:
-    if not name or name in (".", "..") or any(c in name for c in '\\/:*?"<>|'):
+    if not name or name in (".", "..") or any(c in name for c in '\\/:*?"<>|') or name[-1] in ". " \
+            or any(ord(c) < 32 for c in name):
         raise FileError("Nume invalid.")
     return safe_path(str(Path(folder) / name))
 
 
 def make_dir(folder: str, name: str):
     p = _child(folder, name)
+    guard_write(p)
     p.mkdir(exist_ok=False)
     return p
 
@@ -134,7 +185,9 @@ def rename(path: str, new_name: str):
     src = safe_path(path)
     if why := is_protected(src):
         raise FileError(f"Nu se poate redenumi: {why}.")
+    guard_write(src)
     dst = _child(str(src.parent), new_name)
+    guard_write(dst)
     if dst.exists():
         raise FileError("Există deja un element cu acest nume.")
     src.rename(dst)
@@ -147,6 +200,7 @@ def delete(path: str):
         raise FileError("Nu poți șterge un dosar rădăcină.")
     if why := is_protected(p):
         raise FileError(f"Nu se poate șterge: {why}.")
+    guard_write(p)
     if p.is_dir() and not p.is_symlink():
         shutil.rmtree(p)
     else:
@@ -154,8 +208,9 @@ def delete(path: str):
 
 
 def upload_target(folder: str, filename: str) -> Path:
-    name = Path(filename).name
+    name = Path(filename.replace("\\", "/")).name
     p = _child(folder, name)
+    guard_write(p)
     if p.exists():
         stem, suf = p.stem, p.suffix
         i = 1
@@ -189,6 +244,7 @@ def read_text(path: str) -> dict:
 
 def write_text(path: str, text: str, encoding: str = "utf-8", bom: bool = False, expected_mtime: float | None = None):
     p = safe_path(path)
+    guard_write(p)
     if not p.is_file():
         raise FileError("Nu este un fișier.")
     if expected_mtime and abs(p.stat().st_mtime - expected_mtime) > 0.001:

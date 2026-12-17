@@ -1,11 +1,12 @@
 ﻿# Instalare Server Manager pe Windows
 # Rulează din PowerShell deschis ca Administrator, din dosarul ServerManager:
 #   powershell -ExecutionPolicy Bypass -File .\instalare.ps1
-# Opțional, restrânge accesul la panou doar de la anumite IP-uri:
-#   powershell -ExecutionPolicy Bypass -File .\instalare.ps1 -PermiteDeLa "86.120.10.5,192.168.1.0/24"
+# Implicit, panoul e accesibil doar din rețeaua locală (LocalSubnet). Pentru alte adrese, le dai explicit:
+#   powershell -ExecutionPolicy Bypass -File .\instalare.ps1 -PermiteDeLa "LocalSubnet,86.120.10.5"
+# Accesul din internet se face apoi din panou (Setări → Adresă publică), cu certificat și Caddy în față.
 
 param(
-    [string]$PermiteDeLa = "Any",
+    [string]$PermiteDeLa = "LocalSubnet",
     [int]$Port = 8443
 )
 $ErrorActionPreference = "Stop"

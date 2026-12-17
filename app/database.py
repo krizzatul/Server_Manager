@@ -552,6 +552,13 @@ def backup_cfg_save(d: dict) -> dict:
     dest = str(d.get("dest", b["dest"])).strip()
     if dest and not Path(dest).is_absolute():
         raise DBError("Destinația trebuie să fie o cale completă (ex: E:\\Backup\\BazeDate).")
+    if dest:
+        import os
+        from . import files
+        try:
+            files.guard_write(Path(os.path.realpath(dest)))
+        except files.FileError as e:
+            raise DBError(str(e))
     dbs = [x for x in d.get("databases", b["databases"]) if NAME_RE.match(x)]
     days = [int(x) for x in d.get("days", b["days"]) if 0 <= int(x) <= 6]
     b.update(enabled=bool(d.get("enabled", b["enabled"])), time=at, dest=dest, days=days or list(range(7)),

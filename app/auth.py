@@ -163,13 +163,24 @@ def check_login(username: str, password: str, code: str) -> bool:
     return verify_code(username, code)
 
 
+_code_fails: dict = {}
+
+
 def verify_code(username: str, code: str) -> bool:
     u = get_users().get(username)
     if not u:
         return False
     totp = pyotp.TOTP(u["totp"])
     code = (code or "").strip().replace(" ", "")
+    now = time.time()
+    with _lock:   # împotriva ghicirii codului: după 5 coduri greșite în 15 minute, nimic nu mai trece 15 minute
+        fails = [t for t in _code_fails.get(username, []) if now - t < 900]
+        _code_fails[username] = fails
+        if len(fails) >= 5:
+            return False
     if not totp.verify(code, valid_window=1):
+        with _lock:
+            _code_fails.setdefault(username, []).append(now)
         return False
     key = f"{username}:{code}"
     now = time.time()

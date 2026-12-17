@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import ai, airag, alerts, ark, disks, geoblock, gpu, geoip, hardware, idrac, memtest, network, perflog, power, ratelimit, shares, trafficlog, winadmin, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
+from . import ai, airag, alerts, ark, disks, geoblock, gpu, geoip, hardening, hardware, idrac, memtest, network, perflog, power, ratelimit, shares, trafficlog, winadmin, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
 from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
@@ -32,6 +32,7 @@ async def lifespan(_app):
     if not _started:  # la repornirea din Setări serverul web pornește din nou în același proces
         _started = True
         monitor.start()
+        hardening.ensure()
         backups.start_scheduler()
         security.start_autoblock()
         database.start_scheduler()
@@ -127,6 +128,29 @@ def favicon():
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
+async def _body(request: Request) -> dict:
+    """Corpul JSON al cererii, doar ca obiect; altfel 400 (nu 500)."""
+    try:
+        d = await request.json()
+    except Exception:  # noqa: BLE001
+        raise HTTPException(400, "Cerere invalidă: corpul trebuie să fie JSON.")
+    if not isinstance(d, dict):
+        raise HTTPException(400, "Cerere invalidă: se aștepta un obiect JSON.")
+    return d
+
+
+@app.exception_handler(KeyError)
+@app.exception_handler(TypeError)
+@app.exception_handler(ValueError)
+@app.exception_handler(AttributeError)
+async def _bad_input(request: Request, exc: Exception):
+    """Date lipsă sau de alt tip decât trebuie: 400 cu mesaj clar; detaliul rămâne doar în jurnalul serverului."""
+    import logging
+    logging.getLogger("servermanager").warning("cerere invalidă %s %s: %r", request.method, request.url.path, exc)
+    from fastapi.responses import JSONResponse
+    return JSONResponse({"detail": "Date invalide sau incomplete în cerere."}, status_code=400)
+
+
 # ============================ AUTENTIFICARE ============================
 @app.post("/api/login")
 async def api_login(request: Request):
@@ -134,7 +158,7 @@ async def api_login(request: Request):
     if is_locked(ip):
         audit("-", "login", "blocat temporar", ip, ok=False)
         raise HTTPException(429, f"Prea multe încercări. Așteaptă {CONFIG['lockout_minutes']} minute.")
-    d = await request.json()
+    d = await _body(request)
     user = str(d.get("username", ""))[:64]
     if not get_users():
         raise HTTPException(500, "Nu există niciun utilizator. Rulează configurare.py pe server.")
@@ -142,7 +166,7 @@ async def api_login(request: Request):
         register_failure(ip)
         audit(user, "login", "cont blocat temporar", ip, ok=False)
         raise HTTPException(429, f"Contul este blocat temporar din cauza prea multor încercări greșite. Încearcă peste {CONFIG.get('account_lock_minutes', 30)} de minute.")
-    if not check_login(user, str(d.get("password", "")), str(d.get("code", ""))):
+    if not await run_in_threadpool(check_login, user, str(d.get("password", "")), str(d.get("code", ""))):
         register_failure(ip)
         auth.register_user_failure(user)
         audit(user, "login", "date greșite", ip, ok=False)
@@ -180,7 +204,7 @@ def api_me(s=Depends(require_user)):
 @app.post("/api/account/stepup")
 async def api_stepup(request: Request, s=Depends(require_user)):
     """Pornirea nu cere cod; oprirea cere întotdeauna codul 2FA (ca să nu poată fi oprită de cineva cu o sesiune furată)."""
-    d = await request.json()
+    d = await _body(request)
     on = bool(d.get("enabled"))
     if not on and not auth.verify_code(s["user"], str(d.get("code", ""))):
         audit(s["user"], "setări", "cod 2FA greșit la oprirea confirmării cu cod", s["ip_now"], ok=False)
@@ -200,7 +224,7 @@ def api_sessions(s=Depends(require_user)):
 
 @app.post("/api/account/sessions/revoke")
 async def api_revoke(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     if d.get("all_others"):
         n = auth.revoke_sessions(s["user"], keep_token=s["token"])
         audit(s["user"], "sesiuni închise", f"{n} alte sesiuni", s["ip_now"])
@@ -212,9 +236,9 @@ async def api_revoke(request: Request, s=Depends(require_user)):
 
 @app.post("/api/account/password")
 async def api_password(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
-        auth.change_password(s["user"], str(d.get("current", "")), str(d.get("new", "")), str(d.get("code", "")), need_code=step_up_on())
+        await run_in_threadpool(auth.change_password, s["user"], str(d.get("current", "")), str(d.get("new", "")), str(d.get("code", "")), need_code=True)
     except ValueError as e:
         audit(s["user"], "schimbare parolă", str(e), s["ip_now"], ok=False)
         _err(e)
@@ -272,7 +296,7 @@ def api_services(force: bool = False, s=Depends(require_user)):
 
 @app.post("/api/services/action")
 async def api_service_action(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     name, action = str(d.get("name", "")), str(d.get("action", ""))
     try:
         if action == "startup":
@@ -300,7 +324,7 @@ def api_fw_rules(force: bool = False, s=Depends(require_user)):
 
 @app.post("/api/firewall/rule")
 async def api_fw_create(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
         name = winops.firewall_rule_create(d)
         audit(s["user"], "firewall: regulă nouă",
@@ -313,7 +337,7 @@ async def api_fw_create(request: Request, s=Depends(require_user)):
 
 @app.post("/api/firewall/rule/toggle")
 async def api_fw_toggle(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
         winops.firewall_rule_toggle(str(d["name"]), bool(d["enable"]))
         audit(s["user"], "firewall: " + ("activare" if d["enable"] else "dezactivare"), str(d.get("display") or d["name"]), s["ip_now"])
@@ -324,7 +348,7 @@ async def api_fw_toggle(request: Request, s=Depends(require_user)):
 
 @app.post("/api/firewall/rule/delete")
 async def api_fw_delete(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
         winops.firewall_rule_delete(str(d["name"]))
         audit(s["user"], "firewall: ștergere", str(d.get("display") or d["name"]), s["ip_now"])
@@ -335,7 +359,7 @@ async def api_fw_delete(request: Request, s=Depends(require_user)):
 
 @app.post("/api/firewall/logging")
 async def api_fw_logging(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
         winops.firewall_set_logging(bool(d.get("enable")))
         audit(s["user"], "firewall: jurnalizare blocări", "pornită" if d.get("enable") else "oprită", s["ip_now"])
@@ -346,7 +370,7 @@ async def api_fw_logging(request: Request, s=Depends(require_user)):
 
 @app.post("/api/firewall/block-ip")
 async def api_block_ip(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     ip = str(d.get("ip", ""))
     if ip == s["ip_now"]:
         _err(Exception("Acesta este IP-ul tău actual — te-ai bloca singur."))
@@ -373,9 +397,21 @@ def _code_ok(s, d) -> bool:
     return (not step_up_on()) or auth.verify_code(s["user"], str(d.get("code", "")))
 
 
-def _need_code(s, d):
-    if not _code_ok(s, d):
+_code_misses: dict = {}
+
+
+def _need_code(s, d, critical: bool = False):
+    """critical=True: acțiuni rare cu impact mare (conturi, 2FA, parolă, actualizarea panoului, acces/expunere,
+    chei API, conturi Windows). Pentru ele codul 2FA se cere mereu, indiferent de setarea „doar la login”."""
+    ok = auth.verify_code(s["user"], str(d.get("code", ""))) if critical else _code_ok(s, d)
+    if not ok:
         audit(s["user"], "setări", "cod 2FA greșit la confirmare", s["ip_now"], ok=False)
+        n = _code_misses[s["token"]] = _code_misses.get(s["token"], 0) + 1
+        if n >= 5:   # o sesiune care ghicește coduri e închisă
+            _code_misses.pop(s["token"], None)
+            auth.destroy_session(s["token"])
+            audit(s["user"], "sesiune închisă", "5 coduri 2FA greșite la confirmare", s["ip_now"], ok=False)
+            raise HTTPException(401, "Prea multe coduri greșite. Sesiunea a fost închisă; autentifică-te din nou.")
         raise HTTPException(403, "Cod 2FA greșit sau deja folosit. Așteaptă codul următor.")
 
 
@@ -401,7 +437,7 @@ def api_set_ui(s=Depends(require_user)):
 @app.post("/api/settings/ui")
 async def api_set_ui_save(request: Request, s=Depends(require_user)):
     try:
-        u = settings.save_ui(await request.json())
+        u = settings.save_ui(await _body(request))
         audit(s["user"], "setări: aspect", f"fundal {u['wallpaper']}, titlu „{u['title']}”", s["ip_now"])
         return u
     except settings.SettingsError as e:
@@ -425,15 +461,20 @@ def api_users(s=Depends(require_user)):
 
 @app.post("/api/settings/users/begin")
 async def api_users_begin(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     purpose = "move" if d.get("purpose") == "move" else "new"
-    _need_code(s, d)
+    if purpose == "move":   # schimbarea factorului 2FA: parola + codul de pe telefonul actual
+        u = auth.get_users().get(s["user"]) or {}
+        if not auth.verify_password(str(d.get("password", "")), u.get("password", "")):
+            audit(s["user"], "2FA", "parolă greșită la mutarea 2FA", s["ip_now"], ok=False)
+            raise HTTPException(403, "Parola este greșită.")
+    _need_code(s, d, critical=True)
     return settings.totp_begin(purpose, s["user"] if purpose == "move" else str(d.get("username", "")).strip()[:32])
 
 
 @app.post("/api/settings/users/create")
 async def api_users_create(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
         settings.user_create(str(d.get("token", "")), str(d.get("username", "")).strip(), str(d.get("password", "")), str(d.get("new_code", "")))
         audit(s["user"], "utilizator nou", str(d.get("username")), s["ip_now"])
@@ -444,8 +485,8 @@ async def api_users_create(request: Request, s=Depends(require_user)):
 
 @app.post("/api/settings/users/delete")
 async def api_users_delete(request: Request, s=Depends(require_user)):
-    d = await request.json()
-    _need_code(s, d)
+    d = await _body(request)
+    _need_code(s, d, critical=True)
     try:
         n = settings.user_delete(s["user"], str(d.get("username", "")))
         audit(s["user"], "utilizator șters", f"{d.get('username')} ({n} sesiuni închise)", s["ip_now"])
@@ -456,7 +497,7 @@ async def api_users_delete(request: Request, s=Depends(require_user)):
 
 @app.post("/api/settings/users/move")
 async def api_users_move(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
         settings.totp_move(s["user"], str(d.get("token", "")), str(d.get("new_code", "")))
         n = auth.revoke_sessions(s["user"], keep_token=s["token"])
@@ -473,8 +514,8 @@ def api_access(s=Depends(require_user)):
 
 @app.post("/api/settings/access")
 async def api_access_save(request: Request, s=Depends(require_user)):
-    d = await request.json()
-    _need_code(s, d)
+    d = await _body(request)
+    _need_code(s, d, critical=True)
     try:
         r = settings.save_access(d, s["ip_now"])
         audit(s["user"], "setări: acces panou",
@@ -491,8 +532,8 @@ def api_public(s=Depends(require_user)):
 
 @app.post("/api/settings/public")
 async def api_public_set(request: Request, s=Depends(require_user)):
-    d = await request.json()
-    _need_code(s, d)
+    d = await _body(request)
+    _need_code(s, d, critical=True)
     try:
         if "extra" in d:
             publicaccess.set_extra(str(d.get("extra") or ""), s["user"])
@@ -513,7 +554,7 @@ def api_roots_get(s=Depends(require_user)):
 
 @app.post("/api/settings/roots")
 async def api_roots_save(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
         r = settings.save_roots(d.get("roots"))
         audit(s["user"], "setări: dosare permise", ", ".join(r), s["ip_now"])
@@ -536,8 +577,8 @@ def api_restart(s=Depends(require_user)):
 
 @app.post("/api/settings/cert")
 async def api_cert(request: Request, s=Depends(require_user)):
-    d = await request.json()
-    _need_code(s, d)
+    d = await _body(request)
+    _need_code(s, d, critical=True)
     try:
         settings.regenerate_cert()
         audit(s["user"], "certificat HTTPS regenerat", "", s["ip_now"])
@@ -561,7 +602,7 @@ def api_db_overview(s=Depends(require_user)):
 
 @app.post("/api/db/install")
 async def api_db_install(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     _need_code(s, d)
     _db(database.install, str(d.get("data_dir", "")))
     audit(s["user"], "MariaDB: instalare pornită", str(d.get("data_dir") or "dosar implicit"), s["ip_now"])
@@ -578,7 +619,7 @@ def api_db_rootpw(s=Depends(require_user)):
 
 @app.post("/api/db/adopt")
 async def api_db_adopt(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     _need_code(s, d)
     _db(database.adopt, str(d.get("user", "root")), str(d.get("password", "")), int(d.get("port", 3306) or 3306))
     audit(s["user"], "MariaDB: conectat la instalarea existentă", "", s["ip_now"])
@@ -587,7 +628,7 @@ async def api_db_adopt(request: Request, s=Depends(require_user)):
 
 @app.post("/api/db/control")
 async def api_db_control(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     _db(database.control, str(d.get("action", "")))
     audit(s["user"], "MariaDB: serviciu", str(d.get("action")), s["ip_now"])
     return {"ok": True}
@@ -595,7 +636,7 @@ async def api_db_control(request: Request, s=Depends(require_user)):
 
 @app.post("/api/db/databases")
 async def api_db_create(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     name = str(d.get("name", ""))
     _db(database.create_db, name, str(d.get("charset", "utf8mb4")))
     audit(s["user"], "MariaDB: bază creată", name, s["ip_now"])
@@ -607,7 +648,7 @@ async def api_db_create(request: Request, s=Depends(require_user)):
 
 @app.post("/api/db/databases/drop")
 async def api_db_drop(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     _need_code(s, d)
     _db(database.drop_db, str(d.get("name", "")))
     audit(s["user"], "MariaDB: bază ștearsă", str(d.get("name")), s["ip_now"])
@@ -621,7 +662,7 @@ def api_db_users(s=Depends(require_user)):
 
 @app.post("/api/db/users")
 async def api_db_user_action(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     a, u, h = str(d.get("action", "")), str(d.get("user", "")), str(d.get("host", "localhost"))
     if a == "create":
         _db(database.create_user, u, str(d.get("password", "")), d.get("db") or None, str(d.get("level", "ro")))
@@ -652,7 +693,7 @@ def api_db_browse(db: str, table: str, page: int = 0, s=Depends(require_user)):
 
 @app.post("/api/db/query")
 async def api_db_query(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     ro = d.get("read_only", True) is not False
     r = _db(database.query, d.get("db") or None, str(d.get("sql", "")), ro)
     if not ro:
@@ -667,7 +708,7 @@ def api_db_backup(s=Depends(require_user)):
 
 @app.post("/api/db/backup/config")
 async def api_db_backup_cfg(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     b = _db(database.backup_cfg_save, d)
     audit(s["user"], "MariaDB: setări backup", f"{'activ' if b['enabled'] else 'oprit'} {b['time']} → {b['dest'] or 'implicit'}, păstrează {b['keep']}", s["ip_now"])
     return b
@@ -675,7 +716,7 @@ async def api_db_backup_cfg(request: Request, s=Depends(require_user)):
 
 @app.post("/api/db/backup/run")
 async def api_db_backup_run(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     _db(database.run_backup, "manual", d.get("databases") or None)
     audit(s["user"], "MariaDB: backup manual", ", ".join(d.get("databases") or []) or "toate", s["ip_now"])
     return {"ok": True}
@@ -683,7 +724,7 @@ async def api_db_backup_run(request: Request, s=Depends(require_user)):
 
 @app.post("/api/db/backup/restore")
 async def api_db_restore(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     _need_code(s, d)
     _db(database.restore, str(d.get("file", "")), str(d.get("db", "")), bool(d.get("create")))
     audit(s["user"], "MariaDB: restaurare", f"{d.get('file')} → {d.get('db')}", s["ip_now"])
@@ -708,7 +749,7 @@ def api_ark(s=Depends(require_user)):
 
 @app.post("/api/ark/dir")
 async def api_ark_dir(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
         ark.set_dir(str(d.get("dir", "")))
     except ark.ArkError as e:
@@ -733,7 +774,7 @@ def api_alerts(s=Depends(require_user)):
 
 @app.post("/api/alerts")
 async def api_alerts_save(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     if alerts.needs_code(d) and not _code_ok(s, d):
         _err(Exception("Cod 2FA greșit."))
     try:
@@ -744,7 +785,7 @@ async def api_alerts_save(request: Request, s=Depends(require_user)):
 
 @app.post("/api/alerts/test")
 async def api_alerts_test(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
         return await run_in_threadpool(alerts.test, str(d.get("channel", "")))
     except alerts.AlertError as e:
@@ -783,7 +824,7 @@ def api_idrac_sel(refresh: int = 0, s=Depends(require_user)):
 
 @app.post("/api/idrac/config")
 async def api_idrac_config(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     if not _code_ok(s, d):
         _err(Exception("Cod 2FA greșit."))
     try:
@@ -794,7 +835,7 @@ async def api_idrac_config(request: Request, s=Depends(require_user)):
 
 @app.post("/api/idrac/accept-cert")
 async def api_idrac_cert(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     if not _code_ok(s, d):
         _err(Exception("Cod 2FA greșit."))
     try:
@@ -819,7 +860,7 @@ def api_fw_exposure(force: bool = False, s=Depends(require_user)):
 
 @app.post("/api/firewall/rule/restrict")
 async def api_fw_restrict(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     name = str(d.get("name", ""))
     if not security._is_private(s["ip_now"]):
         _err(Exception("Ești conectat din afara rețelei locale — fă această schimbare din birou, ca să nu-ți tai singur accesul."))
@@ -851,7 +892,7 @@ async def api_geo_download(s=Depends(require_user)):
 
 @app.post("/api/firewall/geo")
 async def api_geo_save(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     if not _code_ok(s, d):
         _err(Exception("Cod 2FA greșit."))
     try:
@@ -876,7 +917,7 @@ def api_memtest_ecc(days: int = 30, s=Depends(require_user)):
 
 @app.post("/api/memtest")
 async def api_memtest_action(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     a = d.get("action")
     try:
         if a == "start":
@@ -910,7 +951,7 @@ def api_tasks(all: bool = False, s=Depends(require_user)):
 
 @app.post("/api/tasks/action")
 async def api_tasks_action(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     await run_in_threadpool(_wa, winadmin.task_action, str(d.get("path", "")), str(d.get("name", "")), str(d.get("action", "")))
     audit(s["user"], f"sarcină programată: {d.get('action')}", f"{d.get('path', '')}{d.get('name', '')}", s["ip_now"])
     return {"ok": True}
@@ -923,8 +964,8 @@ def api_winusers(s=Depends(require_user)):
 
 @app.post("/api/winusers")
 async def api_winusers_action(request: Request, s=Depends(require_user)):
-    d = await request.json()
-    _need_code(s, d)
+    d = await _body(request)
+    _need_code(s, d, critical=True)
     msg = await run_in_threadpool(_wa, winadmin.user_action, d, s["user"])
     audit(s["user"], "conturi Windows", msg, s["ip_now"])
     return {"ok": True, "message": msg}
@@ -942,7 +983,7 @@ def api_vss_browse(id: str, path: str = "", s=Depends(require_user)):
 
 @app.post("/api/vss")
 async def api_vss_action(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     a = d.get("action")
     if a == "create":
         await run_in_threadpool(_wa, winadmin.vss_create, str(d.get("volume", "")))
@@ -979,7 +1020,7 @@ def api_shares_sessions(s=Depends(require_user)):
 
 @app.post("/api/shares")
 async def api_shares_action(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     a = d.get("action")
     if a in ("create", "update", "remove"):
         _need_code(s, d)
@@ -1011,7 +1052,7 @@ def api_disks_size(disk: int, part: int, s=Depends(require_user)):
 
 @app.post("/api/disks")
 async def api_disks_action(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     if d.get("action") not in ("rescan", "label"):
         _need_code(s, d)
     msg = await run_in_threadpool(_wa, disks.action, d)
@@ -1027,7 +1068,7 @@ def api_net_adapters(s=Depends(require_user)):
 
 @app.post("/api/net/adapters")
 async def api_net_adapters_action(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     a = d.get("action")
     if a == "dns":
         _need_code(s, d)
@@ -1045,7 +1086,7 @@ async def api_net_adapters_action(request: Request, s=Depends(require_user)):
 
 @app.post("/api/net/diag")
 async def api_net_diag(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     t, host = d.get("tool"), str(d.get("host", ""))
     if t == "ping":
         return await run_in_threadpool(_wa, network.ping, host, int(d.get("count") or 4))
@@ -1078,7 +1119,7 @@ def api_power(s=Depends(require_user)):
 
 @app.post("/api/power")
 async def api_power_action(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     if d.get("action") == "cancel":
         await run_in_threadpool(_wa, power.cancel, s["user"])
         audit(s["user"], "alimentare", "repornire/oprire programată anulată", s["ip_now"])
@@ -1113,7 +1154,7 @@ def api_ai(s=Depends(require_user)):
 
 @app.post("/api/ai")
 async def api_ai_action(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     a = d.get("action")
     if a == "install":
         _need_code(s, d)
@@ -1178,7 +1219,7 @@ def api_ai_model_show(name: str, s=Depends(require_user)):
 
 @app.post("/api/ai/models")
 async def api_ai_models_action(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     a, name = d.get("action"), str(d.get("name", ""))
     if a == "pull":
         _ai(ai.pull, name)
@@ -1197,7 +1238,7 @@ async def api_ai_models_action(request: Request, s=Depends(require_user)):
 
 @app.post("/api/ai/chat")
 async def api_ai_chat(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     model = _ai(ai.check_name, str(d.get("model", "")))
     raw = [m for m in (d.get("messages") or [])[-100:] if m.get("role") in ("user", "assistant", "system")]
     msgs = [{"role": m["role"], "content": str(m.get("content", ""))} for m in raw]
@@ -1249,7 +1290,7 @@ def api_ai_chats(s=Depends(require_user)):
 
 @app.post("/api/ai/chats")
 async def api_ai_chats_save(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     if d.get("action") == "delete":
         ai.delete_chat(s["user"], str(d.get("id", "")))
         return {"ok": True}
@@ -1258,9 +1299,9 @@ async def api_ai_chats_save(request: Request, s=Depends(require_user)):
 
 @app.post("/api/ai/keys")
 async def api_ai_keys(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     if d.get("action") == "create":
-        _need_code(s, d)
+        _need_code(s, d, critical=True)
         raw = ai.key_create(str(d.get("name", "")))
         audit(s["user"], "AI", f"cheie API creată: {d.get('name', '')}", s["ip_now"])
         return {"ok": True, "key": raw}
@@ -1291,7 +1332,7 @@ async def api_ai_docs_upload(request: Request, id: str = Form(...), folder: int 
 
 @app.post("/api/ai/docs")
 async def api_ai_docs_action(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     a, cid = d.get("action"), str(d.get("id", ""))
     if a == "create":
         m = _ai(airag.create, str(d.get("name", "")), list(d.get("folders") or []))
@@ -1380,7 +1421,7 @@ def api_wu_check(s=Depends(require_user)):
 
 @app.post("/api/winupdate/install")
 async def api_wu_install(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     _need_code(s, d)
     ids = "*" if d.get("all") else [str(x) for x in d.get("ids", [])]
     _wu(winupdate.install, ids, s["user"], bool(d.get("reboot_after")))
@@ -1390,7 +1431,7 @@ async def api_wu_install(request: Request, s=Depends(require_user)):
 
 @app.post("/api/winupdate/hide")
 async def api_wu_hide(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     _wu(winupdate.hide, str(d.get("id", "")))
     audit(s["user"], "Windows Update: actualizare ascunsă", str(d.get("title", d.get("id"))), s["ip_now"])
     return {"ok": True}
@@ -1403,7 +1444,7 @@ def api_wu_history(s=Depends(require_user)):
 
 @app.post("/api/winupdate/reboot")
 async def api_wu_reboot(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     if d.get("cancel"):
         _wu(winupdate.cancel_reboot)
         audit(s["user"], "repornire server anulată", "", s["ip_now"])
@@ -1415,7 +1456,7 @@ async def api_wu_reboot(request: Request, s=Depends(require_user)):
 
 @app.post("/api/winupdate/config")
 async def api_wu_cfg(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     if d.get("auto_install"):
         _need_code(s, d)
     c = _wu(winupdate.save_cfg, d)
@@ -1437,8 +1478,8 @@ def api_upd_check(s=Depends(require_user)):
 
 @app.post("/api/update/source")
 async def api_upd_source(request: Request, s=Depends(require_user)):
-    d = await request.json()
-    _need_code(s, d)
+    d = await _body(request)
+    _need_code(s, d, critical=True)
     try:
         c = updater.save_cfg(d)
         audit(s["user"], "actualizări: sursă", f"{c['repo']} ({c['branch']}), token {'setat' if c['has_token'] else 'lipsă'}", s["ip_now"])
@@ -1449,8 +1490,8 @@ async def api_upd_source(request: Request, s=Depends(require_user)):
 
 @app.post("/api/update/github")
 async def api_upd_github(request: Request, s=Depends(require_user)):
-    d = await request.json()
-    _need_code(s, d)
+    d = await _body(request)
+    _need_code(s, d, critical=True)
     try:
         data = updater.download_github()
         r = updater.apply(data, "GitHub", s["user"])
@@ -1463,7 +1504,7 @@ async def api_upd_github(request: Request, s=Depends(require_user)):
 
 @app.post("/api/update/upload")
 async def api_upd_upload(request: Request, code: str = Form(...), file: UploadFile = File(...), s=Depends(require_user)):
-    _need_code(s, {"code": code})
+    _need_code(s, {"code": code}, critical=True)
     data = await file.read()
     try:
         r = updater.apply(data, f"arhivă {file.filename}", s["user"])
@@ -1476,8 +1517,8 @@ async def api_upd_upload(request: Request, code: str = Form(...), file: UploadFi
 
 @app.post("/api/update/rollback")
 async def api_upd_rollback(request: Request, s=Depends(require_user)):
-    d = await request.json()
-    _need_code(s, d)
+    d = await _body(request)
+    _need_code(s, d, critical=True)
     try:
         updater.rollback(str(d.get("name", "")), s["user"])
         audit(s["user"], "revenire la versiunea anterioară", str(d.get("name")), s["ip_now"])
@@ -1497,7 +1538,7 @@ def api_sec_checks(force: bool = False, s=Depends(require_user)):
 
 @app.post("/api/security/fix")
 async def api_sec_fix(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     fid = str(d.get("fix", ""))
     try:
         security.apply_fix(fid, s["ip_now"])
@@ -1522,7 +1563,7 @@ def api_ab(s=Depends(require_user)):
 
 @app.post("/api/security/autoblock")
 async def api_ab_save(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
         c = security.ab_save_cfg(d)
         audit(s["user"], "blocare automată: setări", f"{'activă' if c['enabled'] else 'oprită'}, prag {c['threshold']}/{c['window_minutes']} min, {c['block_hours']} h", s["ip_now"])
@@ -1533,7 +1574,7 @@ async def api_ab_save(request: Request, s=Depends(require_user)):
 
 @app.post("/api/security/unblock")
 async def api_unblock(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     ip = str(d.get("ip", ""))
     security.unblock(ip, by=s["user"], why="deblocat manual")
     audit(s["user"], "deblocare IP", ip, s["ip_now"])
@@ -1650,7 +1691,7 @@ async def api_upload(request: Request, folder: str = Form(...), file: UploadFile
 
 @app.post("/api/files/mkdir")
 async def api_mkdir(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
         p = files.make_dir(str(d["folder"]), str(d["name"]))
         audit(s["user"], "dosar nou", str(p), s["ip_now"])
@@ -1661,7 +1702,7 @@ async def api_mkdir(request: Request, s=Depends(require_user)):
 
 @app.post("/api/files/rename")
 async def api_rename(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
         p = files.rename(str(d["path"]), str(d["name"]))
         audit(s["user"], "redenumire", f"{d['path']} → {p}", s["ip_now"])
@@ -1672,7 +1713,7 @@ async def api_rename(request: Request, s=Depends(require_user)):
 
 @app.post("/api/files/delete")
 async def api_delete(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
         files.delete(str(d["path"]))
         audit(s["user"], "ștergere", str(d["path"]), s["ip_now"])
@@ -1691,7 +1732,7 @@ def api_read_text(path: str, s=Depends(require_user)):
 
 @app.post("/api/files/text")
 async def api_write_text(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
         mtime = files.write_text(str(d["path"]), str(d["text"]), str(d.get("encoding", "utf-8")), bool(d.get("bom")),
                                  d.get("modified"))
@@ -1709,7 +1750,7 @@ async def public_offer(request: Request):
         raise HTTPException(404, "Not Found")
     ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or "?"
     try:
-        d = await request.json()
+        d = await _body(request)
         if not isinstance(d, dict):
             raise ValueError
     except Exception:
@@ -1738,7 +1779,7 @@ def api_site_stats(days: int = 30, s=Depends(require_user)):
 
 @app.post("/api/site/control")
 async def api_site_control(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     action = str(d.get("action", ""))
     try:
         if action == "stop" and CONFIG.get("public", {}).get("active"):
@@ -1757,7 +1798,7 @@ async def api_site_control(request: Request, s=Depends(require_user)):
 
 @app.post("/api/site/settings")
 async def api_site_settings(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
         website.save_settings(d)
         audit(s["user"], "site web: setări", f"{d.get('domain')} {d.get('aliases')}", s["ip_now"])
@@ -1789,7 +1830,7 @@ async def api_site_deploy(request: Request, file: UploadFile = File(...), s=Depe
 
 @app.post("/api/site/restore")
 async def api_site_restore(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
         r = website.restore(str(d.get("name", "")))
         audit(s["user"], "site web: versiune restaurată", str(d.get("name")), s["ip_now"])
@@ -1821,7 +1862,7 @@ def api_jobs(s=Depends(require_user)):
 
 @app.post("/api/backup/job")
 async def api_save_job(request: Request, s=Depends(require_user)):
-    d = await request.json()
+    d = await _body(request)
     try:
         job = backups.save_job(d)
         audit(s["user"], "backup: job salvat", f"{job['name']}: {job['source']} → {job['dest']}", s["ip_now"])

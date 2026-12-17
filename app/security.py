@@ -92,6 +92,7 @@ $r.allowRules = @($rules.Keys | ForEach-Object { $k = $_
 
 # Reparațiile permise (doar acestea — nimic venit din browser nu ajunge în script)
 FIXES = {
+    "panel_acl": ("", "Restrânge drepturile"),
     "firewall_on": ("Set-NetFirewallProfile -All -Enabled True", "Activează firewall-ul"),
     "defender_rtp": ("Set-MpPreference -DisableRealtimeMonitoring $false", "Activează protecția în timp real"),
     "defender_sig": ("Update-MpSignature", "Actualizează semnăturile"),
@@ -154,7 +155,7 @@ CATEGORY = {
     "smb1": "Rețea și firewall", "smb_sign": "Rețea și firewall", "llmnr": "Rețea și firewall", "tls_old": "Rețea și firewall",
     "rdp": "Acces la distanță", "rdp_nla": "Acces la distanță", "rdp_exposed": "Acces la distanță", "winrm": "Acces la distanță",
     "remote_reg": "Acces la distanță", "panel": "Server Manager", "panel_routes": "Server Manager", "panel_rate": "Server Manager",
-    "autoblock": "Server Manager", "guest": "Conturi și parole", "builtin_admin": "Conturi și parole", "admins": "Conturi și parole",
+    "autoblock": "Server Manager", "panel_acl": "Server Manager", "guest": "Conturi și parole", "builtin_admin": "Conturi și parole", "admins": "Conturi și parole",
     "lockout": "Conturi și parole", "minpw": "Conturi și parole", "ntlm": "Conturi și parole", "wdigest": "Conturi și parole",
     "lsa_ppl": "Conturi și parole", "restrict_anon": "Conturi și parole", "audit": "Conturi și parole",
     "defender": "Protecție Windows", "defender_extra": "Protecție Windows", "updates": "Protecție Windows", "uac": "Protecție Windows",
@@ -452,6 +453,20 @@ def checks(force=False) -> dict:
     except Exception:
         pass
 
+    # --- drepturile pe dosarul panoului (cod rulat ca SYSTEM, secrete în data\)
+    try:
+        from . import hardening
+        h = hardening.status()
+        if h.get("applicable"):
+            add("panel_acl", "Drepturi pe dosarul Server Manager", "ok" if h.get("ok") else "bad",
+                "Doar SYSTEM și Administratorii pot modifica panoul și citi datele lui" if h.get("ok")
+                else (f"Datele panoului sunt accesibile și pentru: {', '.join(h['exposed_to'])}" if h.get("exposed_to")
+                      else h.get("error") or "Drepturile nu au fost încă restrânse"),
+                "Codul panoului rulează ca SYSTEM, iar data\\ conține parolele, secretele 2FA și cheile. Un cont Windows obișnuit "
+                "nu trebuie să le poată citi sau modifica.", None if h.get("ok") else "panel_acl")
+    except Exception:
+        pass
+
     # --- backup
     jobs = backups.jobs()
     ok_jobs = [j for j in jobs if j.get("enabled") and j.get("last_status") in ("ok", "warning") and j.get("last_run")
@@ -489,6 +504,16 @@ def apply_fix(fix_id: str, user_ip: str):
         raise SecurityError("Reparație necunoscută.")
     if fix_id in ("panel_local", "rdp_local", "risky_local", "winrm_local") and not _is_private(user_ip):
         raise SecurityError("Ești conectat din afara rețelei locale — această schimbare te-ar deconecta. Fă-o din birou.")
+    if fix_id == "panel_acl":
+        from . import hardening
+        try:
+            hardening.apply()
+        except Exception as e:  # noqa: BLE001
+            raise SecurityError(f"Nu am putut restrânge drepturile: {e}")
+        CONFIG["acl_version"] = hardening.ACL_VERSION
+        from .config import save_config
+        save_config(CONFIG)
+        return
     raw = _cache.get("raw", (0, {}))[1]
     try:
         ps(FIXES[fix_id][0], {"PANEL": CONFIG["panel_firewall_rule"], "RDPPORT": raw.get("rdpPort", 3389),

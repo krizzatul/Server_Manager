@@ -1620,7 +1620,7 @@ apps.securitate = {
         <div class="form-row"><label>Parola actuală</label><input type="password" id="pw_cur" autocomplete="current-password"></div>
         <div class="form-row"><label>Parola nouă</label><input type="password" id="pw_new" autocomplete="new-password"></div>
         <div class="form-row"><label>Repetă parola nouă</label><input type="password" id="pw_new2" autocomplete="new-password"></div>
-        ${STEP_UP ? '<div class="form-row"><label>Cod 2FA</label><input id="pw_code" inputmode="numeric" maxlength="7"></div>' : '<input type="hidden" id="pw_code">'}
+        <div class="form-row"><label>Cod 2FA</label><input id="pw_code" inputmode="numeric" maxlength="7"></div>
         <div class="form-row"><span></span><div class="hint">Minim 12 caractere. După schimbare, celelalte sesiuni sunt închise automat.</div></div>
         <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="pw_save">Schimbă parola</button></div></div>
       <div class="box" style="max-width:620px;margin-top:16px"><h2>Codul 2FA</h2>
@@ -1679,14 +1679,18 @@ function applyUI(u) {
 const WP_NAMES = { albastru: "Albastru", noapte: "Noapte", zori: "Zori", padure: "Pădure", grafit: "Grafit", ocean: "Ocean" };
 
 let STEP_UP = false;   // codul 2FA se cere și la operațiile sensibile? (implicit: doar la autentificare)
-function askCode(text) {
-  if (!STEP_UP) return confirmBox(text, "Confirmă").then((ok) => (ok ? "-" : null));
+// critical: acțiuni rare cu impact mare (conturi, 2FA, actualizarea panoului, acces, chei API) — codul se cere mereu.
+// password: cere și parola contului; atunci rezultatul e {code, password}.
+function askCode(text, opts = {}) {
+  if (!STEP_UP && !opts.critical && !opts.password) return confirmBox(text, "Confirmă").then((ok) => (ok ? "-" : null));
   return new Promise((res) => {
     const m = modal("Confirmă cu codul 2FA", `<p style="margin:0 0 12px">${text}</p>
-      <div class="form-row"><label>Cod din aplicație</label><input id="cc" inputmode="numeric" maxlength="7" autocomplete="one-time-code"></div>`,
+      ${opts.password ? '<div class="form-row"><label>Parola ta</label><input id="cpw" type="password" autocomplete="current-password"></div>' : ""}
+      <div class="form-row"><label>Cod din aplicație</label><input id="cc" inputmode="numeric" maxlength="7" autocomplete="one-time-code"></div>
+      ${opts.critical && !STEP_UP ? '<p class="muted" style="margin:8px 0 0;font-size:12px">Acțiune cu impact mare: codul 2FA se cere mereu aici.</p>' : ""}`,
       `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Confirmă</button>`);
-    const inp = $("#cc", m); inp.focus();
-    const done = (ok) => { m.remove(); res(ok ? inp.value.trim() : null); };
+    const inp = $("#cc", m), pw = $("#cpw", m); (pw || inp).focus();
+    const done = (ok) => { m.remove(); res(!ok ? null : opts.password ? { code: inp.value.trim(), password: pw.value } : inp.value.trim()); };
     inp.addEventListener("keydown", (e) => { if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); });
     m.addEventListener("click", (e) => { const x = e.target.dataset.x; if (x) done(x === "yes"); });
   });
@@ -1772,7 +1776,7 @@ apps.conturi = {
         admin_on: `<b>${esc(name)}</b> devine administrator al serverului (control total).`, admin_off: `Scoți <b>${esc(name)}</b> din administratori.`,
         rdp_on: `<b>${esc(name)}</b> se va putea conecta prin Remote Desktop.`, rdp_off: `<b>${esc(name)}</b> nu se va mai putea conecta prin Remote Desktop.`,
         delete: `Ștergi definitiv contul <b>${esc(name)}</b>. Fișierele lui din C:\\Users rămân pe disc.` }[a];
-      const code = await askCode(what);
+      const code = await askCode(what, { critical: true });
       if (!code) return;
       try { const r = await act(() => post("/api/winusers", { ...body, code })); toast(r.message); } catch {}
       this.refresh();
@@ -1808,7 +1812,7 @@ apps.conturi = {
       const body = { action: "create", name: $("#nu_n", m).value.trim(), full: $("#nu_f", m).value, desc: $("#nu_d", m).value,
         password: $("#nu_p", m).value, rdp: $("#nu_r", m).checked, admin: $("#nu_a", m).checked };
       if (body.password.length < 12) return toast("Parola trebuie să aibă cel puțin 12 caractere.", true);
-      const code = await askCode(`Creezi contul Windows <b>${esc(body.name)}</b>${body.admin ? " cu drepturi de <b>administrator</b>" : ""}.`);
+      const code = await askCode(`Creezi contul Windows <b>${esc(body.name)}</b>${body.admin ? " cu drepturi de <b>administrator</b>" : ""}.`, { critical: true });
       if (!code) return;
       try { const r = await act(() => post("/api/winusers", { ...body, code })); toast(r.message); m.remove(); this.refresh(); } catch {}
     });
@@ -2983,7 +2987,7 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
       const v = await new Promise((res) => { const m = modal("Cheie API nouă", `<div class="form-row"><label>Pentru</label><input id="nk_n" placeholder="ex. PC birou, Open WebUI"></div>`, `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Creează</button>`);
         m.addEventListener("click", (ev) => { const x = ev.target.dataset.x; if (!x) return; const n = $("#nk_n", m).value; m.remove(); res(x === "yes" ? n : null); }); setTimeout(() => $("#nk_n", m)?.focus(), 50); });
       if (v == null) return;
-      const code = await askCode(`Creezi o cheie API pentru modelele AI: <b>${esc(v || "cheie")}</b>.`); if (!code) return;
+      const code = await askCode(`Creezi o cheie API pentru modelele AI: <b>${esc(v || "cheie")}</b>.`, { critical: true }); if (!code) return;
       try { const r = await post("/api/ai/keys", { action: "create", name: v, code });
         infoBox("Cheia ta API", `<div class="notice warn">Copiaz-o acum: din motive de siguranță panoul păstrează doar o amprentă a ei și <b>nu o mai poate afișa</b>.</div><code class="copy mono" data-copy="${esc(r.key)}" style="display:block;padding:10px;font-size:13px;word-break:break-all">${esc(r.key)}</code>`, "Am copiat-o");
       } catch (err) { toast(err.message, true); }
@@ -3067,7 +3071,7 @@ apps.setari = {
     this.$("#u_move").addEventListener("click", () => this.moveTotp());
     this.$("#u_t").addEventListener("click", async (e) => {
       const b = e.target.closest("[data-udel]"); if (!b) return;
-      const code = await askCode(`Ștergi utilizatorul <b>${esc(b.dataset.udel)}</b>? Sesiunile lui deschise se închid imediat.`);
+      const code = await askCode(`Ștergi utilizatorul <b>${esc(b.dataset.udel)}</b>? Sesiunile lui deschise se închid imediat.`, { critical: true });
       if (!code) return;
       await act(() => post("/api/settings/users/delete", { username: b.dataset.udel, code }), "Utilizator șters.").catch(() => {});
       this.refresh();
@@ -3075,7 +3079,7 @@ apps.setari = {
   },
   async refresh_users() { this.tu.render(this.$("#u_t"), await api("/api/settings/users")); },
   async addUser() {
-    const code = await askCode("Pentru a adăuga un utilizator, confirmă cu codul tău 2FA.");
+    const code = await askCode("Pentru a adăuga un utilizator, confirmă cu codul tău 2FA.", { critical: true });
     if (!code) return;
     let b; try { b = await act(() => post("/api/settings/users/begin", { purpose: "new", code })); } catch { return; }
     const m = modal("Utilizator nou", `
@@ -3100,9 +3104,9 @@ apps.setari = {
     });
   },
   async moveTotp() {
-    const code = await askCode("Confirmă cu codul de pe telefonul <b>actual</b>.");
-    if (!code) return;
-    let b; try { b = await act(() => post("/api/settings/users/begin", { purpose: "move", code })); } catch { return; }
+    const r0 = await askCode("Mutarea 2FA pe alt telefon cere parola ta și codul de pe telefonul <b>actual</b>.", { critical: true, password: true });
+    if (!r0) return;
+    let b; try { b = await act(() => post("/api/settings/users/begin", { purpose: "move", code: r0.code, password: r0.password })); } catch { return; }
     const m = modal("Mută 2FA pe alt telefon", `<div class="qr-box"><div class="qr">${b.qr}</div><div>
         <p style="margin:0 0 10px">Scanează codul cu <b>telefonul nou</b>. Sau introdu manual cheia:</p><span class="secret">${esc(b.secret)}</span>
         <div class="form-row" style="margin-top:14px;grid-template-columns:150px 1fr"><label>Cod de pe telefonul nou</label><input id="m_c" inputmode="numeric" maxlength="7"></div>
@@ -3168,12 +3172,12 @@ apps.setari = {
         <div class="toolbar" style="justify-content:flex-end;margin:10px 0 0"><button class="danger" id="pub_off">Dezactivează adresa publică</button></div>`;
       this.$("#pub_extra_save").addEventListener("click", async () => {
         const extra = this.$("#pub_extra").value.trim();
-        const code = await askCode(extra ? `Panoul va răspunde și la: <b>${esc(extra)}</b> (port ${p.port}).` : "Scot domeniile suplimentare.");
+        const code = await askCode(extra ? `Panoul va răspunde și la: <b>${esc(extra)}</b> (port ${p.port}).` : "Scot domeniile suplimentare.", { critical: true });
         if (!code) return;
         try { await act(() => post("/api/settings/public", { extra, code }), "Salvat. Se cere certificatul…"); this.publicBox(); } catch {}
       });
       this.$("#pub_off").addEventListener("click", async () => {
-        const code = await askCode("Dezactivez adresa publică. Panoul revine pe certificatul propriu, pe același port.");
+        const code = await askCode("Dezactivez adresa publică. Panoul revine pe certificatul propriu, pe același port.", { critical: true });
         if (!code) return;
         try { await act(() => post("/api/settings/public", { enable: false, code })); this.pubFollow(null); } catch {}
       });
@@ -3191,7 +3195,7 @@ apps.setari = {
     this.$("#pub_on").addEventListener("click", async () => {
       const domain = this.$("#pub_dom").value.trim();
       if (!domain) return toast("Scrie domeniul (ex: esrv.go.ro).", true);
-      const code = await askCode(`Activez <b>https://${esc(domain)}:${p.port}</b> pentru panou.`);
+      const code = await askCode(`Activez <b>https://${esc(domain)}:${p.port}</b> pentru panou.`, { critical: true });
       if (!code) return;
       try { await act(() => post("/api/settings/public", { enable: true, domain, code })); this.pubFollow(domain, p.port); } catch {}
     });
@@ -3230,7 +3234,7 @@ apps.setari = {
     const al = this.$("#a_allow");
     if (al && al.value.trim() !== (this.acc.allowed || "Any")) body.allowed = al.value;
     const portChange = body.port !== this.acc.port;
-    const code = await askCode(portChange ? `Panoul va reporni pe portul <b>${body.port}</b>. Confirmă cu codul 2FA.` : "Confirmă salvarea setărilor de acces cu codul 2FA.");
+    const code = await askCode(portChange ? `Panoul va reporni pe portul <b>${body.port}</b>. Confirmă cu codul 2FA.` : "Confirmă salvarea setărilor de acces cu codul 2FA.", { critical: true });
     if (!code) return;
     try {
       const r = await act(() => post("/api/settings/access", { ...body, code }), "Setări salvate.");
@@ -3284,7 +3288,7 @@ apps.setari = {
     ], { sort: "created", dir: -1, empty: "Se creează automat la fiecare actualizare." });
     this.$("#up_chk").addEventListener("click", async () => { this.$("#up_t").textContent = "Se verifică…"; this.showUpd(await post("/api/update/check").catch((e) => ({ error: e.message }))); });
     this.$("#up_save").addEventListener("click", async () => {
-      const code = await askCode("Confirmă schimbarea sursei de actualizări.");
+      const code = await askCode("Confirmă schimbarea sursei de actualizări.", { critical: true });
       if (!code) return;
       const body = { repo: this.$("#up_repo").value, branch: this.$("#up_br").value, token: this.$("#up_tok").value, auto_check: this.$("#up_auto").checked, code };
       try { await act(() => post("/api/update/source", body), "Sursa a fost salvată."); this.$("#up_tok").value = ""; this.showUpd(await post("/api/update/check")); } catch {}
@@ -3292,7 +3296,7 @@ apps.setari = {
     this.$("#up_zbtn").addEventListener("click", async () => {
       const f = this.$("#up_zip").files[0];
       if (!f) return toast("Alege mai întâi arhiva .zip.", true);
-      const code = await askCode(`Instalez <b>${esc(f.name)}</b>. Versiunea actuală se salvează automat, iar managerul repornește.`);
+      const code = await askCode(`Instalez <b>${esc(f.name)}</b>. Versiunea actuală se salvează automat, iar managerul repornește.`, { critical: true });
       if (!code) return;
       const fd = new FormData(); fd.append("file", f); fd.append("code", code);
       try { const r = await act(() => api("/api/update/upload", { method: "POST", body: fd })); this.follow(r.version); } catch {}
@@ -3300,14 +3304,14 @@ apps.setari = {
     this.root.addEventListener("click", async (e) => {
       const go = e.target.closest("[data-upgo]");
       if (go) {
-        const code = await askCode(`Actualizez managerul la versiunea <b>${esc(go.dataset.upgo)}</b>. Versiunea actuală se salvează automat; dacă cea nouă nu pornește, se revine singur la ea.`);
+        const code = await askCode(`Actualizez managerul la versiunea <b>${esc(go.dataset.upgo)}</b>. Versiunea actuală se salvează automat; dacă cea nouă nu pornește, se revine singur la ea.`, { critical: true });
         if (!code) return;
         go.disabled = true; go.textContent = "Se descarcă…";
         try { const r = await act(() => post("/api/update/github", { code })); this.follow(r.version); } catch { go.disabled = false; go.textContent = "Actualizează acum"; }
       }
       const rb = e.target.closest("[data-rb]");
       if (rb) {
-        const code = await askCode(`Revii la versiunea salvată <b>${esc(rb.dataset.rb)}</b>? Versiunea actuală se salvează înainte.`);
+        const code = await askCode(`Revii la versiunea salvată <b>${esc(rb.dataset.rb)}</b>? Versiunea actuală se salvează înainte.`, { critical: true });
         if (!code) return;
         try { await act(() => post("/api/update/rollback", { name: rb.dataset.rb, code })); this.follow(null); } catch {}
       }
@@ -3435,7 +3439,7 @@ apps.setari = {
       waitBack();
     });
     this.$("#s_cert").addEventListener("click", async () => {
-      const code = await askCode("Generez un certificat HTTPS nou și repornesc panoul.");
+      const code = await askCode("Generez un certificat HTTPS nou și repornesc panoul.", { critical: true });
       if (!code) return;
       try { await act(() => post("/api/settings/cert", { code })); waitBack(); } catch {}
     });

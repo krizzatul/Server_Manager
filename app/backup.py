@@ -40,6 +40,14 @@ class BackupManager:
             raise BackupError("Completează numele, sursa și destinația.")
         if not Path(src).exists():
             raise BackupError("Dosarul sursă nu există.")
+        from . import files
+        try:   # sursa și destinația doar în locațiile permise; datele panoului nu se arhivează, iar destinația nu e în panou
+            src = str(files.safe_path(src))
+            dp = files.safe_path(dst)
+            files.guard_write(dp)
+            dst = str(dp)
+        except files.FileError as e:
+            raise BackupError(str(e))
         if Path(os.path.realpath(dst)).is_relative_to(Path(os.path.realpath(src))):
             raise BackupError("Destinația nu poate fi în interiorul sursei.")
         try:
@@ -91,13 +99,23 @@ class BackupManager:
         status, error = "ok", ""
         prog = self.running[job["id"]]
         try:
+            from . import files
+            try:   # și pentru lucrările create înainte de verificări
+                files.guard_read(Path(os.path.realpath(src)))
+                files.guard_write(Path(os.path.realpath(dest)))
+            except files.FileError as e:
+                raise BackupError(str(e))
             dest.mkdir(parents=True, exist_ok=True)
             with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as z:
                 if src.is_file():
                     z.write(src, src.name)
                     prog["files"] += 1
                 else:
+                    from .config import DATA_DIR
+                    data = Path(os.path.realpath(DATA_DIR))
                     for root, dirs, files in os.walk(src):
+                        # datele panoului (parole, secrete) nu intră niciodată într-o arhivă de backup obișnuită
+                        dirs[:] = [x for x in dirs if Path(os.path.realpath(Path(root) / x)) != data]
                         for fn in files:
                             fp = Path(root) / fn
                             try:

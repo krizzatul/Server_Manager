@@ -1,5 +1,15 @@
 # Noutăți Server Manager
 
+## 1.30.0 — securitate (audit, partea 1)
+- Fișiere: dosarul Server Manager nu mai poate fi modificat din panou (editare, încărcare, dosare noi, redenumire, ștergere), cu excepția dosarului site-ului; dosarul de date (parole, secrete 2FA, chei) nu mai poate fi nici listat, citit sau descărcat. Aceleași reguli pentru backup-uri și destinația backup-ului bazelor de date; datele panoului nu mai intră în arhivele de backup.
+- Acțiuni critice cer mereu codul 2FA, chiar dacă e setat „doar la autentificare”: conturile panoului, mutarea 2FA (cere și parola), schimbarea parolei, actualizarea și revenirea panoului, sursa actualizărilor, accesul și adresa publică, certificatul, conturile Windows, cheile API AI.
+- Protecție împotriva ghicirii codului 2FA: după 5 coduri greșite sesiunea se închide, iar codurile sunt blocate 15 minute.
+- Date greșite trimise panoului primesc eroarea 400 cu mesaj clar, nu eroare internă 500.
+- Istoricul de performanță ignoră liniile stricate sau fără oră în loc să se oprească.
+- Drepturile Windows pe dosarul panoului se restrâng automat (doar SYSTEM și Administratori; datele nici măcar citibile de alte conturi); verificare nouă în Securitate.
+- Instalarea nouă deschide implicit panoul doar pentru rețeaua locală.
+- Teste automate noi pentru toate cele de mai sus.
+
 ## 1.29.0
 - AI → Documente: PDF-urile scanate și imaginile (.jpg, .png, .tif, .bmp) sunt citite pagină cu pagină cu un model care înțelege imagini (implicit qwen3-vl:8b), apoi indexate ca restul. Textul citit se păstrează, deci o reindexare nu le mai citește din nou.
 - Fișierele scanate sărite înainte se citesc automat la următorul „Actualizează”, după ce descarci modelul de imagini.

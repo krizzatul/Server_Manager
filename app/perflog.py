@@ -84,6 +84,20 @@ def start():
     threading.Thread(target=loop, daemon=True, name="perflog").start()
 
 
+def _clean(p):
+    """Păstrează doar valorile numerice; fără „t” valid, punctul e ignorat."""
+    if not isinstance(p, dict):
+        return None
+    t = p.get("t")
+    if isinstance(t, bool) or not isinstance(t, (int, float)) or not (946684800 <= t <= 4102444800):
+        return None
+    out = {"t": int(t)}
+    for k, v in p.items():
+        if k != "t" and isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float("inf"):
+            out[k] = v
+    return out
+
+
 def history(days: int) -> dict:
     days = min(RANGES, key=lambda d: abs(d - days))
     step = RANGES[days]
@@ -101,6 +115,9 @@ def history(days: int) -> dict:
                     try:
                         p = json.loads(line)
                     except ValueError:
+                        continue
+                    p = _clean(p)
+                    if p is None:       # linie stricată sau fără oră: o sărim, nu stricăm tot istoricul
                         continue
                     i = (p["t"] - start) // step
                     if 0 <= i < n:
