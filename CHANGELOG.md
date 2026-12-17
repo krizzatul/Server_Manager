@@ -1,5 +1,15 @@
 # Noutăți Server Manager
 
+## 1.31.0 — securitate (audit, partea 2)
+- Secretele salvate (secretele 2FA, tokenul GitHub, parolele iDRAC, MariaDB și de email, webhook-ul Discord) sunt criptate pe disc cu DPAPI; un config.json copiat de pe server nu le mai conține în clar. Cele vechi se criptează automat la pornire.
+- Actualizări: se descarcă exact commit-ul verificat (și afișat cu noutățile), cu verificarea versiunii; arhivele sunt limitate și după dezarhivare; pachetele Python au versiuni fixe verificate după hash (requirements.lock); la eșec sau la revenire se refac și pachetele Python, nu doar fișierele.
+- Backup: citește dintr-o copie de umbră (VSS) a volumului, ca fișierele deschise să fie consistente; scrierile în istoric și în lista de lucrări nu se mai pot pierde una pe alta.
+- Limite: cererile prea mari sunt refuzate înainte de a fi citite; verificarea spațiului liber la încărcare; API-ul AI din rețea limitat la 120 de cereri pe minut; memoria limitatorului se curăță singură; verificarea parolei nu mai blochează panoul.
+- AI → Documente: citirea paginilor reîncearcă erorile trecătoare, iar fișierele eșuate se reiau la următoarea actualizare; fișierele citite doar parțial sunt marcate; indexul se scrie atomic și un index nepotrivit e refuzat.
+- iDRAC: la prima conectare parola nu pleacă înainte de fixarea certificatului; poți da amprenta copiată din iDRAC pentru verificare.
+- Site: numărarea vizitatorilor folosește un identificator cu cheie aleatoare (nu mai poate fi legat de IP).
+- Teste automate (35) și verificare continuă pe GitHub (teste Linux și Windows, vulnerabilități în pachete, analiză statică).
+
 ## 1.30.0 — securitate (audit, partea 1)
 - Fișiere: dosarul Server Manager nu mai poate fi modificat din panou (editare, încărcare, dosare noi, redenumire, ștergere), cu excepția dosarului site-ului; dosarul de date (parole, secrete 2FA, chei) nu mai poate fi nici listat, citit sau descărcat. Aceleași reguli pentru backup-uri și destinația backup-ului bazelor de date; datele panoului nu mai intră în arhivele de backup.
 - Acțiuni critice cer mereu codul 2FA, chiar dacă e setat „doar la autentificare”: conturile panoului, mutarea 2FA (cere și parola), schimbarea parolei, actualizarea și revenirea panoului, sursa actualizărilor, accesul și adresa publică, certificatul, conturile Windows, cheile API AI.

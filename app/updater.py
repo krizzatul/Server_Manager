@@ -6,7 +6,6 @@ veche dacă cea nouă nu pornește în 60 de secunde.
 """
 import io
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -14,6 +13,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from datetime import datetime
@@ -27,10 +27,12 @@ RESULT_FILE = DATA_DIR / "update_result.json"
 RESTART_TASK = "ServerManager-Restart"
 # Ce se înlocuiește la actualizare (dosarele se oglindesc, fișierele se suprascriu)
 MANAGED_DIRS = ["app", "static", "tools"]
-MANAGED_FILES = ["VERSION", "CHANGELOG.md", "README.md", "requirements.txt", "configurare.py",
+MANAGED_FILES = ["VERSION", "CHANGELOG.md", "README.md", "requirements.txt", "requirements.lock", "configurare.py",
                  "instalare.ps1", "instalare-site.ps1", "dezinstalare.ps1", ".gitignore"]
 # Ce NU se atinge niciodată: data, .venv, caddy, site (conținutul site-ului e al tău), updates
 MAX_ZIP = 100 * 1024 * 1024
+MAX_UNZIPPED = 300 * 1024 * 1024     # împotriva arhivelor „bombă” (mici, dar uriașe după dezarhivare)
+MAX_ENTRIES = 5000
 _REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 
@@ -114,7 +116,7 @@ def _gh(path: str, accept="application/vnd.github+json", timeout=30) -> bytes:
     return data
 
 
-_state = {"checked": None, "available": None, "changelog": "", "error": None, "busy": False, "step": ""}
+_state = {"checked": None, "available": None, "changelog": "", "error": None, "busy": False, "step": "", "sha": ""}
 
 
 def check(force=False) -> dict:
@@ -122,12 +124,16 @@ def check(force=False) -> dict:
         return status()
     br = cfg()["branch"]
     try:
-        remote = _gh(f"contents/VERSION?ref={br}", "application/vnd.github.raw").decode().strip()
+        # fixăm commit-ul văzut acum: actualizarea descarcă exact acest commit, nu ce apare între timp pe ramură
+        sha = json.loads(_gh(f"commits/{urllib.parse.quote(br, safe='')}").decode()).get("sha", "")
+        if not re.fullmatch(r"[0-9a-f]{40}", sha or ""):
+            raise UpdateError("GitHub nu a returnat commit-ul ramurii.")
+        remote = _gh(f"contents/VERSION?ref={sha}", "application/vnd.github.raw").decode().strip()
         try:
-            log = _gh(f"contents/CHANGELOG.md?ref={br}", "application/vnd.github.raw").decode()
+            log = _gh(f"contents/CHANGELOG.md?ref={sha}", "application/vnd.github.raw").decode()
         except UpdateError:
             log = ""
-        _state.update(checked=time.time(), available=remote, changelog=log[:20000], error=None)
+        _state.update(checked=time.time(), available=remote, changelog=log[:20000], error=None, sha=sha)
     except UpdateError as e:
         _state.update(checked=time.time(), error=str(e))
     return status()
@@ -159,7 +165,18 @@ def _changes_since(log: str, cur: str) -> str:
 
 
 def download_github() -> bytes:
-    return _gh(f"zipball/{cfg()['branch']}", timeout=120)
+    """Descarcă exact commit-ul verificat (și afișat cu noutățile lui), apoi confirmă versiunea din arhivă."""
+    sha = _state.get("sha") or ""
+    if not sha:
+        check(force=True)
+        sha = _state.get("sha") or ""
+    if not sha:
+        raise UpdateError(_state.get("error") or "Nu am putut verifica versiunea de pe GitHub.")
+    data = _gh(f"zipball/{sha}", timeout=120)
+    _, _, version = _inspect(data)
+    if _state.get("available") and version != _state["available"]:
+        raise UpdateError("Arhiva descărcată nu corespunde versiunii verificate. Reverifică actualizările.")
+    return data
 
 
 # ============================================================ aplicare
@@ -170,6 +187,14 @@ def _inspect(data: bytes) -> tuple[zipfile.ZipFile, str, str]:
         z = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
         raise UpdateError("Fișierul nu este o arhivă .zip validă.")
+    infos = z.infolist()
+    if len(infos) > MAX_ENTRIES:
+        raise UpdateError("Arhiva are prea multe fișiere.")
+    if sum(i.file_size for i in infos) > MAX_UNZIPPED:
+        raise UpdateError("Arhiva depășește 300 MB după dezarhivare.")
+    for i in infos:
+        if i.file_size > 1024 * 1024 and i.compress_size and i.file_size / i.compress_size > 200:
+            raise UpdateError(f"Fișier suspect în arhivă (comprimare anormală): {i.filename}")
     names = [n for n in z.namelist() if not n.endswith("/")]
     prefix = ""
     for cand in ("", *{n.split("/", 1)[0] + "/" for n in names if "/" in n}):
@@ -212,6 +237,7 @@ def _backup_current() -> Path:
                 z.write(BASE_DIR / f, f)
     for old in sorted(UPDATES_DIR.glob("backup_*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)[5:]:
         old.unlink(missing_ok=True)
+        old.with_suffix(".pip.txt").unlink(missing_ok=True)
     return target
 
 
@@ -241,15 +267,51 @@ def _install_files(z: zipfile.ZipFile, prefix: str):
     shutil.rmtree(staging, ignore_errors=True)
 
 
-def _pip(req_old: bytes | None):
-    new = (BASE_DIR / "requirements.txt").read_bytes()
-    if req_old == new:
-        return
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    r = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", str(BASE_DIR / "requirements.txt")],
-                       capture_output=True, timeout=600, creationflags=flags)
+_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def _deps_sig() -> bytes:
+    """Ce definește pachetele: lista blocată cu hash-uri dacă există, altfel requirements.txt."""
+    for f in ("requirements.lock", "requirements.txt"):
+        if (BASE_DIR / f).exists():
+            return f.encode() + b"\0" + (BASE_DIR / f).read_bytes()
+    return b""
+
+
+def _pip_run(args: list, what: str):
+    r = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check", *args],
+                       capture_output=True, timeout=900, creationflags=_FLAGS)
     if r.returncode != 0:
-        raise UpdateError("Instalarea pachetelor Python a eșuat: " + r.stderr.decode("utf-8", "replace")[-400:])
+        raise UpdateError(f"{what}: " + r.stderr.decode("utf-8", "replace")[-400:])
+
+
+def _pip(sig_old: bytes):
+    if sig_old == _deps_sig():
+        return
+    lock = BASE_DIR / "requirements.lock"
+    if lock.exists():   # versiuni fixe, fiecare pachet verificat după hash (S04)
+        _pip_run(["--require-hashes", "--only-binary", ":all:", "-r", str(lock)], "Instalarea pachetelor Python a eșuat")
+    else:
+        _pip_run(["-r", str(BASE_DIR / "requirements.txt")], "Instalarea pachetelor Python a eșuat")
+
+
+def _freeze(backup: Path) -> Path | None:
+    """Lista exactă a pachetelor instalate acum, ca revenirea să refacă și mediul Python, nu doar fișierele."""
+    try:
+        r = subprocess.run([sys.executable, "-m", "pip", "freeze", "--exclude-editable"], capture_output=True,
+                           timeout=120, creationflags=_FLAGS)
+        if r.returncode == 0 and r.stdout.strip():
+            f = backup.with_suffix(".pip.txt")
+            f.write_bytes(r.stdout)
+            return f
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def _restore_deps(freeze: Path | None):
+    if freeze and freeze.exists():
+        _pip_run(["-r", str(freeze)], "Refacerea pachetelor Python a eșuat")
 
 
 def apply(data: bytes, source: str, user: str) -> dict:
@@ -264,12 +326,15 @@ def apply(data: bytes, source: str, user: str) -> dict:
         try:
             _state["step"] = "Salvez versiunea curentă…"
             backup = _backup_current()
-            req_old = (BASE_DIR / "requirements.txt").read_bytes() if (BASE_DIR / "requirements.txt").exists() else None
+            freeze = _freeze(backup)
+            sig_old = _deps_sig()
             _state["step"] = "Instalez fișierele noi…"
             _install_files(z, prefix)
             _state["step"] = "Verific pachetele Python…"
-            _pip(req_old)
+            deps_changed = sig_old != _deps_sig()
+            _pip(sig_old)
             write_json(PENDING_FILE, {"from": current_version_of(backup), "to": version, "backup": str(backup),
+                                      "freeze": str(freeze) if (freeze and deps_changed) else "",
                                       "time": datetime.now().isoformat(timespec="seconds"), "source": source, "user": user})
             _state["step"] = "Repornesc managerul…"
             restart_process()
@@ -277,6 +342,7 @@ def apply(data: bytes, source: str, user: str) -> dict:
             if backup:
                 try:
                     _restore_files(backup)
+                    _restore_deps(backup.with_suffix(".pip.txt"))
                 except Exception:
                     pass
             write_json(RESULT_FILE, {"status": "failed", "error": str(e)[:500], "to": version,
@@ -313,8 +379,18 @@ def rollback(name: str, user: str):
     def run():
         try:
             backup = _backup_current()
+            freeze = _freeze(backup)
+            sig_old = _deps_sig()
             _restore_files(p)
+            if sig_old != _deps_sig():
+                _state["step"] = "Refac pachetele Python ale versiunii vechi…"
+                old = p.with_suffix(".pip.txt")
+                if old.exists():
+                    _restore_deps(old)
+                else:
+                    _pip(sig_old)
             write_json(PENDING_FILE, {"from": current_version_of(backup), "to": current_version(), "backup": str(backup),
+                                      "freeze": str(freeze) if freeze else "",
                                       "time": datetime.now().isoformat(timespec="seconds"), "source": "revenire", "user": user})
             restart_process()
         except Exception as e:

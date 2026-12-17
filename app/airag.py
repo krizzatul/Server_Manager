@@ -52,7 +52,10 @@ def _meta(cid: str) -> dict:
 
 
 def _save_meta(cid: str, m: dict):
-    (_cdir(cid) / "meta.json").write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
+    f = _cdir(cid) / "meta.json"
+    tmp = f.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, f)
 
 
 def collections() -> list:
@@ -176,12 +179,17 @@ def _pdf(p: Path, ocr=None) -> list:
 
 
 # ------------------------------------------------------------------ citire (OCR) cu un model care înțelege imagini
+class OcrTransient(RuntimeError):
+    """Citirea a eșuat din motive trecătoare: fișierul se reia la următoarea actualizare."""
+
+
 class Ocr:
     """Citește paginile scanate cu un model vision din Ollama. Textul citit se păstrează în ocr/ al colecției,
     ca o reindexare (ex. alt model de embedding) să nu mai citească din nou paginile."""
 
     def __init__(self, model: str, cache_dir: Path, job: dict):
         self.model, self.cache, self.job = model, cache_dir, job
+        self.partial = ""
         cache_dir.mkdir(parents=True, exist_ok=True)
 
     def _key(self, p: Path) -> Path:
@@ -221,13 +229,22 @@ class Ocr:
         except Exception:
             done = {}
         out, name = [], self.job.get("file", p.name)
+        if len(pages) > OCR_MAX_PAGES:
+            self.partial = f"citite doar primele {OCR_MAX_PAGES} din {len(pages)} pagini scanate"
         pages = pages[:OCR_MAX_PAGES]
         for n, pg in enumerate(pages, 1):
             if self.job.get("cancel"):
                 raise RuntimeError("Indexarea a fost oprită.")
             if pg not in done:
                 self.job["file"] = f"{name} · citire pagina {n}/{len(pages)}"
-                done[pg] = self._read(self._jpeg(render(pg)))
+                for attempt in range(3):     # erorile trecătoare (Ollama ocupat, model în încărcare) se reîncearcă
+                    try:
+                        done[pg] = self._read(self._jpeg(render(pg)))
+                        break
+                    except RuntimeError as e:
+                        if attempt == 2 or "oprită" in str(e):
+                            raise OcrTransient(f"citirea paginii {pg} a eșuat: {e}")
+                        time.sleep(5 * (attempt + 1))
                 key.write_text(json.dumps(done, ensure_ascii=False), encoding="utf-8")
             if done[pg].strip():
                 out.append((pg, done[pg]))
@@ -251,9 +268,14 @@ class Ocr:
 
     def image(self, p: Path) -> list:
         from PIL import Image, ImageSequence
+        from itertools import islice
+        Image.MAX_IMAGE_PIXELS = 200_000_000     # imagini scanate mari, dar nu „bombe” de pixeli
         with Image.open(p) as im:
-            frames = [f.copy() for f in ImageSequence.Iterator(im)][:OCR_MAX_PAGES]
+            frames = [f.copy() for f in islice(ImageSequence.Iterator(im), OCR_MAX_PAGES)]
+            self.total = getattr(im, "n_frames", len(frames))
         many = len(frames) > 1
+        if self.total > len(frames):
+            self.partial = f"citite doar primele {len(frames)} din {self.total} pagini"
         res = self._run(p, list(range(1, len(frames) + 1)), lambda pg: frames[pg - 1])
         return res if many else [(None, t) for _, t in res]
 
@@ -397,8 +419,12 @@ def index(cid: str, full: bool = False):
                     raise RuntimeError("Indexarea a fost oprită.")
                 job["file"] = os.path.basename(f)
                 retry = False
+                if ocr:
+                    ocr.partial = ""
                 try:
                     pieces = _chunks(extract(Path(f), ocr))
+                except OcrTransient as e:
+                    pieces, err, retry = [], str(e)[:160] + " (se reia la următoarea actualizare)", True
                 except RuntimeError as e:
                     if "oprită" in str(e):
                         raise
@@ -427,18 +453,22 @@ def index(cid: str, full: bool = False):
                         n = np.linalg.norm(v)
                         new_vecs.append(v / n if n else v)
                         new_chunks.append({"f": f, "p": page, "t": text})
-                new_files[f] = {"sig": list(found[f]), "chunks": len(pieces)}
+                new_files[f] = {"sig": list(found[f]), "chunks": len(pieces), **({"note": "parțial: " + ocr.partial} if ocr and ocr.partial else {})}
                 job["done"] += 1
             all_chunks = keep_chunks + new_chunks
             all_vecs = keep_vecs + new_vecs
             with _lock:
-                with open(d / "chunks.jsonl", "w", encoding="utf-8") as fh:
+                # scriem întâi fișiere temporare, apoi le înlocuim; o oprire în mijloc lasă indexul vechi întreg
+                with open(d / "chunks.jsonl.tmp", "w", encoding="utf-8") as fh:
                     for c in all_chunks:
                         fh.write(json.dumps(c, ensure_ascii=False) + "\n")
                 if all_vecs:
-                    np.save(d / "vectors.npy", np.vstack(all_vecs).astype(np.float32))
+                    with open(d / "vectors.npy.tmp", "wb") as fh:
+                        np.save(fh, np.vstack(all_vecs).astype(np.float32))
+                    os.replace(d / "vectors.npy.tmp", d / "vectors.npy")
                 elif (d / "vectors.npy").exists():
                     (d / "vectors.npy").unlink()
+                os.replace(d / "chunks.jsonl.tmp", d / "chunks.jsonl")
                 m.update(files=new_files, indexed=int(time.time()), docs=sum(1 for x in new_files.values() if x.get("chunks")),
                          chunks=len(all_chunks), skipped=sum(1 for x in new_files.values() if not x.get("chunks")), model=model)
                 _save_meta(cid, m)
@@ -474,9 +504,12 @@ def _load(cid: str):
         return c[1], c[2]
     if not mt:
         return None, []
-    vecs = np.load(d / "vectors.npy")
-    with open(d / "chunks.jsonl", encoding="utf-8") as fh:
-        chunks = [json.loads(line) for line in fh]
+    with _lock:   # nu citim în timp ce indexarea înlocuiește fișierele
+        vecs = np.load(d / "vectors.npy")
+        with open(d / "chunks.jsonl", encoding="utf-8") as fh:
+            chunks = [json.loads(line) for line in fh]
+    if len(vecs) != len(chunks):    # index nepotrivit (oprire în timpul scrierii): mai bine nimic decât surse greșite
+        raise RuntimeError("Indexul colecției e incomplet. Apasă „Reindexează tot”.")
     _cache[cid] = (mt, vecs, chunks)
     return vecs, chunks
 

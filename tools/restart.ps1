@@ -50,6 +50,14 @@ if (Test-Path $pendingFile) {
             if (Test-Path (Join-Path $dir $d)) { Remove-Item (Join-Path $dir $d) -Recurse -Force -ErrorAction SilentlyContinue }
         }
         Expand-Archive -Path $p.backup -DestinationPath $dir -Force
+        # dacă actualizarea a schimbat și pachetele Python, le refacem pe cele ale versiunii anterioare
+        if ($p.freeze -and (Test-Path $p.freeze)) {
+            $vpy = Join-Path $dir ".venv\Scripts\python.exe"
+            if (Test-Path $vpy) {
+                & $vpy -m pip install -q --disable-pip-version-check -r $p.freeze 2>&1 | Out-Null
+                Log ("Pachete Python refăcute din {0} (cod {1})" -f $p.freeze, $LASTEXITCODE)
+            }
+        }
         Remove-Item $pendingFile -Force
         $r = @{ status = "rolled_back"; from = $p.from; to = $p.to; time = (Get-Date -Format s); error = "Versiunea nouă nu a pornit în 60 de secunde; s-a revenit automat la cea anterioară." }
         [IO.File]::WriteAllText((Join-Path $dir "data\update_result.json"), ($r | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))

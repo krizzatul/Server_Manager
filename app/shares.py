@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 from . import files
-from .config import BASE_DIR, IS_WINDOWS
+from .config import BASE_DIR
 from . import winops
 from .winops import WinOpsError, _as_list, _cached, _invalidate, ps
 

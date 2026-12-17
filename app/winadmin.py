@@ -302,3 +302,34 @@ def vss_restore(snap_id: str, rel: str, by: str) -> str:
     else:
         shutil.copy2(src, target)
     return str(target)
+
+
+class vss_temp:
+    """Copie de umbră temporară a unui volum, pentru citiri consistente (backup); se șterge la ieșire.
+    with vss_temp("D") as device: ... citește device + "\\cale" ..."""
+
+    def __init__(self, letter: str):
+        if not _LETTER_RE.match(letter or ""):
+            raise WinOpsError("Volum invalid.")
+        self.letter, self.id = letter.upper(), ""
+
+    def __enter__(self) -> str:
+        d = ps("$r = Invoke-CimMethod -ClassName Win32_ShadowCopy -MethodName Create -Arguments @{ Volume = ($env:SM_VOL + '\\'); Context = 'ClientAccessible' }; "
+               "if ($r.ReturnValue -ne 0) { throw \"cod $($r.ReturnValue)\" }; "
+               "$s = Get-CimInstance Win32_ShadowCopy | Where-Object { $_.ID -eq $r.ShadowID }; "
+               "@{ id = $r.ShadowID; device = $s.DeviceObject } | ConvertTo-Json -Compress",
+               {"VOL": self.letter}, timeout=600) or {}
+        self.id = d.get("id") or ""
+        if not d.get("device"):
+            self.__exit__(None, None, None)
+            raise WinOpsError("Copia de umbră nu are dispozitiv.")
+        return d["device"]
+
+    def __exit__(self, *a):
+        if self.id and _SNAP_RE.match(self.id):
+            try:
+                ps("Get-CimInstance Win32_ShadowCopy | Where-Object { $_.ID -eq $env:SM_ID } | Remove-CimInstance", {"ID": self.id}, timeout=300)
+            except WinOpsError:
+                pass
+        _invalidate("vss")
+        return False

@@ -5,6 +5,7 @@ Rulare din linie de comandă (folosit de instalare-site.ps1):
     python -m app.website --write-caddyfile
 """
 import hashlib
+import hmac
 import io
 import json
 import os
@@ -28,6 +29,7 @@ import psutil
 from . import cloudips
 from .config import BASE_DIR, CONFIG, DATA_DIR, IS_WINDOWS, read_json, write_json
 
+_VSALT = secrets.token_bytes(16)
 DEFAULT_SITE = {
     "domain": "www.esurvey.ro",          # adresa principală
     "aliases": ["esurvey.ro"],            # redirecționate spre cea principală
@@ -503,7 +505,8 @@ def stats(days: int = 30) -> dict:
                         cloud[prov] += 1   # roboți găzduiți în cloud (chiar dacă se prezintă ca browser)
                         continue
                     day = datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
-                    vid = hashlib.sha1(f"{ip}|{ua}".encode()).hexdigest()[:12]
+                    # identificator de vizitator doar pentru numărare: cheie aleatoare pe proces, nu se poate lega de IP
+                    vid = hmac.new(_VSALT, f"{day}|{ip}|{ua}".encode(), hashlib.sha256).hexdigest()[:16]
                     page = "/" if path in ("", "/", "/index.html") else path
                     per_day_views[day] += 1
                     per_day_visitors[day].add(vid)

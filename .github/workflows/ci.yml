@@ -1,0 +1,40 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  teste:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Pachete (versiuni fixe, verificate după hash)
+        run: python -m pip install --require-hashes --only-binary ":all:" -r requirements.lock
+      - name: Unelte de test
+        run: python -m pip install pytest httpx pip-audit bandit
+      - name: Teste
+        run: python -m pytest -q tests
+      - name: Sintaxă JavaScript
+        run: |
+          node --check static/app.js
+          node --check static/login.js
+      - name: Vulnerabilități cunoscute în pachete
+        if: matrix.os == 'ubuntu-latest'
+        run: pip-audit --strict -r requirements.lock --require-hashes --disable-pip
+      - name: Analiză statică (doar gravitate mare)
+        if: matrix.os == 'ubuntu-latest'
+        run: bandit -q -r app -lll -iii

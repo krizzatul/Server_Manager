@@ -1,6 +1,5 @@
 """Server Manager — panou web pentru administrarea unui server Windows."""
 import os
-import re
 import shutil
 import socket
 import sys
@@ -33,6 +32,12 @@ async def lifespan(_app):
         _started = True
         monitor.start()
         hardening.ensure()
+        try:
+            from . import secretbox
+            secretbox.migrate()
+        except Exception as e:  # noqa: BLE001
+            import logging
+            logging.getLogger("servermanager").warning("criptarea secretelor a eșuat: %s", e)
         backups.start_scheduler()
         security.start_autoblock()
         database.start_scheduler()
@@ -52,13 +57,44 @@ async def lifespan(_app):
 
 app = FastAPI(title="Server Manager", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
+# Mărimea maximă a corpului cererii, verificată din antet ÎNAINTE de a citi ceva (încărcările se scriu altfel întâi
+# în fișiere temporare, deci un fișier uriaș ar putea umple discul de sistem).
+_MB = 1024 * 1024
+BODY_LIMITS = {"/api/files/upload": None, "/api/ai/docs/upload": 210 * _MB, "/api/ai/chat/image": 16 * _MB,
+               "/api/update/upload": 101 * _MB, "/api/settings/wallpaper": 16 * _MB, "/api/site/deploy": 510 * _MB}
+DEFAULT_BODY_LIMIT = 16 * _MB
+AI_BODY_LIMIT = 64 * _MB
+
+
+def _body_too_big(request: Request, path: str):
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return None
+    limit = BODY_LIMITS.get(path, AI_BODY_LIMIT if path.startswith("/ai/") else DEFAULT_BODY_LIMIT)
+    if limit is None:   # Fișiere: limită din setări (implicit 20 GB)
+        limit = int(CONFIG.get("max_upload_gb", 20)) * 1024 * _MB
+    cl = request.headers.get("content-length")
+    if cl is None:
+        if request.headers.get("transfer-encoding"):
+            return (411, "Cererea trebuie să precizeze mărimea (Content-Length).")
+        return None
+    try:
+        n = int(cl)
+    except ValueError:
+        return (400, "Content-Length invalid.")
+    if n > limit:
+        return (413, f"Cererea depășește limita de {limit // _MB} MB.")
+    return None
+
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     ip = auth.client_ip(request)
     path = request.url.path
     wait = ratelimit.check(ip, path)
-    if wait:
+    too_big = _body_too_big(request, path)
+    if too_big:
+        resp = JSONResponse({"detail": too_big[1]}, status_code=too_big[0])
+    elif wait:
         resp = JSONResponse({"detail": "Prea multe cereri. Încearcă din nou peste câteva secunde."}, status_code=429,
                             headers={"Retry-After": str(wait)})
     else:
@@ -1681,6 +1717,9 @@ def api_download(path: str, s=Depends(require_user)):
 async def api_upload(request: Request, folder: str = Form(...), file: UploadFile = File(...), s=Depends(require_user)):
     try:
         target = files.upload_target(folder, file.filename or "fisier")
+        need = int(request.headers.get("content-length") or 0)
+        if need and shutil.disk_usage(target.parent).free < need + 512 * 1024 * 1024:
+            raise files.FileError("Nu e destul spațiu liber pe disc pentru acest fișier.")
         with open(target, "wb") as f:
             shutil.copyfileobj(file.file, f, length=1024 * 1024)
         audit(s["user"], "încărcare", str(target), s["ip_now"])

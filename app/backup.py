@@ -7,7 +7,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-from .config import BACKUP_HISTORY_FILE, BACKUP_JOBS_FILE, read_json, write_json
+from .config import IS_WINDOWS, BACKUP_HISTORY_FILE, BACKUP_JOBS_FILE, read_json, update_json
 
 DAYS = ["Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du"]
 
@@ -58,20 +58,23 @@ class BackupManager:
         if not days:
             raise BackupError("Alege cel puțin o zi.")
         keep = max(1, min(keep, 365))
-        jobs = read_json(BACKUP_JOBS_FILE, [])
-        job_id = d.get("id")
-        job = next((j for j in jobs if j["id"] == job_id), None) if job_id else None
-        if job is None:
-            job = {"id": secrets.token_hex(4), "last_run": None, "last_status": None}
-            jobs.append(job)
-        job.update({"name": name, "source": src, "dest": dst, "time": f"{hh:02d}:{mm:02d}", "days": days,
-                    "keep": keep, "enabled": bool(d.get("enabled", True))})
-        write_json(BACKUP_JOBS_FILE, [{k: v for k, v in j.items() if k != "running"} for j in jobs])
-        return job
+        out = {}
+
+        def change(jobs):
+            job_id = d.get("id")
+            job = next((j for j in jobs if j["id"] == job_id), None) if job_id else None
+            if job is None:
+                job = {"id": secrets.token_hex(4), "last_run": None, "last_status": None}
+                jobs.append(job)
+            job.update({"name": name, "source": src, "dest": dst, "time": f"{hh:02d}:{mm:02d}", "days": days,
+                        "keep": keep, "enabled": bool(d.get("enabled", True))})
+            out.update(job)
+            return [{k: v for k, v in j.items() if k != "running"} for j in jobs]
+        update_json(BACKUP_JOBS_FILE, [], change)
+        return out
 
     def delete_job(self, job_id: str):
-        jobs = [j for j in read_json(BACKUP_JOBS_FILE, []) if j["id"] != job_id]
-        write_json(BACKUP_JOBS_FILE, jobs)
+        update_json(BACKUP_JOBS_FILE, [], lambda jobs: [j for j in jobs if j["id"] != job_id])
 
     def history(self) -> list[dict]:
         return read_json(BACKUP_HISTORY_FILE, [])[:200]
@@ -106,29 +109,48 @@ class BackupManager:
             except files.FileError as e:
                 raise BackupError(str(e))
             dest.mkdir(parents=True, exist_ok=True)
-            with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as z:
+            # pe Windows citim dintr-o copie de umbră (VSS) a volumului: fișierele deschise (baze de date, jurnale,
+            # documente în lucru) intră în arhivă așa cum erau toate în același moment, nu pe jumătate scrise
+            from contextlib import ExitStack
+            stack = ExitStack()
+            read_src, snap_note = src, ""
+            if IS_WINDOWS and job.get("vss", True) and len(src.anchor) == 3 and src.anchor[1] == ":":
+                try:
+                    from .winadmin import vss_temp
+                    dev = stack.enter_context(vss_temp(src.anchor[0]))
+                    read_src = Path(dev + "\\" + str(src)[3:])
+                except Exception as e:  # noqa: BLE001
+                    snap_note = f"Fără copie de umbră ({e}); fișierele în uz pot fi inconsistente. "
+            with stack, zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as z:
                 if src.is_file():
-                    z.write(src, src.name)
+                    z.write(read_src, src.name)
                     prog["files"] += 1
                 else:
                     from .config import DATA_DIR
                     data = Path(os.path.realpath(DATA_DIR))
-                    for root, dirs, files in os.walk(src):
+                    data_rel = None
+                    try:
+                        data_rel = data.relative_to(Path(os.path.realpath(src)))
+                    except ValueError:
+                        pass
+                    for root, dirs, files in os.walk(read_src):
                         # datele panoului (parole, secrete) nu intră niciodată într-o arhivă de backup obișnuită
-                        dirs[:] = [x for x in dirs if Path(os.path.realpath(Path(root) / x)) != data]
+                        rel_root = Path(root).relative_to(read_src)
+                        dirs[:] = [x for x in dirs if not (data_rel is not None and rel_root / x == data_rel)
+                                   and Path(os.path.realpath(Path(root) / x)) != data]
                         for fn in files:
                             fp = Path(root) / fn
                             try:
-                                z.write(fp, fp.relative_to(src.parent))
+                                z.write(fp, Path(src.name) / fp.relative_to(read_src))
                                 prog["files"] += 1
                                 prog["bytes"] += fp.stat().st_size
                             except (PermissionError, OSError):
                                 skipped += 1  # fișiere blocate/în uz
             os.replace(tmp, target)
             self._apply_retention(dest, safe_name, job["keep"])
-            if skipped:
+            if skipped or snap_note:
                 status = "warning"
-                error = f"{skipped} fișiere nu au putut fi citite (blocate sau fără acces)."
+                error = snap_note + (f"{skipped} fișiere nu au putut fi citite (blocate sau fără acces)." if skipped else "")
         except Exception as e:
             status, error = "error", str(e)
             try:
@@ -142,15 +164,14 @@ class BackupManager:
                 "size": target.stat().st_size if status != "error" and target.exists() else 0,
                 "started": prog["started"], "duration": round(time.time() - start, 1),
             }
-            hist = read_json(BACKUP_HISTORY_FILE, [])
-            hist.insert(0, entry)
-            write_json(BACKUP_HISTORY_FILE, hist[:500])
-            jobs = read_json(BACKUP_JOBS_FILE, [])
-            for j in jobs:
-                if j["id"] == job["id"]:
-                    j["last_run"] = prog["started"]
-                    j["last_status"] = status
-            write_json(BACKUP_JOBS_FILE, jobs)
+            update_json(BACKUP_HISTORY_FILE, [], lambda h: ([entry] + h)[:500])
+
+            def mark(jobs):
+                for j in jobs:
+                    if j["id"] == job["id"]:
+                        j["last_run"] = prog["started"]
+                        j["last_status"] = status
+            update_json(BACKUP_JOBS_FILE, [], mark)
             with self._lock:
                 self.running.pop(job["id"], None)
 

@@ -66,14 +66,16 @@ def _write_json(path: Path, data):
 
 
 def load_config() -> dict:
+    from . import secretbox
     cfg = dict(DEFAULT_CONFIG)
-    cfg.update(_read_json(CONFIG_FILE, {}))
+    cfg.update(secretbox.config_from_disk(_read_json(CONFIG_FILE, {})))
     return cfg
 
 
 def save_config(cfg: dict):
+    from . import secretbox
     with _lock:
-        _write_json(CONFIG_FILE, cfg)
+        _write_json(CONFIG_FILE, secretbox.config_for_disk(cfg))
 
 
 def read_json(path: Path, default):
@@ -84,6 +86,15 @@ def read_json(path: Path, default):
 def write_json(path: Path, data):
     with _lock:
         _write_json(path, data)
+
+
+def update_json(path: Path, default, fn):
+    """Citește, modifică și scrie un fișier JSON sub același lacăt (fără pierderi între două scrieri simultane)."""
+    with _lock:
+        data = _read_json(path, default)
+        res = fn(data)
+        _write_json(path, data if res is None else res)
+        return data if res is None else res
 
 
 CONFIG = load_config()

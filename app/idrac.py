@@ -10,6 +10,7 @@ import hashlib
 import http.client
 import ipaddress
 import json
+import re
 import socket
 import ssl
 import threading
@@ -75,9 +76,10 @@ def _request(c: dict, path: str, timeout=20, pin=True):
             raise IdracError("Certificatul iDRAC s-a schimbat față de cel salvat. Dacă ai actualizat iDRAC-ul sau "
                              "i-ai pus alt certificat, apasă „Acceptă certificatul nou” din setările iDRAC; altfel "
                              "cineva ar putea intercepta conexiunea.")
-        auth = base64.b64encode(f"{c['user']}:{c['password']}".encode()).decode()
-        conn.request("GET", path, headers={"Authorization": "Basic " + auth, "Accept": "application/json",
-                                          "OData-Version": "4.0", "User-Agent": "ServerManager"})
+        hdr = {"Accept": "application/json", "OData-Version": "4.0", "User-Agent": "ServerManager"}
+        if c.get("user"):    # parola pleacă doar dacă e cerută (rădăcina Redfish nu o cere)
+            hdr["Authorization"] = "Basic " + base64.b64encode(f"{c['user']}:{c['password']}".encode()).decode()
+        conn.request("GET", path, headers=hdr)
         r = conn.getresponse()
         body = r.read()
         if r.status == 401:
@@ -148,13 +150,19 @@ def save(d: dict, user: str) -> dict:
         if not new["user"] or not new["password"]:
             raise IdracError("Completează utilizatorul și parola iDRAC.")
         # test înainte de salvare; la prima conectare fixăm certificatul
+        # la prima conectare aflăm amprenta certificatului fără să trimitem parola, o comparăm cu cea dată de tine
+        # (dacă ai copiat-o din iDRAC), apoi autentificarea se face doar către exact acel certificat
+        expected = re.sub(r"[^0-9a-f]", "", str(d.get("expected_fingerprint", "")).lower())
         try:
-            data, fp = _request(new, "/redfish/v1/", pin=bool(new["fingerprint"]))
-            _request(new, "/redfish/v1/Systems", pin=False)   # verifică și autentificarea
+            if not new["fingerprint"]:
+                _d, fp = _request(dict(new, user="", password=""), "/redfish/v1/", pin=False)
+                if expected and expected != fp:
+                    raise IdracError("Amprenta certificatului NU corespunde cu cea introdusă. Nu am trimis parola. "
+                                     "Verifică adresa sau rețeaua (posibilă interceptare).")
+                new["fingerprint"] = fp
+            _request(new, "/redfish/v1/Systems", pin=True)   # verifică autentificarea, cu certificatul fixat
         except FileNotFoundError:
             raise IdracError("La această adresă nu răspunde un iDRAC cu Redfish (iDRAC 8 cu firmware 2.40 sau mai nou).")
-        if not new["fingerprint"]:
-            new["fingerprint"] = fp
     CONFIG["idrac"] = new
     save_config(CONFIG)
     with _lock:
@@ -167,7 +175,8 @@ def save(d: dict, user: str) -> dict:
 
 def accept_new_cert(user: str) -> dict:
     c = cfg()
-    _data, fp = _request(dict(c, fingerprint=""), "/redfish/v1/Systems", pin=False)
+    _d, fp = _request(dict(c, fingerprint="", user="", password=""), "/redfish/v1/", pin=False)   # fără parolă
+    _request(dict(c, fingerprint=fp), "/redfish/v1/Systems", pin=True)
     CONFIG.setdefault("idrac", {})["fingerprint"] = fp
     save_config(CONFIG)
     from .auth import audit

@@ -10,6 +10,7 @@ from datetime import datetime
 import pyotp
 from fastapi import HTTPException, Request
 
+from . import secretbox
 from .config import AUDIT_FILE, CONFIG, USERS_FILE, read_json, write_json
 
 SESSION_COOKIE = "sm_session"
@@ -35,25 +36,29 @@ def verify_password(password: str, stored: str) -> bool:
 
 
 def get_users() -> dict:
-    return read_json(USERS_FILE, {})
+    return secretbox.users_from_disk(read_json(USERS_FILE, {}))
+
+
+def _save_users(users: dict):
+    write_json(USERS_FILE, secretbox.users_for_disk(users))
 
 
 def set_user(username: str, password: str, totp_secret: str):
     users = get_users()
     users[username] = {"password": hash_password(password), "totp": totp_secret}
-    write_json(USERS_FILE, users)
+    _save_users(users)
 
 
 def set_totp(username: str, totp_secret: str):
     users = get_users()
     users[username]["totp"] = totp_secret
-    write_json(USERS_FILE, users)
+    _save_users(users)
 
 
 def delete_user(username: str):
     users = get_users()
     users.pop(username, None)
-    write_json(USERS_FILE, users)
+    _save_users(users)
 
 
 # ---------- audit ----------

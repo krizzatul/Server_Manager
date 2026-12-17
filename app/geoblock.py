@@ -101,7 +101,7 @@ def _subtract(iv: list, rem: list) -> list:
     """iv minus rem (ambele liste de intervale)."""
     top = max([b for _, b in iv] + [0])
     keep = _complement(rem, top)
-    out, j = [], 0
+    out = []
     for a, b in _merge(iv):
         for c, d in keep:
             lo, hi = max(a, c), min(b, d)

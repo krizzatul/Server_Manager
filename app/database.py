@@ -242,7 +242,7 @@ def install(data_dir: str):
 
 
 def _install_run(data_dir: str):
-    import pymysql
+    import pymysql  # noqa: F401  (verifică devreme că biblioteca e instalată)
     st = _install_state
     try:
         url, sha = _find_msi()
@@ -361,7 +361,7 @@ def users() -> list[dict]:
             continue
         grants = []
         try:
-            for g in _rows(f"SHOW GRANTS FOR %s@%s", (r["user"], r["host"])):
+            for g in _rows("SHOW GRANTS FOR %s@%s", (r["user"], r["host"])):
                 line = list(g.values())[0]
                 if "IDENTIFIED BY" in line:
                     line = re.sub(r"IDENTIFIED BY PASSWORD '[^']*'", "IDENTIFIED BY PASSWORD '***'", line)

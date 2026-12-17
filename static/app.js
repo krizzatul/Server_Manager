@@ -4011,6 +4011,8 @@ apps.idrac = {
       <div class="form-row"><label>Utilizator</label><input id="i_user" placeholder="ex: root" value="${esc(c.user)}" autocomplete="off"></div>
       <div class="form-row"><label>Parolă</label><input id="i_pass" type="password" autocomplete="new-password" placeholder="${c.has_password ? "•••••• (salvată — scrie alta doar ca s-o schimbi)" : ""}"></div>
       <div class="form-row"><span></span><div class="hint">Recomandat: creează în iDRAC un utilizator separat cu rolul „Read Only”, doar pentru panou. Parola se păstrează doar pe server.</div></div>
+      ${!c.fingerprint ? `<div class="form-row"><label>Amprentă SHA-256 (opțional)</label><input id="i_fp" class="mono" placeholder="copiată din iDRAC: iDRAC Settings → Network → SSL"></div>
+      <div class="form-row"><span></span><div class="hint">Dacă o completezi, panoul trimite parola doar dacă certificatul iDRAC are exact această amprentă (protecție la prima conectare).</div></div>` : ""}
       ${c.fingerprint ? `<div class="form-row"><label>Certificat fixat</label><span class="mono" style="font-size:11px;word-break:break-all">${esc(c.fingerprint.match(/.{2}/g).join(":"))}</span></div>` : ""}
       <div class="toolbar" style="margin:8px 0 0"><button class="primary" id="i_save">${c.enabled ? "Salvează" : "Conectează"}</button>${c.enabled ? '<button class="danger" id="i_off">Dezactivează</button>' : ""}</div></div>
       <div class="notice info" style="margin-top:12px">La prima conectare panoul reține amprenta certificatului iDRAC și refuză orice alt certificat după aceea. Interogarea se face direct de pe server, deci iDRAC-ul trebuie să fie în aceeași rețea cu BLADE; nu e nevoie de nicio redirecționare de port în router.</div>`;
@@ -4019,7 +4021,7 @@ apps.idrac = {
       if (!code) return;
       e.target.disabled = true; e.target.textContent = "Mă conectez…";
       try {
-        const cfg = await act(() => post("/api/idrac/config", { host: this.$("#i_host").value, user: this.$("#i_user").value, password: this.$("#i_pass").value, enabled: true, code }), "Conectat la iDRAC.");
+        const cfg = await act(() => post("/api/idrac/config", { host: this.$("#i_host").value, user: this.$("#i_user").value, password: this.$("#i_pass").value, expected_fingerprint: this.$("#i_fp")?.value || "", enabled: true, code }), "Conectat la iDRAC.");
         this.info.config = cfg; this.sum = null; this.switchTab("stare");
       } catch { e.target.disabled = false; e.target.textContent = "Conectează"; }
     });
