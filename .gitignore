@@ -6,3 +6,5 @@ updates/
 site/versiuni/
 __pycache__/
 *.pyc
+.coverage
+.pytest_cache/
