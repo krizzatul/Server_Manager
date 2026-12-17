@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.31.5
+- AI → Documente: suport pentru GLM-OCR ca model de citire a scanărilor (primește comanda lui specifică); adăugat în modelele recomandate.
+
 ## 1.31.4
 - AI → Chat: răspunsurile din documente nu mai ies goale sau tăiate: modelul primește o memorie de lucru (context) de cel puțin 16K când folosește documentele, iar mesajele vechi care nu mai încap sunt lăsate deoparte (se spune sub răspuns).
 - Dacă un răspuns e totuși întrerupt, gol sau s-a umplut contextul, panoul spune clar ce s-a întâmplat și ce poți face, în loc de un mesaj gol.

@@ -42,6 +42,7 @@ SUGGEST = [
     {"name": "qwen2.5-coder:14b", "size": "9,0 GB", "desc": "Specializat pe programare (Python, AutoLISP, PowerShell)."},
     {"name": "deepseek-r1:14b", "size": "9,0 GB", "desc": "Raționament pas cu pas (matematică, logică); răspunde mai lent."},
     {"name": "bge-m3", "size": "1,2 GB", "desc": "Model de embedding (multilingv, bun în română) pentru întrebări pe documente.", "embed": True},
+    {"name": "glm-ocr", "size": "2,2 GB", "desc": "Model mic dedicat citirii documentelor scanate (text, tabele); bun ca „model pentru citirea scanărilor”.", "vision": True},
     {"name": "qwen3-vl:8b", "size": "6,1 GB", "desc": "Înțelege imagini: poze, planuri scanate, schițe, capturi; citește text din imagini.", "vision": True},
     {"name": "qwen3-embedding:4b", "size": "2,5 GB", "desc": "Embedding de calitate mai mare, multilingv (și română); căutare mai precisă în documente.", "embed": True},
 ]

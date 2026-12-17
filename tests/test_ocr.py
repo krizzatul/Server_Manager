@@ -55,3 +55,8 @@ def test_index_nepotrivit_refuzat(tmp_path, monkeypatch):
     airag._cache.pop("c1", None)
     with pytest.raises(RuntimeError):
         airag._load("c1")
+
+
+def test_prompt_glm_ocr():
+    assert airag.ocr_prompt("glm-ocr:latest") == "Text Recognition:"
+    assert airag.ocr_prompt("qwen3-vl:8b") == airag.OCR_PROMPT

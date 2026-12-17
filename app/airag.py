@@ -199,6 +199,11 @@ def _pdf(p: Path, ocr=None) -> list:
 
 
 # ------------------------------------------------------------------ citire (OCR) cu un model care înțelege imagini
+def ocr_prompt(model: str) -> str:
+    """Modelele OCR dedicate (GLM-OCR) primesc comanda lor scurtă; cele generale, instrucțiunile complete."""
+    return "Text Recognition:" if "glm-ocr" in (model or "").lower() else OCR_PROMPT
+
+
 class OcrTransient(RuntimeError):
     """Citirea a eșuat din motive trecătoare: fișierul se reia la următoarea actualizare."""
 
@@ -221,7 +226,7 @@ class Ocr:
         import base64
         d = ai.api("/api/chat", {"model": self.model, "stream": False, "keep_alive": ai.cfg()["keep_alive"],
                                  "options": {"temperature": 0, "num_ctx": 8192},
-                                 "messages": [{"role": "user", "content": OCR_PROMPT, "images": [base64.b64encode(jpeg).decode()]}]},
+                                 "messages": [{"role": "user", "content": ocr_prompt(self.model), "images": [base64.b64encode(jpeg).decode()]}]},
                    timeout=900)
         t = (d.get("message") or {}).get("content") or ""
         t = re.sub(r"(?s)^\s*<think>.*?</think>", "", t).strip()
