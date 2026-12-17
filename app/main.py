@@ -50,6 +50,7 @@ async def lifespan(_app):
         trafficlog.start()
         perflog.start()
         gpu.start()
+        ai.start_watch()
         threading.Thread(target=lambda: website.cloudips.refresh(), daemon=True).start()
     publicaccess.resume()         # la fiecare pornire: termină/verifică trecerea pe adresa publică
     yield

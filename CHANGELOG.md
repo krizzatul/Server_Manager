@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.31.1
+- AI: Ollama pornește la 90 de secunde după pornirea serverului, ca driverul plăcii video să fie gata.
+- AI: dacă Ollama a pornit totuși doar pe procesor, deși placa e văzută și driverul e bun, panoul îl repornește automat (de cel mult două ori).
+- AI: mesajul „rulează pe procesor” nu mai dă vina pe driver când driverul e bun.
+
 ## 1.31.0 — securitate (audit, partea 2)
 - Secretele salvate (secretele 2FA, tokenul GitHub, parolele iDRAC, MariaDB și de email, webhook-ul Discord) sunt criptate pe disc cu DPAPI; un config.json copiat de pe server nu le mai conține în clar. Cele vechi se criptează automat la pornire.
 - Actualizări: se descarcă exact commit-ul verificat (și afișat cu noutățile), cu verificarea versiunii; arhivele sunt limitate și după dezarhivare; pachetele Python au versiuni fixe verificate după hash (requirements.lock); la eșec sau la revenire se refac și pachetele Python, nu doar fișierele.

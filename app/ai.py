@@ -127,6 +127,7 @@ def status() -> dict:
     except Exception:
         pass
     st.update(compute_info())
+    st.update(driver=driver_version(), driver_ok=driver_ok(), auto_restart=_watch["last"])
     if IS_WINDOWS:
         try:
             st["task"] = bool(_ps(f"[bool](Get-ScheduledTask -TaskName '{TASK}' -ErrorAction SilentlyContinue)", timeout=30))
@@ -181,7 +182,7 @@ def _serve_cmd() -> Path:
 def register_task():
     cmd = _serve_cmd()
     _ps("$a = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument ('/c \"' + $env:SM_CMD + '\"'); "
-        "$t = New-ScheduledTaskTrigger -AtStartup; "
+        "$t = New-ScheduledTaskTrigger -AtStartup; $t.Delay = 'PT90S'; "   # driverul plăcii video să fie gata
         "$p = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest; "
         "$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries "
         "-ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1); "
@@ -857,3 +858,67 @@ def compute_info() -> dict:
         out["compute"] = comp
         out["compute_gpu"] = any(c["library"].lower().startswith(("cuda", "rocm", "vulkan")) for c in comp)
     return out
+
+
+# ------------------------------------------------------------------ supraveghere: Ollama pornit fără placă video
+def driver_version() -> str:
+    try:
+        from . import gpu
+        g = (gpu._state.get("gpus") or [{}])[0]
+        return str(g.get("driver_version") or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def driver_ok() -> bool | None:
+    v = driver_version()
+    if not v:
+        return None
+    try:
+        parts = [int(x) for x in v.split(".")[:2]]
+        return parts >= [551, 61]
+    except ValueError:
+        return None
+
+
+_watch = {"started": False, "seen": "", "tries": 0, "last": ""}
+
+
+def _watch_loop():
+    """La pornirea serverului, Ollama poate porni înainte ca driverul plăcii video să fie gata și rămâne pe procesor.
+    Dacă placa e văzută de nvidia-smi, driverul e destul de nou, dar Ollama rulează doar pe procesor, îl repornim
+    (de cel mult 2 ori pentru aceeași pornire a lui)."""
+    import logging
+    log = logging.getLogger("servermanager")
+    while True:
+        time.sleep(60)
+        try:
+            if not running() or driver_ok() is not True:
+                continue
+            info = compute_info()
+            if info.get("compute_gpu") is not False:
+                continue
+            txt = log_tail(4000)
+            starts = re.findall(r'time=(\S+) [^\n]*msg="Listening on', txt)
+            mark = starts[-1] if starts else ""
+            if mark != _watch["seen"]:
+                _watch.update(seen=mark, tries=0)
+            if _watch["tries"] >= 2:
+                continue
+            _watch["tries"] += 1
+            log.warning("Ollama rulează fără placa video deși driverul e bun; îl repornesc (încercarea %d)", _watch["tries"])
+            stop_service()
+            time.sleep(5)
+            start_service()
+            _watch["last"] = time.strftime("%Y-%m-%d %H:%M:%S")
+            new = re.findall(r'time=(\S+) [^\n]*msg="Listening on', log_tail(4000))
+            if new:
+                _watch["seen"] = new[-1]   # numărăm încercările pe pornirea nouă doar dacă iar iese pe procesor
+        except Exception as e:  # noqa: BLE001
+            log.warning("supravegherea Ollama: %s", e)
+
+
+def start_watch():
+    if IS_WINDOWS and not _watch["started"]:
+        _watch["started"] = True
+        threading.Thread(target=_watch_loop, daemon=True, name="ollama-gpu-watch").start()
