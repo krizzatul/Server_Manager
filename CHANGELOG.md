@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.39.1
+- Fereastra AI: ordinea din stânga e acum Ollama, Modele, Acces din rețea; se deschide pe Ollama. Scurtătura „Chat și documente” a fost scoasă (Hub-ul se deschide din Aplicații).
+
 ## 1.39.0 — Ollama pe placa video pe Windows proaspăt instalat
 - Cauza găsită pe BLADE: pe un Windows Server 2025 nou, biblioteca Microsoft Visual C++ din sistem (msvcp140.dll 14.32) e prea veche pentru componentele CUDA ale lui Ollama, care cădeau la pornire (0xC0000005); Ollama rămânea pe procesor.
 - AI → Ollama verifică versiunea (minim 14.40) și, dacă e veche, afișează cauza și butonul „Instalează Visual C++ (Microsoft)”: pachetul oficial vc_redist.x64, instalat doar dacă are semnătură Microsoft validă; apoi Ollama repornește.
