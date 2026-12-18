@@ -98,8 +98,14 @@ def _can_bind(port: int) -> bool:
 
 
 def _free_internal_port() -> int:
+    try:  # portul AI Hub-ului rămâne al lui, chiar dacă Hub-ul e oprit în acest moment
+        from . import hub
+        d = hub.find_dir()
+        hub_port = hub._cfg(d)["port"] if d else hub.DEFAULT_PORT
+    except Exception:  # noqa: BLE001
+        hub_port = None
     for p in list(range(8444, 8500)) + list(range(18444, 18500)) + list(range(28444, 28500)):
-        if _port_owner(p) is None and _can_bind(p):
+        if p != hub_port and _port_owner(p) is None and _can_bind(p):
             return p
     raise PublicError("Nu am găsit un port intern liber pentru panou.")
 

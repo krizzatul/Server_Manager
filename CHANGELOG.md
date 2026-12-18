@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.33.6
+- AI Hub: portul implicit e acum 8600, iar portul intern ales la activarea adresei publice nu mai poate fi cel al Hub-ului, chiar dacă Hub-ul e oprit în acel moment.
+
 ## 1.33.5
 - Adresa publică: dacă Python nu poate verifica certificatul GitHub la descărcarea serverului web (Windows proaspăt instalat), descărcarea se face automat prin Windows (PowerShell), care își aduce singur certificatele lipsă.
 - Arhiva serverului web (Caddy 2.8.4) e verificată după amprenta SHA-256 oficială înainte de instalare.

@@ -16,7 +16,7 @@ from .config import CONFIG, IS_WINDOWS, save_config
 
 CANDIDATES = [r"C:\eSurveyAIHub", r"D:\eSurveyAIHub", r"C:\ESRV-AI-HUB", r"D:\ESRV-AI-HUB"]
 TASK = "eSurveyAIHub"
-DEFAULT_PORT = 8444
+DEFAULT_PORT = 8600
 
 
 class HubError(Exception):
