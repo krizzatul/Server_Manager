@@ -16,7 +16,7 @@ _LOCAL_MACHINE, _UI_FORBIDDEN = 0x4, 0x1
 log = logging.getLogger("servermanager")
 
 # căile secretelor în config.json
-CONFIG_SECRETS = [("update", "token"), ("idrac", "password"), ("db", "password"),
+CONFIG_SECRETS = [("update", "token"), ("hub", "token"), ("idrac", "password"), ("db", "password"),
                   ("alerts", "discord", "webhook"), ("alerts", "email", "password")]
 
 

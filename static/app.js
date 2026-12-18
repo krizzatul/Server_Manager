@@ -4061,16 +4061,57 @@ apps.hub = {
       <p class="muted" style="margin-top:14px">Conturile, conversațiile și setările AI ale firmei se administrează din Hub, cu conturi separate de cele ale acestui panou. Modelele (Ollama) rămân în AI → Modele. Dosar: <span class="mono">${esc(o.dir)}</span></p>`;
     this.$("#hub_open")?.addEventListener("click", () => this.url() && window.open(this.url(), "_blank", "noopener"));
   },
-  showSetup() {
-    if (this.$("#hub_dir")) return;
-    this.$("#body").innerHTML = `<div class="sec-head"><div class="globe">${icon("hub")}</div><div style="flex:1"><b>Nu am găsit eSurvey AI Hub</b>
-      <div class="muted">L-am căutat după procesul care rulează, după sarcina Windows „eSurveyAIHub” și în C:\\eSurveyAIHub.</div></div></div>
-      <div class="box" style="margin-top:12px"><h2>Unde e instalat?</h2>
-      <div class="form-row"><label>Dosarul Hub-ului</label><input id="hub_dir" placeholder="ex: C:\\eSurveyAIHub (dosarul cu instalare.ps1)"></div>
-      <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="hub_save">Salvează</button></div></div>`;
-    this.$("#hub_save").addEventListener("click", async () => {
-      try { await act(() => post("/api/hub/dir", { dir: this.$("#hub_dir").value }), "Salvat."); this.$("#body").innerHTML = ""; this.refresh(); } catch {}
-    });
+  async showSetup() {
+    let st; try { st = await api("/api/hub/install"); } catch { st = {}; }
+    if (!this.$("#hub_dir")) {
+      this.$("#body").innerHTML = `<div class="sec-head"><div class="globe">${icon("hub")}</div><div style="flex:1"><b>eSurvey AI Hub nu e instalat</b>
+        <div class="muted">Aplicația AI a firmei: chat și documente, cu conturi pentru angajați, doar în rețeaua locală (portul 8600).</div></div></div>
+        <div class="box" style="margin-top:12px"><h2>Instalează</h2>
+        <div class="hint" style="margin-bottom:8px">Se descarcă ultima versiune din GitHub (${esc("krizzatul/ESRV-AI-HUB")}) în <span class="mono">C:\\eSurveyAIHub</span>, apoi se instalează: mediu Python propriu, pachete verificate, certificatul firmei, regulă de firewall doar pentru rețeaua locală și pornire automată sub contul Windows LOCAL SERVICE.</div>
+        <div id="hub_form">
+          <div class="form-row"><label>Administrator Hub</label><input id="hub_a" value="igm" autocomplete="off" style="width:200px"> <span class="muted" style="font-size:12px">cont al Hub-ului, separat de cel al panoului</span></div>
+          <div class="form-row"><label>Nume afișat</label><input id="hub_nm" placeholder="opțional" style="width:200px"></div>
+          <div class="form-row"><label>Parolă</label><input id="hub_p" type="password" autocomplete="new-password" style="width:200px"> <span class="muted" style="font-size:12px">minim 12 caractere</span></div>
+          <div class="form-row"><label>Repetă parola</label><input id="hub_p2" type="password" autocomplete="new-password" style="width:200px"></div>
+          <div class="form-row"><label>Token GitHub</label><input id="hub_t" type="password" autocomplete="off" placeholder="${st.has_token ? "gol = folosesc tokenul existent" : "token cu drept de citire pe repository"}" style="width:300px"></div>
+          <div class="hint">La prima autentificare în Hub îți configurezi 2FA (cod QR). Parola nu se păstrează în panou.</div>
+          ${st.python && !/^[A-Za-z]:\\/.test(st.python) ? `<div class="notice" style="margin-top:8px">${esc(st.python)}</div>` : ""}
+          <div class="toolbar" style="justify-content:flex-end;margin:8px 0 0"><button class="primary" id="hub_go">Instalează AI Hub</button></div></div>
+        <div id="hub_inst"></div></div>
+        <div class="box" style="margin-top:12px"><h2>E deja instalat în alt dosar?</h2>
+        <div class="form-row"><label>Dosarul Hub-ului</label><input id="hub_dir" placeholder="ex: D:\\eSurveyAIHub (dosarul cu instalare.ps1)"></div>
+        <div class="toolbar" style="justify-content:flex-end;margin:0"><button id="hub_save">Salvează</button></div></div>`;
+      this.$("#hub_save").addEventListener("click", async () => {
+        try { await act(() => post("/api/hub/dir", { dir: this.$("#hub_dir").value }), "Salvat."); this.$("#body").innerHTML = ""; this.refresh(); } catch {}
+      });
+      this.$("#hub_go").addEventListener("click", () => this.install());
+    }
+    this.drawInst(st);
+  },
+  drawInst(st) {
+    const el = this.$("#hub_inst"); if (!el) return;
+    const f = this.$("#hub_form"); if (f) f.style.display = st.running ? "none" : "";
+    el.innerHTML = st.running || st.error || st.log ? `<div style="margin-top:10px">${st.error ? `<div class="notice">${esc(st.error)}</div>` : `<b>${esc(st.step || "")}</b>`}
+      ${st.log ? `<pre class="ai-code" style="max-height:240px;font-size:11.5px;white-space:pre-wrap;margin-top:6px">${esc(st.log)}</pre>` : ""}</div>` : "";
+    const pre = el.querySelector("pre"); if (pre) pre.scrollTop = pre.scrollHeight;
+    clearInterval(this.instTimer);
+    if (st.running) this.instTimer = setInterval(async () => {
+      if (!this.$("#hub_inst")) return clearInterval(this.instTimer);
+      let s2; try { s2 = await api("/api/hub/install"); } catch { return; }
+      if (!s2.running) { clearInterval(this.instTimer); if (s2.done) { toast("eSurvey AI Hub a fost instalat."); this.$("#body").innerHTML = ""; return this.refresh(); } }
+      this.drawInst(s2);
+    }, 2000);
+  },
+  async install() {
+    const a = this.$("#hub_a").value.trim(), p = this.$("#hub_p").value;
+    if (p.length < 12) return toast("Parola trebuie să aibă minim 12 caractere.", true);
+    if (p !== this.$("#hub_p2").value) return toast("Parolele nu coincid.", true);
+    const code = await askCode(`Instalezi <b>eSurvey AI Hub</b> pe server, cu administratorul <b>${esc(a)}</b>.`, { critical: true }); if (!code) return;
+    try {
+      await post("/api/hub/install", { admin: a, password: p, name: this.$("#hub_nm").value.trim(), token: this.$("#hub_t").value.trim(), code });
+      this.$("#hub_p").value = this.$("#hub_p2").value = this.$("#hub_t").value = "";
+      this.drawInst(await api("/api/hub/install"));
+    } catch (e) { toast(e.message, true); }
   },
 };
 

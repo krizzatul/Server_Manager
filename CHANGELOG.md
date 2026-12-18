@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.35.0 — instalarea eSurvey AI Hub din panou
+- Aplicații → eSurvey AI Hub → „Instalează AI Hub”: descarcă ultima versiune din GitHub (commit fixat, arhivă verificată) în C:\eSurveyAIHub și rulează instalarea fără întrebări: mediu Python propriu, pachete verificate după hash, certificatul firmei, firewall doar pentru rețeaua locală, pornire automată sub LOCAL SERVICE.
+- Se alege primul administrator al Hub-ului (parolă de minim 12 caractere); 2FA și-l configurează la prima autentificare în Hub. Parola nu se păstrează în panou.
+- Cere codul 2FA; progresul și jurnalul instalării se văd în fereastră.
+- Tokenul GitHub pentru Hub (opțional; altfel se folosește cel al actualizărilor) se păstrează criptat.
+
 ## 1.34.0 — Chat și Documente mutate în eSurvey AI Hub
 - Aplicația AI din panou rămâne doar pentru infrastructură: modele, acces din rețea (chei API) și Ollama (serviciu, jurnal, supraveghere placă video).
 - Chat-ul și Documentele (colecții, OCR, căutare, indexare automată) au fost scoase din panou; se folosesc din eSurvey AI Hub („Chat și documente ↗” în bara AI).

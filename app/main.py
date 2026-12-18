@@ -821,6 +821,23 @@ async def api_hub_dir(request: Request, s=Depends(require_user)):
     return {"ok": True}
 
 
+@app.get("/api/hub/install")
+def api_hub_install_state(s=Depends(require_user)):
+    return hub.install_state()
+
+
+@app.post("/api/hub/install")
+async def api_hub_install(request: Request, s=Depends(require_user)):
+    d = await _body(request)
+    _need_code(s, d, critical=True)
+    try:
+        hub.install(str(d.get("admin", "")), str(d.get("password", "")), str(d.get("token", "")), str(d.get("name", "")))
+    except hub.HubError as e:
+        _err(e)
+    audit(s["user"], "AI Hub: instalare pornită", f"administrator {d.get('admin', '')}", s["ip_now"])
+    return {"ok": True}
+
+
 # ============================ WINDOWS UPDATE ============================
 def _wu(fn, *a, **k):
     try:
