@@ -10,3 +10,4 @@ numpy>=1.26
 pypdf>=4.0
 pillow>=10.0
 pypdfium2>=4.30
+truststore>=0.10

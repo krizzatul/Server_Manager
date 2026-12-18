@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.33.2
+- Conexiunile HTTPS ale panoului (descărcarea Caddy, actualizări, adresa IP publică, alerte) verifică certificatele prin Windows. Pe un Windows proaspăt instalat (ex. Windows Server 2025) apăreau erori „CERTIFICATE_VERIFY_FAILED”, pentru că Python nu știa să ceară certificatele rădăcină pe care Windows le aduce la nevoie.
+
 ## 1.33.1
 - Fișiere: dosarul eSurvey AI Hub e protejat ca dosarul panoului: codul lui nu mai poate fi modificat, încărcat, redenumit sau șters din Fișiere, iar datele lui (conturi, conversații, chei) nu pot fi citite sau descărcate.
 - Backup: datele eSurvey AI Hub nu intră în arhivele de backup obișnuite, la fel ca datele panoului.

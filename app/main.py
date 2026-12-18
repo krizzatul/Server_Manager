@@ -10,6 +10,15 @@ from pathlib import Path
 
 import psutil
 from starlette.concurrency import run_in_threadpool
+# Verificarea certificatelor HTTPS prin Windows, nu prin lista proprie a lui Python. Un Windows proaspăt instalat
+# are puține certificate rădăcină și le aduce la nevoie; Python nu știe să i le ceară și eșua cu
+# CERTIFICATE_VERIFY_FAILED (ex. la descărcarea Caddy de pe GitHub sau la actualizări).
+try:
+    import truststore
+    truststore.inject_into_ssl()
+except Exception:  # noqa: BLE001  (fără biblioteca nouă, totul merge ca înainte)
+    pass
+
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
