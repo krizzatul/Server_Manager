@@ -170,10 +170,16 @@ def caddyfile() -> str:
     s = cfg()
     blocks = _site_block() if s.get("enabled") else ""
     clog = (caddy_dir() / "logs" / "caddy.log").as_posix()
+    # Din birou, panoul e deschis și după IP (ex. https://192.168.50.101:8443). Browserul nu trimite nume (SNI) când
+    # adresa e un IP, iar fără „default_sni” Caddy nu știe ce certificat să dea și închide conexiunea (pagină goală).
+    # skip_install_trust: Caddy nu-și adaugă autoritatea locală în certificatele de încredere ale serverului.
+    pub = CONFIG.get("public", {})
+    lan = [ip for ip in pub.get("lan_ips", []) if ip] if pub.get("active") else []
+    extra = f"\tdefault_sni {lan[0]}\n\tskip_install_trust\n" if lan else ""
     return f"""# Generat automat de Server Manager — modificările manuale se pierd la salvarea setărilor din panou.
 {{
 \temail {s['email']}
-\tadmin localhost:2019
+{extra}\tadmin localhost:2019
 \tlog {{
 \t\toutput file {clog} {{
 \t\t\troll_size 5MiB

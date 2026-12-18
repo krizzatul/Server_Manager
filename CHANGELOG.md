@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.33.3
+- Adresa publică: din birou, panoul răspunde sigur și la adresa IP (ex. https://192.168.50.101:8443), cu certificatul local al serverului web (browserul avertizează, ca înainte); Caddy primește numele implicit pentru conexiunile fără nume.
+- Caddy nu-și mai adaugă autoritatea locală de certificare în certificatele de încredere ale serverului.
+
 ## 1.33.2
 - Conexiunile HTTPS ale panoului (descărcarea Caddy, actualizări, adresa IP publică, alerte) verifică certificatele prin Windows. Pe un Windows proaspăt instalat (ex. Windows Server 2025) apăreau erori „CERTIFICATE_VERIFY_FAILED”, pentru că Python nu știa să ceară certificatele rădăcină pe care Windows le aduce la nevoie.
 
