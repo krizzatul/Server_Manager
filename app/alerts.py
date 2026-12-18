@@ -11,7 +11,6 @@ import queue
 import re
 import smtplib
 import socket
-import ssl
 import threading
 import time
 import urllib.request
@@ -192,7 +191,8 @@ def _email(c: dict, title: str, text: str, sev: str, fields: list | None = None)
     msg["Message-ID"] = make_msgid()
     lines = [text, ""] + [f"{n}: {v}" for n, v in (fields or [])] + ["", f"— Server Manager pe {_host()}, {datetime.now():%Y-%m-%d %H:%M}"]
     msg.set_content("\n".join(lines))
-    ctx = ssl.create_default_context()
+    from .netssl import client_context
+    ctx = client_context()
     try:
         if e["security"] == "ssl":
             s = smtplib.SMTP_SSL(e["host"], e["port"], timeout=30, context=ctx)

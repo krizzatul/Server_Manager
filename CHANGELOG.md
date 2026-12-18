@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.33.4 — corecție urgentă
+- Repară 1.33.2/1.33.3: pe Windows panoul închidea toate conexiunile (pagină goală, ERR_EMPTY_RESPONSE). Verificarea certificatelor prin Windows se aplica greșit și conexiunilor care vin spre panou; acum se aplică doar conexiunilor pe care le face panoul (descărcări, actualizări, alerte).
+
 ## 1.33.3
 - Adresa publică: din birou, panoul răspunde sigur și la adresa IP (ex. https://192.168.50.101:8443), cu certificatul local al serverului web (browserul avertizează, ca înainte); Caddy primește numele implicit pentru conexiunile fără nume.
 - Caddy nu-și mai adaugă autoritatea locală de certificare în certificatele de încredere ale serverului.
