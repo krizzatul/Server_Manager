@@ -156,6 +156,7 @@ def overview() -> dict:
     host = _host(c["name"])
     url = f"{'https' if c['https'] else 'http'}://{host}:{c['port']}/" if host else ""
     return {"found": True, "dir": d, "port": c["port"], "https": c["https"], "running": bool(h), "url": url,
+            "auto_restart": _watch["last"],
             "version": (h or {}).get("version") or ver}
 
 
@@ -371,3 +372,40 @@ def install(admin: str, password: str, token: str = "", name: str = "", update: 
             _inst["running"] = False
 
     threading.Thread(target=run, daemon=True, name="hub-install").start()
+
+
+# ================================================================== supraveghere
+# Sarcina Windows „eSurveyAIHub” repornește Hub-ul doar dacă nu reușește să-l lanseze; dacă Hub-ul pornește și apoi
+# se oprește (de ex. la boot), sarcina rămâne „Pregătită” și Hub-ul oprit. Panoul verifică la câteva minute și îl
+# repornește prin sarcina lui (tot sub LOCAL SERVICE), de cel mult 6 ori pe oră.
+_watch = {"started": False, "restarts": [], "last": None}
+
+
+def _watch_loop():
+    from .winops import ps
+    time.sleep(180)                       # lăsăm Hub-ul să pornească singur după boot (sarcina are 60 s întârziere)
+    while True:
+        try:
+            if not _inst["running"]:
+                d = find_dir()
+                if d and not overview().get("running"):
+                    time.sleep(30)        # poate tocmai repornește (actualizare, restart manual)
+                    if not _inst["running"] and not overview().get("running"):
+                        now = time.time()
+                        _watch["restarts"] = [t for t in _watch["restarts"] if now - t < 3600]
+                        if len(_watch["restarts"]) < 6:
+                            st = str(ps("(Get-ScheduledTask -TaskName 'eSurveyAIHub' -ErrorAction Stop).State",
+                                        timeout=30) or "")
+                            if st.strip().lower() == "ready":
+                                ps("Start-ScheduledTask -TaskName 'eSurveyAIHub'", timeout=30)
+                                _watch["restarts"].append(now)
+                                _watch["last"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(120)
+
+
+def start_watch():
+    if IS_WINDOWS and not _watch["started"]:
+        _watch["started"] = True
+        threading.Thread(target=_watch_loop, daemon=True, name="hub-watch").start()
