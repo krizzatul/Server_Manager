@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.35.2
+- „Deschide AI Hub” nu mai folosește adresa panoului (ex. panou.esurvey.ro, care e publică), ci numele Hub-ului (hub.esurvey.ro) dacă DNS-ul îl trimite spre rețeaua locală, altfel IP-ul serverului din birou (ex. 192.168.50.101). Adresa apare și în fereastra Hub-ului.
+
 ## 1.35.1
 - Instalarea AI Hub: scriptul nu mai cade la mesajele cu „✔” și diacritice (ieșirea Python e acum UTF-8).
 - Dacă Hub-ul e găsit în C:\eSurveyAIHub dar nu răspunde (de exemplu după o instalare întreruptă), fereastra oferă „Instalează din nou”: codul se rescrie, datele rămân.

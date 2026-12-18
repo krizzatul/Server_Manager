@@ -98,7 +98,34 @@ def _cfg(d: str) -> dict:
         c = json.loads((Path(d) / "data" / "config.json").read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         c = {}
-    return {"port": int(c.get("port") or DEFAULT_PORT), "https": c.get("tls", True) is not False}
+    return {"port": int(c.get("port") or DEFAULT_PORT), "https": c.get("tls", True) is not False,
+            "name": str(c.get("name") or "")}
+
+
+_host_cache = {"t": 0.0, "key": "", "host": ""}
+
+
+def _host(name: str) -> str:
+    """Adresa la care browserul găsește Hub-ul în birou: numele lui (ex. hub.esurvey.ro) dacă DNS-ul îl trimite spre o
+    adresă din rețeaua locală, altfel IP-ul serverului din rețeaua locală. Nu adresa panoului: aceea poate fi publică,
+    iar Hub-ul nu e accesibil din internet."""
+    if _host_cache["key"] == name and time.time() - _host_cache["t"] < 300:
+        return _host_cache["host"]
+    import ipaddress
+    import socket
+    from .publicaccess import lan_ips
+    host = ""
+    if name and re.fullmatch(r"[A-Za-z0-9.-]{1,253}", name):
+        try:
+            if ipaddress.ip_address(socket.gethostbyname(name)).is_private:
+                host = name
+        except (OSError, ValueError):
+            pass
+    if not host:
+        ips = lan_ips()
+        host = next((i for i in ips if i.startswith("192.168.")), ips[0] if ips else "")
+    _host_cache.update(t=time.time(), key=name, host=host)
+    return host
 
 
 def _health(port: int, https: bool) -> dict | None:
@@ -126,7 +153,9 @@ def overview() -> dict:
         ver = (Path(d) / "VERSION").read_text(encoding="utf-8").strip()
     except OSError:
         ver = ""
-    return {"found": True, "dir": d, "port": c["port"], "https": c["https"], "running": bool(h),
+    host = _host(c["name"])
+    url = f"{'https' if c['https'] else 'http'}://{host}:{c['port']}/" if host else ""
+    return {"found": True, "dir": d, "port": c["port"], "https": c["https"], "running": bool(h), "url": url,
             "version": (h or {}).get("version") or ver}
 
 

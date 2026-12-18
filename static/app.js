@@ -390,7 +390,7 @@ async function openHubTab() {
   try {
     const o = await api("/api/hub/overview");
     if (!o.found || !o.running) throw new Error();
-    const url = `${o.https ? "https" : "http"}://${location.hostname}:${o.port}/`;
+    const url = o.url || `${o.https ? "https" : "http"}://${location.hostname}:${o.port}/`;
     if (w) { w.opener = null; w.location.replace(url); } else window.open(url, "_blank", "noopener");
   } catch {
     w?.close();
@@ -4048,7 +4048,7 @@ apps.hub = {
     this.root.innerHTML = `<div class="content" id="body"></div>`;
     this.refresh();
   },
-  url() { const o = this.ov; return o?.found ? `${o.https ? "https" : "http"}://${location.hostname}:${o.port}/` : null; },
+  url() { const o = this.ov; return o?.found ? o.url || `${o.https ? "https" : "http"}://${location.hostname}:${o.port}/` : null; },
   async refresh() {
     this.ov = await api("/api/hub/overview");
     if (!this.ov.found) return this.showSetup();
@@ -4057,7 +4057,7 @@ apps.hub = {
     this.repair = false;
     this.$("#body").innerHTML = `<div class="site-head"><div class="globe">${icon("hub")}</div>
         <div class="sh-main"><b style="font-size:16px">eSurvey AI Hub</b>${o.version ? ` <span class="muted">${esc(o.version)}</span>` : ""}
-          <div class="muted">${o.running ? '<span class="pill ok">rulează</span>' : '<span class="pill bad">nu răspunde</span>'} · portul ${o.port}${o.https ? " (HTTPS)" : ""} · doar rețeaua locală</div></div>
+          <div class="muted">${o.running ? '<span class="pill ok">rulează</span>' : '<span class="pill bad">nu răspunde</span>'} · ${o.url ? `<span class="mono">${esc(o.url)}</span>` : `portul ${o.port}`} · doar din rețeaua biroului</div></div>
         <button class="primary" id="hub_open" ${o.running ? "" : "disabled"}>Deschide în tab nou ↗</button></div>
       ${o.running ? "" : `<div class="notice" style="margin-top:10px">Hub-ul nu răspunde pe portul ${o.port}. Verifică sarcina Windows „eSurveyAIHub” (Sistem → Taskuri) sau rulează din nou <span class="mono">instalare.ps1</span> din dosarul Hub-ului.</div>`}
       <p class="muted" style="margin-top:14px">Conturile, conversațiile și setările AI ale firmei se administrează din Hub, cu conturi separate de cele ale acestui panou. Modelele (Ollama) rămân în AI → Modele. Dosar: <span class="mono">${esc(o.dir)}</span></p>`;

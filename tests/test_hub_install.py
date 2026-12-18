@@ -70,3 +70,19 @@ def test_reparare_permisa(monkeypatch, tmp_path):
     hub.install("igm", "o-parola-foarte-lunga")
     assert started and hub._inst["running"]
     hub._inst["running"] = False
+
+
+def test_adresa_hub(monkeypatch):
+    import socket
+    from app import publicaccess
+    hub._host_cache.update(t=0, key="", host="")
+    monkeypatch.setattr(publicaccess, "lan_ips", lambda: ["10.0.0.5", "192.168.50.101"])
+    monkeypatch.setattr(socket, "gethostbyname", lambda n: "192.168.50.101")
+    assert hub._host("hub.esurvey.ro") == "hub.esurvey.ro"
+    hub._host_cache.update(t=0)
+    monkeypatch.setattr(socket, "gethostbyname", lambda n: "82.76.238.113")   # nume public -> IP-ul din birou
+    assert hub._host("panou.esurvey.ro") == "192.168.50.101"
+    hub._host_cache.update(t=0)
+    def nx(n): raise OSError("nu există")
+    monkeypatch.setattr(socket, "gethostbyname", nx)
+    assert hub._host("hub.esurvey.ro") == "192.168.50.101"
