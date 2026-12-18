@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.40.0 — AI și eSurvey AI Hub într-o singură aplicație
+- Fereastra AI are acum patru secțiuni: Ollama, Modele, Acces din rețea și eSurvey AI Hub (stare, adresă, instalare, actualizare, „Deschide în tab nou”).
+- Pictograma separată eSurvey AI Hub a fost scoasă din Aplicații.
+
 ## 1.39.3
 - Pictograma eSurvey AI Hub deschide mereu fereastra Hub-ului: starea, adresa, actualizarea și butonul „Deschide în tab nou”. Nu mai e nevoie de Alt + clic.
 

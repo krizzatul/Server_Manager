@@ -344,7 +344,7 @@ const GROUPS = [
   { id: "secur", title: "Securitate și rețea", apps: ["securitate", "firewall", "trafic", "retea", "conturi"] },
   { id: "date", title: "Date", apps: ["fisiere", "discuri", "backup", "umbre", "partajari"] },
   { id: "web", title: "Web", apps: ["site", "bd"] },
-  { id: "aplicatii", title: "Aplicații", apps: ["ark", "hub"], folder: true },
+  { id: "aplicatii", title: "Aplicații", apps: ["ark"], folder: true },
   { id: "ai", title: "AI", apps: ["ai"] },
   { id: "panou", title: "Panou", apps: ["setari"] },
 ];
@@ -2498,7 +2498,7 @@ function infoBox(title, body, btn = "Închide") {
 }
 apps.ai = {
   title: "AI", icon: "ai", w: 1100, h: 720, tab: "srv",
-  tabs: [["srv", "Ollama"], ["models", "Modele"], ["lan", "Acces din rețea"]],
+  tabs: [["srv", "Ollama"], ["models", "Modele"], ["lan", "Acces din rețea"], ["hub", "eSurvey AI Hub"]],
   init() {
     this.root.classList.add("split");
     this.root.innerHTML = `<div class="side"><div class="sh">AI local</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}<div id="ai_st" class="ai-st"></div></div><div class="content" id="body" style="display:flex;flex-direction:column;min-height:0"></div>`;
@@ -2515,7 +2515,24 @@ apps.ai = {
   switchTab(k) {
     this.tab = k; clearInterval(this.timer);
     this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
-    ({ models: () => this.renderModels(), lan: () => this.renderLan(), srv: () => this.renderSrv() })[k]();
+    ({ models: () => this.renderModels(), lan: () => this.renderLan(), srv: () => this.renderSrv(), hub: () => this.renderHub() })[k]();
+  },
+  // ---------------------------------------------------------------- eSurvey AI HUB
+  // aceeași logică ca fereastra Hub-ului (stare, instalare, actualizare), afișată aici, într-un cadru propriu
+  renderHub() {
+    this.$("#body").innerHTML = '<div id="ai_hub" style="overflow:auto;flex:1"></div>';
+    const host = this.$("#ai_hub");
+    const hv = Object.create(apps.hub);
+    hv.root = host;
+    hv.$ = (sel) => (sel === "#body" ? host : host.querySelector(sel));
+    this.hubv = hv;
+    const timer = setInterval(() => tick(), 10000);
+    const tick = () => {
+      if (this.tab !== "hub" || this.hubv !== hv || !host.isConnected) return clearInterval(timer);
+      hv.refresh().catch((e) => toast(e.message, true));
+    };
+    this.timer = timer;
+    tick();
   },
   needRun() {
     if (this.st?.running) return false;
@@ -4068,7 +4085,7 @@ apps.hub = {
           <div class="muted">${o.running ? '<span class="pill ok">rulează</span>' : '<span class="pill bad">nu răspunde</span>'} · ${o.url ? `<span class="mono">${esc(o.url)}</span>` : `portul ${o.port}`} · doar din rețeaua biroului</div></div>
         <button class="primary" id="hub_open" ${o.running ? "" : "disabled"}>Deschide în tab nou ↗</button></div>
       ${o.running ? "" : `<div class="notice" style="margin-top:10px">Hub-ul nu răspunde pe portul ${o.port}. Verifică sarcina Windows „eSurveyAIHub” (Sistem → Taskuri) sau rulează din nou <span class="mono">instalare.ps1</span> din dosarul Hub-ului.</div>`}
-      <p class="muted" style="margin-top:14px">Conturile, conversațiile și setările AI ale firmei se administrează din Hub, cu conturi separate de cele ale acestui panou. Modelele (Ollama) rămân în AI → Modele. Dosar: <span class="mono">${esc(o.dir)}</span></p>
+      <p class="muted" style="margin-top:14px">Conturile, conversațiile și setările AI ale firmei se administrează din Hub, cu conturi separate de cele ale acestui panou. Modelele le gestionezi în secțiunea Modele. Dosar: <span class="mono">${esc(o.dir)}</span></p>
       <div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Actualizare<button class="small" id="hub_chk" style="margin-left:auto">Verifică acum</button></h2>
         <div id="hub_av"><span class="muted">Verific versiunea de pe GitHub…</span></div><div id="hub_inst"></div></div>`;
     this.$("#hub_open")?.addEventListener("click", () => this.url() && window.open(this.url(), "_blank", "noopener"));
