@@ -351,7 +351,8 @@ const GROUPS = [
 // pe desktop: grupurile cu mai multe aplicații (sau marcate folder) devin „dosare”, celelalte rămân pictograme
 const BADGES = {};
 function appTile(id) {
-  return `<div class="dicon" data-open="${id}"><div class="ibox">${icon(apps[id].icon)}<b class="badge" data-badge="${id}" hidden></b></div><span>${esc(apps[id].title)}</span></div>`;
+  const tip = id === "hub" || id === "ark" ? ' title="Clic: deschide aplicația · Alt+clic: starea, actualizarea și setările"' : "";
+  return `<div class="dicon" data-open="${id}"${tip}><div class="ibox">${icon(apps[id].icon)}<b class="badge" data-badge="${id}" hidden></b></div><span>${esc(apps[id].title)}</span></div>`;
 }
 function renderDesktop() {
   const grouped = UI.group_icons !== false;
@@ -390,11 +391,14 @@ async function openHubTab() {
   try {
     const o = await api("/api/hub/overview");
     if (!o.found || !o.running) throw new Error();
+    // versiune nouă pe GitHub: deschidem fereastra Hub-ului, unde e butonul de actualizare
+    const u = await api("/api/hub/update").catch(() => ({}));
+    if (u.update) throw new Error();
     const url = o.url || `${o.https ? "https" : "http"}://${location.hostname}:${o.port}/`;
     if (w) { w.opener = null; w.location.replace(url); } else window.open(url, "_blank", "noopener");
   } catch {
     w?.close();
-    openApp("hub");   // nu e găsit sau nu rulează: fereastra cu starea explică ce e de făcut
+    openApp("hub");   // nu e găsit, nu rulează sau are actualizare: fereastra cu starea explică ce e de făcut
   }
 }
 let groupEl = null;
