@@ -237,6 +237,37 @@ def caddy_install_state() -> dict:
     return dict(_caddy_install, installed=caddy_exe().exists())
 
 
+CADDY_SHA256 = "2631fbe1c4f6fb08783ed6dc6ac238d6655b4c923abe2bce1433dbd7fd079630"  # caddy_2.8.4_windows_amd64.zip
+
+
+def _download_caddy(d) -> bytes:
+    """Descarcă arhiva Caddy și îi verifică amprenta SHA-256. Dacă Python nu poate verifica certificatul
+    (Windows proaspăt instalat, fără certificatele rădăcină aduse încă), descarcă prin PowerShell, care folosește
+    verificarea Windows și își aduce singur certificatele lipsă."""
+    url = f"https://github.com/caddyserver/caddy/releases/download/v{CADDY_VERSION}/caddy_{CADDY_VERSION}_windows_amd64.zip"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "ServerManager"})
+        with urllib.request.urlopen(req, timeout=300) as r:
+            data = r.read(100 * 1024 * 1024)
+    except Exception as e:  # noqa: BLE001 — orice eroare de rețea/certificat: încercăm calea Windows
+        from .winops import WinOpsError, ps
+        tmp = d / "caddy-download.zip"
+        try:
+            ps(r"""
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
+Invoke-WebRequest -UseBasicParsing -Uri $env:SM_URL -OutFile $env:SM_OUT -TimeoutSec 300 -UserAgent 'ServerManager'
+""", {"URL": url, "OUT": str(tmp)}, timeout=330)
+            data = tmp.read_bytes()
+        except (WinOpsError, OSError) as e2:
+            raise SiteError(f"Nu am putut descărca serverul web. Python: {e} · Windows: {e2}"[:400]) from e2
+        finally:
+            tmp.unlink(missing_ok=True)
+    if hashlib.sha256(data).hexdigest() != CADDY_SHA256:
+        raise SiteError("Arhiva serverului web descărcată nu are amprenta așteptată — nu o instalez.")
+    return data
+
+
 def install_caddy(wait: bool = False):
     """Descarcă și instalează Caddy (serverul web cu HTTPS automat) și sarcina Windows care îl pornește."""
     if not IS_WINDOWS:
@@ -252,10 +283,7 @@ def install_caddy(wait: bool = False):
             d = caddy_dir()
             (d / "logs").mkdir(parents=True, exist_ok=True)
             if not caddy_exe().exists():
-                url = f"https://github.com/caddyserver/caddy/releases/download/v{CADDY_VERSION}/caddy_{CADDY_VERSION}_windows_amd64.zip"
-                req = urllib.request.Request(url, headers={"User-Agent": "ServerManager"})
-                with urllib.request.urlopen(req, timeout=300) as r:
-                    data = r.read(100 * 1024 * 1024)
+                data = _download_caddy(d)
                 with zipfile.ZipFile(io.BytesIO(data)) as z:
                     with z.open("caddy.exe") as src, open(caddy_exe(), "wb") as out:
                         shutil.copyfileobj(src, out)

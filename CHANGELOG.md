@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.33.5
+- Adresa publică: dacă Python nu poate verifica certificatul GitHub la descărcarea serverului web (Windows proaspăt instalat), descărcarea se face automat prin Windows (PowerShell), care își aduce singur certificatele lipsă.
+- Arhiva serverului web (Caddy 2.8.4) e verificată după amprenta SHA-256 oficială înainte de instalare.
+
 ## 1.33.4 — corecție urgentă
 - Repară 1.33.2/1.33.3: pe Windows panoul închidea toate conexiunile (pagină goală, ERR_EMPTY_RESPONSE). Verificarea certificatelor prin Windows se aplica greșit și conexiunilor care vin spre panou; acum se aplică doar conexiunilor pe care le face panoul (descărcări, actualizări, alerte).
 
