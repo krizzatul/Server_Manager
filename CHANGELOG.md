@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.39.3
+- Pictograma eSurvey AI Hub deschide mereu fereastra Hub-ului: starea, adresa, actualizarea și butonul „Deschide în tab nou”. Nu mai e nevoie de Alt + clic.
+
 ## 1.39.2
 - eSurvey AI Hub: când pe GitHub există o versiune nouă, clicul pe pictograma din Aplicații deschide fereastra Hub-ului (cu butonul „Actualizează la X”), nu direct Hub-ul. Altfel deschide Hub-ul, ca până acum.
 - Pictogramele AI Hub și ARK arată la trecerea cu mouse-ul că Alt+clic deschide starea, actualizarea și setările.

@@ -351,7 +351,7 @@ const GROUPS = [
 // pe desktop: grupurile cu mai multe aplicații (sau marcate folder) devin „dosare”, celelalte rămân pictograme
 const BADGES = {};
 function appTile(id) {
-  const tip = id === "hub" || id === "ark" ? ' title="Clic: deschide aplicația · Alt+clic: starea, actualizarea și setările"' : "";
+  const tip = id === "ark" ? ' title="Clic: deschide aplicația · Alt+clic: starea, actualizarea și setările"' : "";
   return `<div class="dicon" data-open="${id}"${tip}><div class="ibox">${icon(apps[id].icon)}<b class="badge" data-badge="${id}" hidden></b></div><span>${esc(apps[id].title)}</span></div>`;
 }
 function renderDesktop() {
@@ -385,22 +385,6 @@ async function openArkTab() {
     openApp("ark");   // nu știm adresa: deschidem fereastra ARK, unde se poate alege dosarul managerului
   }
 }
-// La fel pentru eSurvey AI Hub: tabul se deschide în timpul clicului și primește adresa după ce o aflăm.
-async function openHubTab() {
-  const w = window.open("", "_blank");
-  try {
-    const o = await api("/api/hub/overview");
-    if (!o.found || !o.running) throw new Error();
-    // versiune nouă pe GitHub: deschidem fereastra Hub-ului, unde e butonul de actualizare
-    const u = await api("/api/hub/update").catch(() => ({}));
-    if (u.update) throw new Error();
-    const url = o.url || `${o.https ? "https" : "http"}://${location.hostname}:${o.port}/`;
-    if (w) { w.opener = null; w.location.replace(url); } else window.open(url, "_blank", "noopener");
-  } catch {
-    w?.close();
-    openApp("hub");   // nu e găsit, nu rulează sau are actualizare: fereastra cu starea explică ce e de făcut
-  }
-}
 let groupEl = null;
 function closeGroup() { groupEl?.remove(); groupEl = null; }
 function openGroup(tile) {
@@ -421,9 +405,9 @@ document.addEventListener("click", (e) => {
   const o = e.target.closest("[data-open]");
   if (o && (o.closest("#icons") || o.closest(".menu") || o.closest(".group-pop"))) {
     closeMenu(); closeGroup();
-    // pictogramele ARK și AI Hub deschid direct aplicația într-un tab nou (fereastra cu starea: Alt + clic)
+    // pictograma ARK deschide direct aplicația într-un tab nou (fereastra cu starea: Alt + clic);
+    // AI Hub deschide fereastra lui (stare, actualizare, „Deschide în tab nou”)
     if (o.dataset.open === "ark" && !e.altKey) openArkTab();
-    else if (o.dataset.open === "hub" && !e.altKey) openHubTab();
     else openApp(o.dataset.open);
     return;
   }
