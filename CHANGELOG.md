@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.39.0 — Ollama pe placa video pe Windows proaspăt instalat
+- Cauza găsită pe BLADE: pe un Windows Server 2025 nou, biblioteca Microsoft Visual C++ din sistem (msvcp140.dll 14.32) e prea veche pentru componentele CUDA ale lui Ollama, care cădeau la pornire (0xC0000005); Ollama rămânea pe procesor.
+- AI → Ollama verifică versiunea (minim 14.40) și, dacă e veche, afișează cauza și butonul „Instalează Visual C++ (Microsoft)”: pachetul oficial vc_redist.x64, instalat doar dacă are semnătură Microsoft validă; apoi Ollama repornește.
+- Instalarea/actualizarea Ollama din panou instalează automat Visual C++ când e nevoie; supravegherea Ollama îl instalează și ea (o dată) dacă Ollama rulează pe procesor din această cauză.
+
 ## 1.38.0
 - eSurvey AI Hub → Actualizare: arată versiunea instalată și pe cea de pe GitHub, cu noutățile dintre ele; butonul „Actualizează la X” apare doar când există o versiune nouă (altfel „Reinstalează”). „Verifică acum” reverifică imediat; altfel verificarea se reîmprospătează la 10 minute.
 - Actualizarea instalează exact commit-ul verificat și afișat.

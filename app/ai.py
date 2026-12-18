@@ -127,7 +127,8 @@ def status() -> dict:
     except Exception:
         pass
     st.update(compute_info())
-    st.update(driver=driver_version(), driver_ok=driver_ok(), auto_restart=_watch["last"])
+    st.update(driver=driver_version(), driver_ok=driver_ok(), auto_restart=_watch["last"],
+              vcrt=vcrt_version(), vcrt_ok=vcrt_ok(), vcrt_auto=_watch.get("vcrt", ""))
     if IS_WINDOWS:
         try:
             st["task"] = bool(_ps(f"[bool](Get-ScheduledTask -TaskName '{TASK}' -ErrorAction SilentlyContinue)", timeout=30))
@@ -264,6 +265,9 @@ def install(user: str) -> dict:
                     if not str(target).startswith(str(new.resolve())):
                         raise RuntimeError("Arhivă cu căi invalide.")
                 zf.extractall(new)
+            if vcrt_ok(force=True) is False:
+                _install["phase"] = "vcrt"
+                install_vcrt()
             _install["phase"] = "service"
             was = running()
             stop_service()
@@ -735,6 +739,67 @@ def compute_info() -> dict:
     return out
 
 
+# ------------------------------------------------------------------ Microsoft Visual C++ (msvcp140.dll)
+VCRT_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
+VCRT_MIN = (14, 40)
+_vcrt = {"t": 0.0, "v": ""}
+
+
+def vcrt_version(force: bool = False) -> str:
+    """Versiunea bibliotecii C++ din sistem. Componentele CUDA ale lui Ollama sunt compilate cu Visual Studio recent;
+    cu un msvcp140.dll mai vechi de 14.40 (de ex. 14.32 pe un Windows Server 2025 proaspăt instalat) ele cad la încărcare
+    (0xC0000005) și Ollama rămâne pe procesor."""
+    if not IS_WINDOWS:
+        return ""
+    if force or time.time() - _vcrt["t"] > 300:
+        try:
+            v = str(_ps("(Get-Item \"$env:SystemRoot\\System32\\msvcp140.dll\" -ErrorAction Stop).VersionInfo.FileVersion",
+                        timeout=30) or "").strip()
+        except Exception:  # noqa: BLE001
+            v = ""
+        _vcrt.update(t=time.time(), v=v)
+    return _vcrt["v"]
+
+
+def vcrt_ok(force: bool = False) -> bool | None:
+    v = vcrt_version(force)
+    if not IS_WINDOWS:
+        return None
+    if not v:
+        return False          # lipsește cu totul
+    try:
+        return tuple(int(x) for x in v.split(".")[:2]) >= VCRT_MIN
+    except ValueError:
+        return None
+
+
+def install_vcrt():
+    """Descarcă pachetul oficial Microsoft Visual C++ (x64), verifică semnătura digitală Microsoft și îl instalează
+    fără ferestre. Nu repornește serverul."""
+    if not IS_WINDOWS:
+        raise RuntimeError("Funcționează doar pe Windows.")
+    out = _ps(r"""
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$f = Join-Path $env:TEMP ('vc_redist_' + [guid]::NewGuid().ToString('N') + '.x64.exe')
+try {
+  Invoke-WebRequest -UseBasicParsing -Uri $env:SM_URL -OutFile $f -TimeoutSec 300
+  $sig = Get-AuthenticodeSignature $f
+  if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+    throw ('Semnătura pachetului descărcat nu e o semnătură Microsoft validă (' + $sig.Status + ').')
+  }
+  $p = Start-Process $f -ArgumentList '/install','/quiet','/norestart' -Wait -PassThru
+  $p.ExitCode
+} finally { Remove-Item $f -Force -ErrorAction SilentlyContinue }
+""", {"URL": VCRT_URL}, timeout=600)
+    code = ("" if out is None else str(out)).strip().splitlines()[-1:] or [""]
+    if code[0] not in ("0", "3010", "1638"):     # 3010 = cere repornire, 1638 = există deja o versiune mai nouă
+        raise RuntimeError(f"Instalarea Visual C++ a eșuat (cod {code[0] or '?'}).")
+    if not vcrt_ok(force=True):
+        raise RuntimeError("Visual C++ a fost instalat, dar msvcp140.dll din sistem e încă vechi; repornește serverul și verifică din nou.")
+    return vcrt_version()
+
+
 # ------------------------------------------------------------------ supraveghere: Ollama pornit fără placă video
 def driver_version() -> str:
     try:
@@ -772,6 +837,18 @@ def _watch_loop():
                 continue
             info = compute_info()
             if info.get("compute_gpu") is not False:
+                continue
+            if vcrt_ok(force=True) is False and not _watch.get("vcrt_tried"):
+                _watch["vcrt_tried"] = True
+                log.warning("Ollama rulează pe procesor și msvcp140.dll e vechi (%s); instalez Visual C++", vcrt_version())
+                try:
+                    install_vcrt()
+                    _watch["vcrt"] = time.strftime("%Y-%m-%d %H:%M:%S")
+                    stop_service()
+                    time.sleep(5)
+                    start_service()
+                except Exception as e:  # noqa: BLE001
+                    _watch["vcrt"] = f"eșuat: {e}"[:200]
                 continue
             txt = log_tail(4000)
             starts = re.findall(r'time=(\S+) [^\n]*msg="Listening on', txt)

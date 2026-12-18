@@ -1249,6 +1249,10 @@ async def api_ai_action(request: Request, s=Depends(require_user)):
         r = _ai(ai.install, s["user"])
         audit(s["user"], "AI", "instalare/actualizare Ollama", s["ip_now"])
         return r
+    if a == "vcrt":
+        v = await run_in_threadpool(_ai, ai.install_vcrt)
+        audit(s["user"], "AI", f"Microsoft Visual C++ instalat ({v})", s["ip_now"])
+        return {"ok": True, "version": v}
     if a in ("start", "stop", "restart"):
         if a in ("stop", "restart"):
             await run_in_threadpool(_ai, ai.stop_service)

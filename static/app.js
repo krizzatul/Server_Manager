@@ -2664,7 +2664,10 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
         <button class="primary" data-aiinst ${ins.running ? "disabled" : ""}>${s.installed ? "Actualizează la ultima versiune" : "Instalează Ollama"}</button>
         ${s.installed ? `${s.running ? '<button data-aisvc="restart">Repornește</button><button data-aisvc="stop">Oprește</button>' : '<button data-aisvc="start">Pornește</button>'}<button class="danger" data-aiuninst>Dezinstalează</button>` : ""}</div>
       <div id="ai_ins">${ins.running || ins.error || ins.msg ? this.insHtml(ins) : ""}</div>
-      ${s.running && s.compute_gpu === false ? `<div class="notice" style="margin:10px 0"><b>Ollama nu vede placa video și rulează modelele pe procesor</b> (de zeci de ori mai lent).
+      ${s.windows && s.installed && s.vcrt_ok === false ? `<div class="notice" style="margin:10px 0"><b>Biblioteca Microsoft Visual C++ din sistem e prea veche</b> (msvcp140.dll ${esc(s.vcrt || "lipsește")}; trebuie cel puțin 14.40).
+        Cu ea, componentele CUDA ale lui Ollama cad la pornire și modelele rulează doar pe procesor.${s.vcrt_auto ? ` Ultima încercare automată: ${esc(s.vcrt_auto)}.` : ""}
+        <div class="toolbar" style="margin:8px 0 0"><button class="primary" data-aivcrt>Instalează Visual C++ (Microsoft)</button><span class="muted">pachetul oficial vc_redist.x64, cu semnătura Microsoft verificată; apoi Ollama repornește</span></div></div>` : ""}
+      ${s.running && s.compute_gpu === false && s.vcrt_ok !== false ? `<div class="notice" style="margin:10px 0"><b>Ollama nu vede placa video și rulează modelele pe procesor</b> (de zeci de ori mai lent).
         ${s.driver_ok ? `Driverul (<b>${esc(s.driver)}</b>) e bun, deci cel mai probabil Ollama a pornit înainte ca placa video să fie gata (de obicei imediat după o repornire a serverului).
         Panoul îl repornește automat în cel mult un minut${s.auto_restart ? ` (ultima repornire automată: ${esc(s.auto_restart)})` : ""}; poți apăsa și tu „Repornește”.` :
         `Cauza obișnuită e driverul NVIDIA prea vechi: Ollama pentru Windows cere cel puțin driverul <b>551.61</b>${s.libs?.length && !s.libs.some((l) => /cuda_v1[12]/.test(l)) && s.libs.some((l) => /cuda_v13/.test(l)) ? ", iar versiunea instalată are doar biblioteci CUDA 13, care cer driver din seria <b>580</b> sau mai nou" : ""}.
@@ -2695,7 +2698,7 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
     if (ins.running) this.pollInstall();
   },
   insHtml(i) {
-    const ph = { check: "Caut ultima versiune pe GitHub…", download: "Se descarcă", extract: "Se dezarhivează…", service: "Se pornește serviciul…", done: "Gata", error: "Eroare" }[i.phase] || i.phase;
+    const ph = { check: "Caut ultima versiune pe GitHub…", download: "Se descarcă", extract: "Se dezarhivează…", vcrt: "Se instalează Microsoft Visual C++…", service: "Se pornește serviciul…", done: "Gata", error: "Eroare" }[i.phase] || i.phase;
     return `<div style="margin:10px 0">${i.error ? `<div class="notice">${esc(i.error)}</div>` : i.msg && !i.running ? `<div class="notice info">${esc(i.msg)}</div>`
       : `<b>${esc(ph)}</b> ${esc(i.version || "")}${i.total ? `<div class="bar"><div style="width:${(i.done / i.total) * 100}%"></div></div><span class="muted" style="font-size:12px">${bytes(i.done)} din ${bytes(i.total)}</span>` : ""}`}</div>`;
   },
@@ -2737,6 +2740,15 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
       if (!code) return;
       try { await post("/api/ai", { action: "install", code }); this.pollInstall(); this.renderSrv(); } catch (err) { toast(err.message, true); }
       return;
+    }
+    if (t("[data-aivcrt]")) {
+      const b = t("[data-aivcrt]"); b.disabled = true; b.textContent = "Se instalează… (1–2 minute)";
+      try {
+        const r = await post("/api/ai", { action: "vcrt" });
+        await post("/api/ai", { action: "stop" }).catch(() => {}); await post("/api/ai", { action: "start" }).catch(() => {});
+        toast(`Visual C++ ${r.version} instalat; Ollama a repornit.`);
+      } catch (err) { toast(err.message, true); }
+      return this.renderSrv();
     }
     if (t("[data-aisvc]")) { const a = t("[data-aisvc]").dataset.aisvc; const b = t("[data-aisvc]"); b.disabled = true; try { await act(() => post("/api/ai", { action: a }), { start: "Ollama pornit.", stop: "Ollama oprit.", restart: "Ollama repornit." }[a]); } catch {} return this.renderSrv(); }
     if (t("[data-aiuninst]")) { const code = await askCode("Dezinstalezi Ollama. Modelele descărcate rămân în dosarul lor (le poți folosi la o reinstalare)."); if (!code) return; try { await act(() => post("/api/ai", { action: "uninstall", code }), "Ollama dezinstalat."); } catch {} return this.renderSrv(); }
