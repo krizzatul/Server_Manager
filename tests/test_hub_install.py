@@ -51,7 +51,22 @@ def test_validari(monkeypatch, tmp_path):
         hub.install("igm", "o-parola-foarte-lunga")
 
 
-def test_deja_instalat(monkeypatch):
+def test_deja_instalat_si_pornit(monkeypatch):
     monkeypatch.setattr(hub, "find_dir", lambda: "C:\\eSurveyAIHub")
+    monkeypatch.setattr(hub, "overview", lambda: {"found": True, "running": True})
     with pytest.raises(hub.HubError, match="deja"):
         hub.install("igm", "o-parola-foarte-lunga")
+
+
+def test_reparare_permisa(monkeypatch, tmp_path):
+    d = tmp_path / "hub"
+    (d / "app").mkdir(parents=True); (d / "app" / "main.py").write_text('"""eSurvey AI Hub"""'); (d / "VERSION").write_text("0.2.2")
+    monkeypatch.setattr(hub, "INSTALL_DIR", d)
+    monkeypatch.setattr(hub, "find_dir", lambda: str(d))
+    monkeypatch.setattr(hub, "overview", lambda: {"found": True, "running": False})
+    monkeypatch.setattr(hub, "_python_ok", lambda: (True, "C:\\Python312\\python.exe"))
+    started = []
+    monkeypatch.setattr(hub.threading, "Thread", lambda **k: type("T", (), {"start": lambda self: started.append(1)})())
+    hub.install("igm", "o-parola-foarte-lunga")
+    assert started and hub._inst["running"]
+    hub._inst["running"] = False

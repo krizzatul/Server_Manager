@@ -4053,6 +4053,8 @@ apps.hub = {
     this.ov = await api("/api/hub/overview");
     if (!this.ov.found) return this.showSetup();
     const o = this.ov;
+    if (!o.running) return this.showSetup(o);
+    this.repair = false;
     this.$("#body").innerHTML = `<div class="site-head"><div class="globe">${icon("hub")}</div>
         <div class="sh-main"><b style="font-size:16px">eSurvey AI Hub</b>${o.version ? ` <span class="muted">${esc(o.version)}</span>` : ""}
           <div class="muted">${o.running ? '<span class="pill ok">rulează</span>' : '<span class="pill bad">nu răspunde</span>'} · portul ${o.port}${o.https ? " (HTTPS)" : ""} · doar rețeaua locală</div></div>
@@ -4061,12 +4063,13 @@ apps.hub = {
       <p class="muted" style="margin-top:14px">Conturile, conversațiile și setările AI ale firmei se administrează din Hub, cu conturi separate de cele ale acestui panou. Modelele (Ollama) rămân în AI → Modele. Dosar: <span class="mono">${esc(o.dir)}</span></p>`;
     this.$("#hub_open")?.addEventListener("click", () => this.url() && window.open(this.url(), "_blank", "noopener"));
   },
-  async showSetup() {
+  async showSetup(o) {
     let st; try { st = await api("/api/hub/install"); } catch { st = {}; }
+    if (!!o !== !!this.repair) { this.repair = !!o; this.$("#body").innerHTML = ""; }
     if (!this.$("#hub_dir")) {
-      this.$("#body").innerHTML = `<div class="sec-head"><div class="globe">${icon("hub")}</div><div style="flex:1"><b>eSurvey AI Hub nu e instalat</b>
-        <div class="muted">Aplicația AI a firmei: chat și documente, cu conturi pentru angajați, doar în rețeaua locală (portul 8600).</div></div></div>
-        <div class="box" style="margin-top:12px"><h2>Instalează</h2>
+      this.$("#body").innerHTML = `<div class="sec-head"><div class="globe">${icon("hub")}</div><div style="flex:1"><b>${o ? "eSurvey AI Hub nu răspunde" : "eSurvey AI Hub nu e instalat"}</b>
+        <div class="muted">${o ? `Găsit în <span class="mono">${esc(o.dir)}</span>${o.version ? ` (${esc(o.version)})` : ""}, dar nu răspunde pe portul ${o.port}. Dacă instalarea s-a întrerupt, rul-o din nou mai jos: codul se rescrie, datele (conturi, conversații) rămân. Sau verifică sarcina „eSurveyAIHub” din Sistem → Taskuri.` : "Aplicația AI a firmei: chat și documente, cu conturi pentru angajați, doar în rețeaua locală (portul 8600)."}</div></div></div>
+        <div class="box" style="margin-top:12px"><h2>${o ? "Instalează din nou" : "Instalează"}</h2>
         <div class="hint" style="margin-bottom:8px">Se descarcă ultima versiune din GitHub (${esc("krizzatul/ESRV-AI-HUB")}) în <span class="mono">C:\\eSurveyAIHub</span>, apoi se instalează: mediu Python propriu, pachete verificate, certificatul firmei, regulă de firewall doar pentru rețeaua locală și pornire automată sub contul Windows LOCAL SERVICE.</div>
         <div id="hub_form">
           <div class="form-row"><label>Administrator Hub</label><input id="hub_a" value="igm" autocomplete="off" style="width:200px"> <span class="muted" style="font-size:12px">cont al Hub-ului, separat de cel al panoului</span></div>
@@ -4074,9 +4077,9 @@ apps.hub = {
           <div class="form-row"><label>Parolă</label><input id="hub_p" type="password" autocomplete="new-password" style="width:200px"> <span class="muted" style="font-size:12px">minim 12 caractere</span></div>
           <div class="form-row"><label>Repetă parola</label><input id="hub_p2" type="password" autocomplete="new-password" style="width:200px"></div>
           <div class="form-row"><label>Token GitHub</label><input id="hub_t" type="password" autocomplete="off" placeholder="${st.has_token ? "gol = folosesc tokenul existent" : "token cu drept de citire pe repository"}" style="width:300px"></div>
-          <div class="hint">La prima autentificare în Hub îți configurezi 2FA (cod QR). Parola nu se păstrează în panou.</div>
+          <div class="hint">La prima autentificare în Hub îți configurezi 2FA (cod QR). Parola nu se păstrează în panou.${o ? " Dacă administratorul există deja în Hub, contul lui rămâne neschimbat." : ""}</div>
           ${st.python && !/^[A-Za-z]:\\/.test(st.python) ? `<div class="notice" style="margin-top:8px">${esc(st.python)}</div>` : ""}
-          <div class="toolbar" style="justify-content:flex-end;margin:8px 0 0"><button class="primary" id="hub_go">Instalează AI Hub</button></div></div>
+          <div class="toolbar" style="justify-content:flex-end;margin:8px 0 0"><button class="primary" id="hub_go">${o ? "Instalează din nou" : "Instalează AI Hub"}</button></div></div>
         <div id="hub_inst"></div></div>
         <div class="box" style="margin-top:12px"><h2>E deja instalat în alt dosar?</h2>
         <div class="form-row"><label>Dosarul Hub-ului</label><input id="hub_dir" placeholder="ex: D:\\eSurveyAIHub (dosarul cu instalare.ps1)"></div>

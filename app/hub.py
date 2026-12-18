@@ -227,8 +227,12 @@ def install(admin: str, password: str, token: str = "", name: str = ""):
     procesului (nu în linia de comandă și nu în jurnal) și nu se păstrează în panou."""
     if _inst["running"]:
         raise HubError("Instalarea rulează deja.")
-    if find_dir():
-        raise HubError("eSurvey AI Hub e deja instalat.")
+    found = find_dir()
+    if found:
+        if overview().get("running"):
+            raise HubError("eSurvey AI Hub e deja instalat și rulează.")
+        if Path(found) != INSTALL_DIR:
+            raise HubError(f"Hub-ul găsit e în {found}; reinstalarea din panou se face doar în {INSTALL_DIR}.")
     ok, why = _python_ok()
     if not ok:
         raise HubError(why)
@@ -238,7 +242,8 @@ def install(admin: str, password: str, token: str = "", name: str = ""):
         raise HubError("Parola trebuie să aibă minim 12 caractere.")
     if admin.lower() in password.lower():
         raise HubError("Parola nu poate conține numele de utilizator.")
-    if INSTALL_DIR.exists() and any(INSTALL_DIR.iterdir()):
+    # reparare: dosarul are deja Hub-ul (instalare întreruptă) -> rescriem codul, păstrăm data\\ și .venv
+    if INSTALL_DIR.exists() and any(INSTALL_DIR.iterdir()) and not _valid(INSTALL_DIR):
         raise HubError(f"Dosarul {INSTALL_DIR} există deja și nu e gol; mută-l sau șterge-l înainte de instalare.")
     token = (token or "").strip()
     if token:
@@ -266,7 +271,8 @@ def install(admin: str, password: str, token: str = "", name: str = ""):
             script = str(INSTALL_DIR / "instalare.ps1")
             cmd = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; "
                    f"& {_ps_quote(script)} -Python {_ps_quote(str(_python()))} -Admin {_ps_quote(admin)}; exit $LASTEXITCODE")
-            env = {**os.environ, "HUB_ADMIN_PASSWORD": password, "HUB_ADMIN_NAME": name[:80]}
+            env = {**os.environ, "HUB_ADMIN_PASSWORD": password, "HUB_ADMIN_NAME": name[:80],
+                   "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}     # ieșirea e un pipe: fără asta Python scrie în cp1252
             p = subprocess.Popen(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", cmd],
                                  cwd=str(INSTALL_DIR), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

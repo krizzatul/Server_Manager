@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.35.1
+- Instalarea AI Hub: scriptul nu mai cade la mesajele cu „✔” și diacritice (ieșirea Python e acum UTF-8).
+- Dacă Hub-ul e găsit în C:\eSurveyAIHub dar nu răspunde (de exemplu după o instalare întreruptă), fereastra oferă „Instalează din nou”: codul se rescrie, datele rămân.
+
 ## 1.35.0 — instalarea eSurvey AI Hub din panou
 - Aplicații → eSurvey AI Hub → „Instalează AI Hub”: descarcă ultima versiune din GitHub (commit fixat, arhivă verificată) în C:\eSurveyAIHub și rulează instalarea fără întrebări: mediu Python propriu, pachete verificate după hash, certificatul firmei, firewall doar pentru rețeaua locală, pornire automată sub LOCAL SERVICE.
 - Se alege primul administrator al Hub-ului (parolă de minim 12 caractere); 2FA și-l configurează la prima autentificare în Hub. Parola nu se păstrează în panou.
