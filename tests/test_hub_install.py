@@ -86,3 +86,19 @@ def test_adresa_hub(monkeypatch):
     def nx(n): raise OSError("nu există")
     monkeypatch.setattr(socket, "gethostbyname", nx)
     assert hub._host("hub.esurvey.ro") == "192.168.50.101"
+
+
+def test_actualizare_fara_admin(monkeypatch, tmp_path):
+    d = tmp_path / "hub"
+    (d / "app").mkdir(parents=True); (d / "app" / "main.py").write_text('"""eSurvey AI Hub"""'); (d / "VERSION").write_text("0.2.2")
+    monkeypatch.setattr(hub, "INSTALL_DIR", d)
+    monkeypatch.setattr(hub, "find_dir", lambda: str(d))
+    monkeypatch.setattr(hub, "_python_ok", lambda: (True, "C:\\\\Python312\\\\python.exe"))
+    started = []
+    monkeypatch.setattr(hub.threading, "Thread", lambda **k: type("T", (), {"start": lambda self: started.append(1)})())
+    hub.install("", "", update=True)
+    assert started and hub._inst["update"]
+    hub._inst["running"] = False
+    monkeypatch.setattr(hub, "find_dir", lambda: None)
+    with pytest.raises(hub.HubError, match="Actualizarea"):
+        hub.install("", "", update=True)

@@ -4060,8 +4060,15 @@ apps.hub = {
           <div class="muted">${o.running ? '<span class="pill ok">rulează</span>' : '<span class="pill bad">nu răspunde</span>'} · ${o.url ? `<span class="mono">${esc(o.url)}</span>` : `portul ${o.port}`} · doar din rețeaua biroului</div></div>
         <button class="primary" id="hub_open" ${o.running ? "" : "disabled"}>Deschide în tab nou ↗</button></div>
       ${o.running ? "" : `<div class="notice" style="margin-top:10px">Hub-ul nu răspunde pe portul ${o.port}. Verifică sarcina Windows „eSurveyAIHub” (Sistem → Taskuri) sau rulează din nou <span class="mono">instalare.ps1</span> din dosarul Hub-ului.</div>`}
-      <p class="muted" style="margin-top:14px">Conturile, conversațiile și setările AI ale firmei se administrează din Hub, cu conturi separate de cele ale acestui panou. Modelele (Ollama) rămân în AI → Modele. Dosar: <span class="mono">${esc(o.dir)}</span></p>`;
+      <p class="muted" style="margin-top:14px">Conturile, conversațiile și setările AI ale firmei se administrează din Hub, cu conturi separate de cele ale acestui panou. Modelele (Ollama) rămân în AI → Modele. Dosar: <span class="mono">${esc(o.dir)}</span></p>
+      <div class="box" style="margin-top:12px"><h2>Actualizare</h2><div class="toolbar" style="margin:0"><span class="muted">Descarcă ultima versiune din GitHub și reinstalează codul; conturile, conversațiile și documentele rămân. Hub-ul e oprit câteva zeci de secunde.</span>
+        <button id="hub_upd" style="margin-left:auto">Actualizează la ultima versiune</button></div><div id="hub_inst"></div></div>`;
     this.$("#hub_open")?.addEventListener("click", () => this.url() && window.open(this.url(), "_blank", "noopener"));
+    this.$("#hub_upd").addEventListener("click", async () => {
+      const code = await askCode("Actualizezi <b>eSurvey AI Hub</b> la ultima versiune din GitHub. Hub-ul repornește.", { critical: true }); if (!code) return;
+      try { await post("/api/hub/install", { update: true, code }); this.drawInst(await api("/api/hub/install")); } catch (e) { toast(e.message, true); }
+    });
+    try { const st = await api("/api/hub/install"); if (st.update && (st.running || st.log)) this.drawInst(st); } catch {}
   },
   async showSetup(o) {
     let st; try { st = await api("/api/hub/install"); } catch { st = {}; }
@@ -4101,7 +4108,7 @@ apps.hub = {
     if (st.running) this.instTimer = setInterval(async () => {
       if (!this.$("#hub_inst")) return clearInterval(this.instTimer);
       let s2; try { s2 = await api("/api/hub/install"); } catch { return; }
-      if (!s2.running) { clearInterval(this.instTimer); if (s2.done) { toast("eSurvey AI Hub a fost instalat."); this.$("#body").innerHTML = ""; return this.refresh(); } }
+      if (!s2.running) { clearInterval(this.instTimer); if (s2.done) { toast(s2.update ? "eSurvey AI Hub a fost actualizat." : "eSurvey AI Hub a fost instalat."); this.$("#body").innerHTML = ""; return this.refresh(); } }
       this.drawInst(s2);
     }, 2000);
   },

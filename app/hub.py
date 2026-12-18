@@ -247,24 +247,7 @@ def _extract(z: zipfile.ZipFile, prefix: str, dest: Path):
             shutil.copyfileobj(src, f)
 
 
-def _ps_quote(s: str) -> str:
-    return "'" + s.replace("'", "''") + "'"
-
-
-def install(admin: str, password: str, token: str = "", name: str = ""):
-    """Pornește instalarea în fundal. Parola primului administrator ajunge la instalare.ps1 doar prin mediul
-    procesului (nu în linia de comandă și nu în jurnal) și nu se păstrează în panou."""
-    if _inst["running"]:
-        raise HubError("Instalarea rulează deja.")
-    found = find_dir()
-    if found:
-        if overview().get("running"):
-            raise HubError("eSurvey AI Hub e deja instalat și rulează.")
-        if Path(found) != INSTALL_DIR:
-            raise HubError(f"Hub-ul găsit e în {found}; reinstalarea din panou se face doar în {INSTALL_DIR}.")
-    ok, why = _python_ok()
-    if not ok:
-        raise HubError(why)
+def _check_new_admin(admin: str, password: str):
     if not _USER_RE.fullmatch(admin or ""):
         raise HubError("Nume de administrator invalid (2–40 caractere: litere, cifre, . _ -).")
     if len(password or "") < 12:
@@ -274,12 +257,38 @@ def install(admin: str, password: str, token: str = "", name: str = ""):
     # reparare: dosarul are deja Hub-ul (instalare întreruptă) -> rescriem codul, păstrăm data\\ și .venv
     if INSTALL_DIR.exists() and any(INSTALL_DIR.iterdir()) and not _valid(INSTALL_DIR):
         raise HubError(f"Dosarul {INSTALL_DIR} există deja și nu e gol; mută-l sau șterge-l înainte de instalare.")
+
+
+def _ps_quote(s: str) -> str:
+    return "'" + s.replace("'", "''") + "'"
+
+
+def install(admin: str, password: str, token: str = "", name: str = "", update: bool = False):
+    """Pornește instalarea în fundal. Parola primului administrator ajunge la instalare.ps1 doar prin mediul
+    procesului (nu în linia de comandă și nu în jurnal) și nu se păstrează în panou.
+    update=True: actualizare la ultima versiune; conturile și datele rămân, nu se cere administrator."""
+    if _inst["running"]:
+        raise HubError("Instalarea rulează deja.")
+    found = find_dir()
+    if update:
+        if not found or Path(found) != INSTALL_DIR:
+            raise HubError(f"Actualizarea din panou merge doar pentru Hub-ul instalat în {INSTALL_DIR}.")
+    elif found:
+        if overview().get("running"):
+            raise HubError("eSurvey AI Hub e deja instalat și rulează.")
+        if Path(found) != INSTALL_DIR:
+            raise HubError(f"Hub-ul găsit e în {found}; reinstalarea din panou se face doar în {INSTALL_DIR}.")
+    ok, why = _python_ok()
+    if not ok:
+        raise HubError(why)
+    if not update:
+        _check_new_admin(admin, password)
     token = (token or "").strip()
     if token:
         CONFIG["hub"] = {**CONFIG.get("hub", {}), "token": token}
         save_config(CONFIG)
     tok = token or CONFIG.get("hub", {}).get("token") or CONFIG.get("update", {}).get("token") or ""
-    _inst.update(running=True, step="Descarc eSurvey AI Hub de pe GitHub…", log=[], error=None, done=False)
+    _inst.update(running=True, step="Descarc eSurvey AI Hub de pe GitHub…", log=[], error=None, done=False, update=update)
 
     def say(line: str):
         _inst["log"].append(line.rstrip())
@@ -299,8 +308,9 @@ def install(admin: str, password: str, token: str = "", name: str = ""):
             _inst["step"] = "Instalez (Python, pachete, certificat, firewall, pornire automată)… durează câteva minute"
             script = str(INSTALL_DIR / "instalare.ps1")
             cmd = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; "
-                   f"& {_ps_quote(script)} -Python {_ps_quote(str(_python()))} -Admin {_ps_quote(admin)}; exit $LASTEXITCODE")
-            env = {**os.environ, "HUB_ADMIN_PASSWORD": password, "HUB_ADMIN_NAME": name[:80],
+                   f"& {_ps_quote(script)} -Python {_ps_quote(str(_python()))}" + ("" if update else f" -Admin {_ps_quote(admin)}")
+                   + "; exit $LASTEXITCODE")
+            env = {**os.environ, "HUB_ADMIN_PASSWORD": "" if update else password, "HUB_ADMIN_NAME": name[:80],
                    "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}     # ieșirea e un pipe: fără asta Python scrie în cp1252
             p = subprocess.Popen(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", cmd],
                                  cwd=str(INSTALL_DIR), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

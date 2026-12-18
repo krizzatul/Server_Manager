@@ -831,10 +831,12 @@ async def api_hub_install(request: Request, s=Depends(require_user)):
     d = await _body(request)
     _need_code(s, d, critical=True)
     try:
-        hub.install(str(d.get("admin", "")), str(d.get("password", "")), str(d.get("token", "")), str(d.get("name", "")))
+        hub.install(str(d.get("admin", "")), str(d.get("password", "")), str(d.get("token", "")), str(d.get("name", "")),
+                    update=bool(d.get("update")))
     except hub.HubError as e:
         _err(e)
-    audit(s["user"], "AI Hub: instalare pornită", f"administrator {d.get('admin', '')}", s["ip_now"])
+    audit(s["user"], "AI Hub: " + ("actualizare pornită" if d.get("update") else "instalare pornită"),
+          "" if d.get("update") else f"administrator {d.get('admin', '')}", s["ip_now"])
     return {"ok": True}
 
 

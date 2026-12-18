@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.36.0
+- eSurvey AI Hub → „Actualizează la ultima versiune”: descarcă ultima versiune din GitHub și reinstalează codul; conturile, conversațiile și documentele rămân. Cere codul 2FA.
+
 ## 1.35.2
 - „Deschide AI Hub” nu mai folosește adresa panoului (ex. panou.esurvey.ro, care e publică), ci numele Hub-ului (hub.esurvey.ro) dacă DNS-ul îl trimite spre rețeaua locală, altfel IP-ul serverului din birou (ex. 192.168.50.101). Adresa apare și în fereastra Hub-ului.
 
