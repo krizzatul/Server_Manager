@@ -19,7 +19,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import ai, airag, alerts, ark, hub, disks, geoblock, gpu, geoip, hardening, hardware, idrac, memtest, network, perflog, power, ratelimit, shares, trafficlog, winadmin, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
+from . import ai, alerts, ark, hub, disks, geoblock, gpu, geoip, hardening, hardware, idrac, memtest, network, perflog, power, ratelimit, shares, trafficlog, winadmin, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
 from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
@@ -56,7 +56,6 @@ async def lifespan(_app):
         perflog.start()
         gpu.start()
         ai.start_watch()
-        airag.start_auto()
         threading.Thread(target=lambda: website.cloudips.refresh(), daemon=True).start()
     publicaccess.resume()         # la fiecare pornire: termină/verifică trecerea pe adresa publică
     yield
@@ -1300,73 +1299,6 @@ async def api_ai_models_action(request: Request, s=Depends(require_user)):
     return {"ok": True}
 
 
-@app.post("/api/ai/chat")
-async def api_ai_chat(request: Request, s=Depends(require_user)):
-    d = await _body(request)
-    model = _ai(ai.check_name, str(d.get("model", "")))
-    raw = [m for m in (d.get("messages") or [])[-100:] if m.get("role") in ("user", "assistant", "system")]
-    msgs = [{"role": m["role"], "content": str(m.get("content", ""))} for m in raw]
-    if not msgs:
-        _err(Exception("Mesaj gol."))
-    # imaginile: doar ale utilizatorului, după id; trimitem doar ultimele 6 ca să nu umplem contextul
-    budget = 6
-    for i in range(len(raw) - 1, -1, -1):
-        hs = [h for h in (raw[i].get("images") or []) if isinstance(h, str)][:10] if raw[i]["role"] == "user" else []
-        if hs and budget > 0:
-            hs = hs[:budget]
-            budget -= len(hs)
-            msgs[i]["images"] = [_ai(ai.image_b64, s["user"], h) for h in hs]
-    first = None
-    if d.get("docs"):
-        q = next((m["content"] for m in reversed(msgs) if m["role"] == "user"), "")
-        src = await run_in_threadpool(_ai, airag.search, str(d["docs"]), q, int(d.get("k") or 6))
-        msgs = [{"role": "system", "content": airag.context_prompt(src)}] + msgs
-        first = {"sources": [{k: x.get(k) for k in ("name", "file", "page", "article", "score", "text")} for x in src]}
-    # contextul: cel din setări, dar cel puțin 16K când răspunde din documente (fragmentele ocupă mult)
-    num_ctx = int(ai.cfg().get("context") or 8192)
-    if d.get("docs"):
-        num_ctx = max(num_ctx, 16384)
-    msgs, dropped = ai.fit_history(msgs, num_ctx, reserve=6000 if d.get("think") else 3000)
-    if dropped:
-        first = {**(first or {}), "trimmed": dropped}
-    body = {"model": model, "messages": msgs, "stream": True, "keep_alive": ai.cfg()["keep_alive"]}
-    opts = {"num_ctx": num_ctx}
-    if d.get("temperature") is not None:
-        opts["temperature"] = max(0.0, min(2.0, float(d["temperature"])))
-    body["options"] = opts
-    if d.get("think") is not None:
-        body["think"] = bool(d["think"])
-    return StreamingResponse(ai.chat_stream(body, first), media_type="application/x-ndjson",
-                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
-
-
-@app.post("/api/ai/chat/image")
-async def api_ai_chat_image(file: UploadFile = File(...), s=Depends(require_user)):
-    data = await file.read(ai.MAX_IMG + 1)
-    return {"id": _ai(ai.image_save, s["user"], data)}
-
-
-@app.get("/api/ai/chat/image/{h}")
-def api_ai_chat_image_get(h: str, s=Depends(require_user)):
-    p = _ai(ai.image_path, s["user"], h)
-    return FileResponse(p, media_type="image/png" if p.suffix == ".png" else "image/jpeg",
-                        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
-
-
-@app.get("/api/ai/chats")
-def api_ai_chats(s=Depends(require_user)):
-    return ai.chats(s["user"])
-
-
-@app.post("/api/ai/chats")
-async def api_ai_chats_save(request: Request, s=Depends(require_user)):
-    d = await _body(request)
-    if d.get("action") == "delete":
-        ai.delete_chat(s["user"], str(d.get("id", "")))
-        return {"ok": True}
-    return ai.save_chat(s["user"], d.get("chat") or {})
-
-
 @app.post("/api/ai/keys")
 async def api_ai_keys(request: Request, s=Depends(require_user)):
     d = await _body(request)
@@ -1380,63 +1312,6 @@ async def api_ai_keys(request: Request, s=Depends(require_user)):
         audit(s["user"], "AI", f"cheie API ștearsă: {d.get('id', '')}", s["ip_now"])
         return {"ok": True}
     _err(Exception("Acțiune necunoscută."))
-
-
-@app.get("/api/ai/docs")
-def api_ai_docs(s=Depends(require_user)):
-    return airag.collections()
-
-
-@app.get("/api/ai/docs/files")
-def api_ai_docs_files(id: str, folder: int = 0, path: str = "", s=Depends(require_user)):
-    return _ai(airag.list_files, id, folder, path)
-
-
-@app.post("/api/ai/docs/upload")
-async def api_ai_docs_upload(request: Request, id: str = Form(...), folder: int = Form(0), path: str = Form(""),
-                             file: UploadFile = File(...), s=Depends(require_user)):
-    target = await run_in_threadpool(_ai, airag.upload, id, folder, path, file.filename or "fisier", file.file)
-    audit(s["user"], "AI: încărcare document", target, s["ip_now"])
-    return {"ok": True, "path": target}
-
-
-@app.post("/api/ai/docs")
-async def api_ai_docs_action(request: Request, s=Depends(require_user)):
-    d = await _body(request)
-    a, cid = d.get("action"), str(d.get("id", ""))
-    if a == "create":
-        m = _ai(airag.create, str(d.get("name", "")), list(d.get("folders") or []))
-        audit(s["user"], "AI", f"colecție de documente: {m['name']}", s["ip_now"])
-        _ai(airag.index, m["id"])
-        return {"ok": True, "id": m["id"]}
-    if a == "update":
-        _ai(airag.update, cid, d.get("name"), d.get("folders"))
-    elif a == "index":
-        _ai(airag.index, cid, bool(d.get("full")))
-    elif a == "cancel":
-        airag.cancel(cid)
-    elif a == "delete":
-        _ai(airag.delete, cid, bool(d.get("with_files")))
-        audit(s["user"], "AI", f"colecție ștearsă: {cid}" + (" (cu fișierele)" if d.get("with_files") else ""), s["ip_now"])
-    elif a == "mkdir":
-        p_ = _ai(airag.make_dir, cid, int(d.get("folder") or 0), str(d.get("path", "")), str(d.get("name", "")))
-        audit(s["user"], "AI", f"dosar nou: {p_}", s["ip_now"])
-    elif a == "rm":
-        p_ = _ai(airag.delete_path, cid, int(d.get("folder") or 0), str(d.get("path", "")))
-        audit(s["user"], "AI", f"șters din colecție: {p_}", s["ip_now"])
-    elif a == "skipped":
-        return _ai(airag.skipped_files, cid)
-    elif a == "search":
-        return await run_in_threadpool(_ai, airag.search, cid, str(d.get("q", "")), 8, bool(d.get("include_old")))
-    elif a == "old":
-        p_ = str(d.get("path", ""))
-        _ai(airag.set_old, cid, int(d.get("folder") or 0), p_, bool(d.get("old")))
-        audit(s["user"], "AI", f"{'versiune veche' if d.get('old') else 'versiune curentă'}: {p_}", s["ip_now"])
-    elif a == "auto":
-        _ai(airag.set_auto, cid, bool(d.get("on")))
-    else:
-        _err(Exception("Acțiune necunoscută."))
-    return {"ok": True}
 
 
 async def _ai_lan(request: Request, kind: str, path: str):

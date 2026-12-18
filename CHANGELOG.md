@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.34.0 — Chat și Documente mutate în eSurvey AI Hub
+- Aplicația AI din panou rămâne doar pentru infrastructură: modele, acces din rețea (chei API) și Ollama (serviciu, jurnal, supraveghere placă video).
+- Chat-ul și Documentele (colecții, OCR, căutare, indexare automată) au fost scoase din panou; se folosesc din eSurvey AI Hub („Chat și documente ↗” în bara AI).
+- Datele existente nu au fost șterse: conversațiile, colecțiile, indexurile și fișierele încărcate rămân în data\ai, pentru mutarea în Hub.
+
 ## 1.33.6
 - AI Hub: portul implicit e acum 8600, iar portul intern ales la activarea adresei publice nu mai poate fi cel al Hub-ului, chiar dacă Hub-ul e oprit în acel moment.
 

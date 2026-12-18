@@ -2501,15 +2501,14 @@ function infoBox(title, body, btn = "Închide") {
   return m;
 }
 apps.ai = {
-  title: "AI", icon: "ai", w: 1250, h: 780, tab: "chat",
-  tabs: [["chat", "Chat"], ["models", "Modele"], ["docs", "Documente"], ["lan", "Acces din rețea"], ["srv", "Ollama"]],
+  title: "AI", icon: "ai", w: 1100, h: 720, tab: "models",
+  tabs: [["models", "Modele"], ["lan", "Acces din rețea"], ["srv", "Ollama"]],
   init() {
     this.root.classList.add("split");
-    this.root.innerHTML = `<div class="side"><div class="sh">AI local</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}<div id="ai_st" class="ai-st"></div></div><div class="content" id="body" style="display:flex;flex-direction:column;min-height:0"></div>`;
-    this.root.querySelector(".side").addEventListener("click", (e) => { const t = e.target.closest("[data-tab]"); if (t) this.switchTab(t.dataset.tab); });
+    this.root.innerHTML = `<div class="side"><div class="sh">AI local</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}<a data-openhub title="Chat-ul și documentele firmei sunt în eSurvey AI Hub">Chat și documente ↗</a><div id="ai_st" class="ai-st"></div></div><div class="content" id="body" style="display:flex;flex-direction:column;min-height:0"></div>`;
+    this.root.querySelector(".side").addEventListener("click", (e) => { if (e.target.closest("[data-openhub]")) return openHubTab(); const t = e.target.closest("[data-tab]"); if (t) this.switchTab(t.dataset.tab); });
     this.root.addEventListener("click", (e) => this.onClick(e));
-    this.chat = null; this.chats = [];
-    this.load().then(() => this.switchTab(this.st?.running ? "chat" : "srv"));
+    this.load().then(() => this.switchTab(this.st?.running ? "models" : "srv"));
   },
   async load() {
     try { this.st = await api("/api/ai"); } catch (e) { this.st = null; toast(e.message, true); }
@@ -2520,160 +2519,12 @@ apps.ai = {
   switchTab(k) {
     this.tab = k; clearInterval(this.timer);
     this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
-    ({ chat: () => this.renderChat(), models: () => this.renderModels(), docs: () => this.renderDocs(), lan: () => this.renderLan(), srv: () => this.renderSrv() })[k]();
+    ({ models: () => this.renderModels(), lan: () => this.renderLan(), srv: () => this.renderSrv() })[k]();
   },
   needRun() {
     if (this.st?.running) return false;
     this.$("#body").innerHTML = `${notWin()}<div class="empty">${this.st?.installed ? "Ollama e instalat, dar nu rulează." : "Ollama nu e instalat încă."}<br><button class="primary" data-tab-go="srv" style="margin-top:10px">Mergi la Ollama</button></div>`;
     return true;
-  },
-  // ---------------------------------------------------------------- CHAT
-  async renderChat() {
-    if (this.needRun()) return;
-    let mods = [], cols = [];
-    try { [mods, cols, this.chats] = await Promise.all([api("/api/ai/models").then((d) => d.models), api("/api/ai/docs"), api("/api/ai/chats")]); } catch (e) { toast(e.message, true); }
-    const chatModels = mods.filter((m) => !/embed|bge-|e5-|minilm/i.test(m.name));
-    this.cols = cols;
-    if (!chatModels.length) { this.$("#body").innerHTML = `<div class="empty">Nu ai niciun model de chat descărcat.<br><button class="primary" data-tab-go="models" style="margin-top:10px">Descarcă un model</button></div>`; return; }
-    const def = this.chat?.model || this.st.default_model || chatModels[0].name;
-    this.vision = new Set(chatModels.filter((m) => (m.caps || []).includes("vision")).map((m) => m.name));
-    this.att = this.att || [];
-    this.$("#body").innerHTML = `<div class="ai-chat">
-      <div class="ai-list"><button class="primary" data-newchat style="width:100%">+ Conversație nouă</button><div id="ai_cl"></div></div>
-      <div class="ai-main">
-        <div class="toolbar" style="margin:0 0 8px"><select id="ai_m" title="Model (👁 = înțelege imagini)">${chatModels.map((m) => `<option value="${esc(m.name)}" ${m.name === def ? "selected" : ""}>${esc(m.name)}${this.vision.has(m.name) ? " 👁" : ""}</option>`).join("")}</select>
-          <select id="ai_d" title="Răspunde din documente"><option value="">fără documente</option>${cols.filter((c) => c.chunks).map((c) => `<option value="${c.id}">📁 ${esc(c.name)} (${c.docs} doc.)</option>`).join("")}</select>
-          <label title="Modelele care gândesc (ex. qwen3) arată raționamentul înainte de răspuns"><input type="checkbox" id="ai_th" checked> gândire</label>
-          <span class="muted" id="ai_info" style="margin-left:auto;font-size:12px"></span></div>
-        <div class="ai-msgs" id="ai_msgs"></div>
-        <div class="ai-att" id="ai_att"></div>
-        <div class="ai-input"><textarea id="ai_q" rows="3" placeholder="Scrie un mesaj… (Enter trimite, Shift+Enter rând nou; poți lipi sau trage aici o imagine)"></textarea>
-          <div style="display:flex;flex-direction:column;gap:6px"><button class="primary" id="ai_send">Trimite</button><button id="ai_stop" disabled>Oprește</button>
-            <button id="ai_img" title="Atașează imagini (JPEG, PNG; poze, planuri scanate, capturi de ecran)">🖼 Imagine</button><input type="file" id="ai_imgf" accept="image/*" multiple hidden></div></div>
-      </div></div>`;
-    if (this.chat) { this.$("#ai_d").value = this.chat.docs || ""; }
-    this.drawChats(); this.drawMsgs();
-    const q = this.$("#ai_q");
-    q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); this.send(); } });
-    this.$("#ai_send").addEventListener("click", () => this.send());
-    this.$("#ai_stop").addEventListener("click", () => this.abort?.abort());
-    const f = this.$("#ai_imgf");
-    this.$("#ai_img").addEventListener("click", () => f.click());
-    f.addEventListener("change", () => { this.addImages([...f.files]); f.value = ""; });
-    q.addEventListener("paste", (e) => { const fs = [...(e.clipboardData?.files || [])].filter((x) => x.type.startsWith("image/")); if (fs.length) { e.preventDefault(); this.addImages(fs); } });
-    const main = this.$(".ai-main");
-    main.addEventListener("dragover", (e) => { if ([...e.dataTransfer.items].some((i) => i.kind === "file")) { e.preventDefault(); main.classList.add("drop"); } });
-    main.addEventListener("dragleave", () => main.classList.remove("drop"));
-    main.addEventListener("drop", (e) => { e.preventDefault(); main.classList.remove("drop"); this.addImages([...e.dataTransfer.files].filter((x) => x.type.startsWith("image/"))); });
-    this.$("#ai_m").addEventListener("change", () => this.drawAtt());
-    this.drawAtt();
-    q.focus();
-  },
-  // micșorăm în browser (max 1600 px, JPEG) ca să trimitem puțin și să încapă în contextul modelului
-  async shrinkImage(file) {
-    const bmp = await createImageBitmap(file);
-    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-    const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
-    bmp.close?.();
-    return await new Promise((res) => c.toBlob(res, "image/jpeg", 0.88));
-  },
-  async addImages(files) {
-    for (const file of files.slice(0, 6)) {
-      if (this.att.length >= 6) { toast("Maxim 6 imagini într-un mesaj.", true); break; }
-      try {
-        const blob = await this.shrinkImage(file);
-        const fd = new FormData(); fd.append("file", blob, "imagine.jpg");
-        const r = await api("/api/ai/chat/image", { method: "POST", body: fd });
-        if (!this.att.includes(r.id)) this.att.push(r.id);
-      } catch (e) { toast(`${file.name}: ${e.message || "imaginea nu poate fi citită"}`, true); }
-    }
-    this.drawAtt();
-  },
-  drawAtt() {
-    const el = this.$("#ai_att"); if (!el) return;
-    const m = this.$("#ai_m")?.value;
-    el.innerHTML = this.att.length ? this.att.map((h) => `<span class="ai-th"><img src="/api/ai/chat/image/${h}" alt=""><button class="small" data-unatt="${h}" title="Scoate">✕</button></span>`).join("")
-      + (m && !this.vision.has(m) ? `<span class="notice" style="margin:0;padding:6px 10px;font-size:12.5px">Modelul <b>${esc(m)}</b> nu înțelege imagini. Alege un model marcat cu 👁 (ex. qwen3-vl:8b din Modele).</span>` : "") : "";
-  },
-  drawChats() {
-    const el = this.$("#ai_cl"); if (!el) return;
-    el.innerHTML = this.chats.map((c) => `<div class="ai-ci ${this.chat?.id === c.id ? "on" : ""}" data-chat="${c.id}"><div class="t">${esc(c.title)}</div><div class="muted">${esc(c.model)} · ${new Date(c.updated * 1000).toLocaleDateString("ro-RO")}</div><button class="small ai-del" data-delchat="${c.id}" title="Șterge">✕</button></div>`).join("") || '<p class="muted" style="font-size:12.5px">Nicio conversație salvată.</p>';
-  },
-  drawMsgs(live) {
-    const el = this.$("#ai_msgs"); if (!el) return;
-    const msgs = this.chat?.messages || [];
-    if (!msgs.length) { el.innerHTML = `<div class="empty" style="margin-top:60px">Începe o conversație.<br><span class="muted" style="font-size:12.5px">Totul rulează pe BLADE, pe placa video; nimic nu pleacă din server.</span></div>`; return; }
-    el.innerHTML = msgs.map((m, i) => {
-      let body = m.content || "", think = m.thinking || "";
-      const tm = body.match(/^\s*<think>([\s\S]*?)(<\/think>|$)/);
-      if (tm) { think = think || tm[1]; body = body.slice(tm[0].length); }
-      const src = m.sources?.length ? `<div class="ai-src">${m.sources.map((s, j) => `<span class="pill muted" data-src="${i}:${j}" title="${esc(s.file)}">[${j + 1}] ${esc(s.name)}${s.page ? ` p.${s.page}` : ""}${s.article ? ` · ${esc(s.article)}` : ""}</span>`).join(" ")}</div>` : "";
-      return `<div class="ai-msg ${m.role}">${m.role === "assistant" && think ? `<details class="ai-think" ${live && i === msgs.length - 1 && !body ? "open" : ""}><summary>Raționament</summary>${esc(think).replace(/\n/g, "<br>")}</details>` : ""}
-        ${m.images?.length ? `<div class="ai-imgs">${m.images.map((h) => `<img src="/api/ai/chat/image/${h}" data-imgview="${h}" alt="" title="Mărește">`).join("")}</div>` : ""}
-        <div class="ai-bubble">${m.role === "user" ? esc(body).replace(/\n/g, "<br>") : mdLite(body) || (live && i === msgs.length - 1 ? '<span class="ai-dots">…</span>' : "")}</div>${src}
-        ${m.role === "assistant" && (m.stats || m.note) ? `<div class="muted ai-stats">${esc([m.stats, m.note].filter(Boolean).join(" · "))}</div>` : ""}</div>`;
-    }).join("");
-    el.scrollTop = el.scrollHeight;
-  },
-  async send() {
-    const q = this.$("#ai_q"), imgs = [...(this.att || [])];
-    let text = q.value.trim();
-    if ((!text && !imgs.length) || this.busy) return;
-    const model = this.$("#ai_m").value, docs = this.$("#ai_d").value;
-    if (imgs.length && !this.vision.has(model)) return toast(`${model} nu înțelege imagini; alege un model marcat cu 👁.`, true);
-    if (!text) text = "Ce vezi în această imagine? Descrie-o în detaliu.";
-    this.chat = this.chat || { id: "", title: text.slice(0, 60), model, docs, messages: [] };
-    this.chat.model = model; this.chat.docs = docs;
-    this.chat.messages.push({ role: "user", content: text, ...(imgs.length ? { images: imgs } : {}) });
-    this.att = []; this.drawAtt();
-    const ans = { role: "assistant", content: "", thinking: "" };
-    let gotDone = false;
-    this.chat.messages.push(ans);
-    q.value = ""; this.busy = true; this.$("#ai_send").disabled = true; this.$("#ai_stop").disabled = false;
-    this.drawMsgs(true);
-    this.abort = new AbortController();
-    const t0 = Date.now();
-    try {
-      const r = await fetch("/api/ai/chat", { method: "POST", signal: this.abort.signal, headers: { "X-SM-Request": "1", "Content-Type": "application/json" },
-        body: JSON.stringify({ model, docs, think: this.$("#ai_th").checked, messages: this.chat.messages.slice(0, -1).map((m) => ({ role: m.role, content: m.content, ...(m.images ? { images: m.images } : {}) })) }) });
-      if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.detail || `Eroare ${r.status}`); }
-      const rd = r.body.getReader(), dec = new TextDecoder();
-      let buf = "", last = 0;
-      for (;;) {
-        const { value, done } = await rd.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        let nl;
-        while ((nl = buf.indexOf("\n")) >= 0) {
-          const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
-          if (!line) continue;
-          let j; try { j = JSON.parse(line); } catch { continue; }
-          if (j.error) throw new Error(j.error);
-          if (j.sources) ans.sources = j.sources;
-          if (j.message) { ans.content += j.message.content || ""; ans.thinking += j.message.thinking || ""; }
-          if (j.trimmed) ans.note = `${j.trimmed} mesaje mai vechi din conversație nu au mai încăput în memoria modelului.`;
-          if (j.done) {
-            gotDone = true;
-            const tps = j.eval_count && j.eval_duration ? (j.eval_count / (j.eval_duration / 1e9)).toFixed(1) : null;
-            ans.stats = `${model} · ${((Date.now() - t0) / 1000).toFixed(1)} s${tps ? ` · ${tps} token/s` : ""}`;
-            if (j.done_reason === "length") ans.content += "\n\n⚠ _Răspuns întrerupt: s-a umplut memoria de lucru a modelului (contextul). Începe o conversație nouă sau oprește „gândire”._";
-          }
-        }
-        if (Date.now() - last > 80) { this.drawMsgs(true); last = Date.now(); }
-      }
-      if (!gotDone) throw new Error("Răspunsul s-a întrerupt înainte de final.");
-      const visible = ans.content.replace(/^\s*<think>[\s\S]*?(<\/think>|$)/, "").trim();
-      if (!visible) ans.content += ans.thinking || /<think>/.test(ans.content)
-        ? "⚠ _Modelul a folosit tot spațiul pentru raționament și n-a mai scris răspunsul. Reîncearcă fără „gândire” sau într-o conversație nouă._"
-        : "⚠ _Modelul n-a returnat niciun text. Reîncearcă; dacă se repetă, vezi jurnalul Ollama._";
-    } catch (e) {
-      if (e.name === "AbortError") ans.content += "\n\n_(oprit)_"; else ans.content += (ans.content ? "\n\n" : "") + "⚠ " + e.message;
-    }
-    this.busy = false;
-    const send = this.$("#ai_send"); if (send) { send.disabled = false; this.$("#ai_stop").disabled = true; }
-    this.drawMsgs();
-    try { const saved = await post("/api/ai/chats", { chat: this.chat }); this.chat.id = saved.id; this.chats = await api("/api/ai/chats"); this.drawChats(); } catch {}
   },
   // ---------------------------------------------------------------- MODELE
   async renderModels() {
@@ -2761,96 +2612,6 @@ apps.ai = {
     if (!n) return toast("Scrie numele modelului.", true);
     try { await post("/api/ai/models", { action: "pull", name: n }); toast(`Se descarcă ${n}…`); this.pulling = true; this.sugDone = false; this.loadModels(); } catch (e) { toast(e.message, true); }
   },
-  // ---------------------------------------------------------------- DOCUMENTE
-  async renderDocs() {
-    if (this.needRun()) return;
-    this.$("#body").innerHTML = `<div style="overflow:auto"><div class="notice info" style="margin-bottom:10px">Alege dosare de pe server; panoul citește textul din PDF, Word (.docx), .txt, .md, .csv, .html, îl indexează cu modelul <b>${esc(this.st.embed_model)}</b> și apoi poți pune întrebări pe ele în Chat (alegi colecția din lista „fără documente”). ${this.st.ocr_model ? `PDF-urile scanate și imaginile (.jpg, .png, .tif) sunt citite pagină cu pagină cu modelul <b>${esc(this.st.ocr_model)}</b> (durează câteva secunde pe pagină; textul citit se păstrează, nu se citește din nou).` : "Documentele scanate (fără text) sunt sărite; citirea lor se pornește din Ollama → Setări."} Totul rămâne pe server.</div>
-      <div class="toolbar"><button class="primary" data-newcol>Colecție nouă</button></div><div id="ai_cols"><div class="empty">Se încarcă…</div></div></div>`;
-    this.dSig = null;   // pagina e nouă: lista trebuie desenată din nou chiar dacă nu s-a schimbat
-    await this.loadDocs();
-    clearInterval(this.timer); this.timer = setInterval(() => this.loadDocs(), 2000);
-  },
-  progHtml(j) {
-    if (!j.running) return "";
-    const total = j.total || 0, pct = j.pct || 0;
-    const overall = total ? ((j.done + pct / 100) / total) * 100 : 2;
-    const age = j.step_age || 0, g = j.gpu;
-    const dur = age < 60 ? `${age} s` : `${Math.floor(age / 60)} min ${age % 60} s`;
-    return `<div class="ai-prog">
-      <div class="ai-prog-row"><span>Total</span><div class="bar"><div style="width:${overall.toFixed(1)}%"></div></div><b>${Math.floor(overall)}%</b><span class="muted">${j.done}/${total || "?"} fișiere</span></div>
-      ${j.file ? `<div class="ai-prog-row"><span>Fișierul curent</span><div class="bar"><div style="width:${pct}%"></div></div><b>${pct}%</b><span class="muted trunc" title="${esc(j.file)}">${esc(j.file)}</span></div>` : ""}
-      <div class="ai-prog-st"><span class="ai-spin"></span>${esc(j.stage || "se pregătește…")} · <span class="muted">de ${dur}</span>
-        ${g && g.util != null ? ` · <span class="${g.util > 20 ? "ok-t" : "muted"}">placa video ${g.util}%${g.temp != null ? `, ${g.temp} °C` : ""}${g.power != null ? `, ${Math.round(g.power)} W` : ""}</span>` : ""}</div>
-      ${j.preview ? `<div class="ai-prog-pv" title="Ultimul text citit de model">„${esc(j.preview)}…”</div>` : ""}</div>`;
-  },
-  async loadDocs(force) {
-    let cols; try { cols = await api("/api/ai/docs"); } catch (e) { const el = this.$("#ai_cols"); if (el && !this.dSig) el.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
-    if (this.tab !== "docs") return clearInterval(this.timer);
-    const sig = JSON.stringify(cols.map((c) => [c.id, c.name, c.docs, c.chunks, c.skipped, c.indexed, c.auto, c.old_count, c.job?.running, c.job?.done, c.job?.error]));
-    // progresul se actualizează pe loc la fiecare citire, fără să redesenăm lista (și navigatorul de fișiere)
-    for (const c of cols) { const el = this.$(`#pg_${c.id}`); if (el) el.innerHTML = this.progHtml(c.job || {}); }
-    if (!force && sig === this.dSig) return;
-    const wasRunning = (this.dCols || []).filter((c) => c.job?.running).map((c) => c.id);
-    this.dSig = sig; this.dCols = cols;
-    this.$("#ai_cols").innerHTML = cols.map((c) => {
-      const j = c.job || {};
-      return `<div class="box" style="margin-bottom:10px"><h2 style="display:flex;gap:10px;align-items:center">📁 ${esc(c.name)}
-        <span class="muted" style="font-weight:400;font-size:12.5px">${c.docs} documente · ${c.chunks} fragmente${c.skipped ? ` · <a data-skipped="${c.id}" style="cursor:pointer">${c.skipped} sărite</a>` : ""}${c.indexed ? ` · indexat ${new Date(c.indexed * 1000).toLocaleString("ro-RO")}` : ""}</span>
-        <span style="margin-left:auto">${j.running ? `<button class="small" data-colcancel="${c.id}">Oprește</button>` : `<button class="small" data-colidx="${c.id}" title="Doar fișierele noi sau modificate">Actualizează</button><button class="small" data-colfull="${c.id}">Reindexează tot</button>`}
-          <button class="small ${this.open === c.id ? "primary" : ""}" data-colfiles="${c.id}">${this.open === c.id ? "Ascunde fișierele" : "Fișiere"}</button>
-          <button class="small" data-colsearch="${c.id}">Caută…</button><button class="small danger" data-coldel="${c.id}" data-n="${esc(c.name)}" data-managed="${c.managed ? 1 : ""}">Șterge</button></span></h2>
-        <div class="mono" style="font-size:12px">${c.folders.map(esc).join("<br>")}${c.managed ? ' <span class="pill muted" style="font-family:inherit">bibliotecă AI</span>' : ""}</div>
-        <div style="font-size:12.5px;margin-top:4px;display:flex;gap:14px;flex-wrap:wrap"><label title="La 5 minute panoul verifică dosarele; fișierele noi sau modificate (și cele puse prin rețea) se indexează singure"><input type="checkbox" data-colauto="${c.id}" ${c.auto === false ? "" : "checked"}> indexare automată</label>${c.old_count ? `<span class="muted">${c.old_count} ${c.old_count === 1 ? "document marcat" : "documente marcate"} ca versiune veche (nu sunt folosite la răspunsuri)</span>` : ""}</div>
-        <div class="ai-fb" id="fb_${c.id}"></div>
-        <div id="pg_${c.id}">${this.progHtml(j)}</div>
-        ${j.error ? `<div class="notice" style="margin-top:8px">${esc(j.error)}</div>` : ""}</div>`;
-    }).join("") || '<div class="empty">Nicio colecție. Apasă „Colecție nouă”: primești un dosar pe server în care încarci documentele.</div>';
-    if (this.open && cols.some((c) => c.id === this.open)) this.loadFiles(this.open, this.fbState?.folder || 0, this.fbState?.path || "");
-    // după o indexare terminată, actualizăm și starea fișierelor din navigator
-    void wasRunning;
-  },
-  async loadFiles(cid, folder = 0, path = "") {
-    const el = this.$("#fb_" + cid); if (!el) return;
-    let d; try { d = await api(`/api/ai/docs/files?id=${cid}&folder=${folder}&path=${encodeURIComponent(path)}`); } catch (e) { el.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
-    this.fbState = { cid, folder, path, managed: d.managed };
-    const parts = d.path ? d.path.split("/") : [];
-    const st = { ok: (x) => `<span class="pill ok" title="${x.chunks} fragmente">indexat</span>`, pending: () => '<span class="pill warn">de indexat</span>',
-      skipped: (x) => `<span class="pill muted" title="${esc(x.note || "")}">sărit</span>`, ignored: () => '<span class="muted" style="font-size:12px">ignorat (alt tip)</span>' };
-    const pend = d.items.filter((x) => x.status === "pending").length;
-    el.innerHTML = `<div class="ai-fbin">
-      <div class="toolbar" style="margin:0 0 6px;flex-wrap:wrap">
-        ${d.folders.length > 1 ? `<select data-fbfolder>${d.folders.map((f, i) => `<option value="${i}" ${i === d.folder ? "selected" : ""}>${esc(f)}</option>`).join("")}</select>` : ""}
-        <span class="crumbs"><a data-fbgo="">📁 ${esc(d.folders[d.folder].split(/[\\/]/).pop())}</a>${parts.map((p, i) => ` / <a data-fbgo="${esc(parts.slice(0, i + 1).join("/"))}">${esc(p)}</a>`).join("")}</span>
-        <span style="margin-left:auto;display:flex;gap:6px">${pend && !(this.dCols || []).find((c) => c.id === cid)?.job?.running ? `<button class="small primary" data-colidx="${cid}">Indexează ${pend} ${pend === 1 ? "fișier nou" : "fișiere noi"}</button>` : ""}
-        <button class="small" data-fbmkdir>Dosar nou</button><label class="btn small primary" style="cursor:pointer">Încarcă fișiere<input type="file" multiple data-fbup hidden accept="${d.ext.join(",")}"></label></span></div>
-      <div class="ai-drop" data-fbdrop>${d.items.length ? `<table class="tbl"><tbody>${d.items.map((x) => `<tr>
-          <td>${x.dir ? `<a data-fbgo="${esc((d.path ? d.path + "/" : "") + x.name)}" style="cursor:pointer">📁 <b>${esc(x.name)}</b></a>` : esc(x.name)}</td>
-          <td class="muted" style="width:90px">${x.dir ? "" : bytes(x.size)}</td><td class="muted mono" style="width:150px;font-size:12px">${new Date(x.mtime * 1000).toLocaleString("ro-RO", { dateStyle: "short", timeStyle: "short" })}</td>
-          <td style="width:130px">${x.dir ? "" : (st[x.status] || (() => ""))(x)}${x.old ? ' <span class="pill bad" title="Nu e folosit la răspunsuri">versiune veche</span>' : ""}</td>
-          <td style="width:120px">${x.dir || x.status === "ignored" ? "" : `<button class="small" data-fbold="${esc((d.path ? d.path + "/" : "") + x.name)}" data-v="${x.old ? "" : 1}" title="${x.old ? "Folosește din nou acest document la răspunsuri" : "Documentul a fost înlocuit de o versiune nouă: păstrează-l, dar nu-l mai folosi la răspunsuri"}">${x.old ? "Fă-l curent" : "Versiune veche"}</button>`}</td>
-          <td class="actions" style="width:70px">${d.managed ? `<button class="small danger" data-fbrm="${esc((d.path ? d.path + "/" : "") + x.name)}" data-dir="${x.dir ? 1 : ""}">Șterge</button>` : ""}</td></tr>`).join("")}</tbody></table>`
-        : '<div class="empty" style="padding:22px">Dosar gol. Trage fișierele aici sau apasă „Încarcă fișiere”.</div>'}</div>
-      <div class="hint" style="margin-top:4px">Se acceptă: ${esc(d.ext.join(" "))} · până la 200 MB pe fișier · poți trage fișierele direct în listă.${d.managed ? "" : " Dosar existent: fișierele se șterg din aplicația Fișiere."}</div></div>`;
-    const up = el.querySelector("[data-fbup]");
-    up.addEventListener("change", () => { this.uploadFiles(cid, [...up.files]); up.value = ""; });
-    const drop = el.querySelector("[data-fbdrop]");
-    drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
-    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
-    drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); this.uploadFiles(cid, [...e.dataTransfer.files]); });
-    el.querySelector("[data-fbfolder]")?.addEventListener("change", (e) => this.loadFiles(cid, +e.target.value, ""));
-  },
-  async uploadFiles(cid, list) {
-    if (!list.length) return;
-    const { folder, path } = this.fbState;
-    let ok = 0;
-    for (const [i, f] of list.entries()) {
-      toast(`Se încarcă ${f.name} (${i + 1}/${list.length})…`);
-      const fd = new FormData(); fd.append("id", cid); fd.append("folder", folder); fd.append("path", path); fd.append("file", f);
-      try { await api("/api/ai/docs/upload", { method: "POST", body: fd }); ok++; } catch (e) { toast(e.message, true); }
-    }
-    if (ok) { toast(`${ok} fișiere încărcate; indexarea a pornit.`); try { await post("/api/ai/docs", { action: "index", id: cid }); } catch {} }
-    this.loadFiles(cid, folder, path); this.loadDocs(true);
-  },
   // ---------------------------------------------------------------- ACCES DIN REȚEA
   async renderLan() {
     await this.load();
@@ -2907,12 +2668,10 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
         <div class="form-row"><label>Dosar modele</label><input id="ai_md" class="mono" value="${esc(s.cfg.models_dir)}" style="width:340px"></div>
         <div class="form-row"><label>Păstrare în placă</label><div><input id="ai_ka" value="${esc(s.cfg.keep_alive)}" style="width:80px"> <span class="muted">după ultima folosire (ex. 5m, 30m, 2h; -1 = mereu)</span></div></div>
         <div class="form-row"><label>Context</label><div><select id="ai_cx">${[4096, 8192, 16384, 32768].map((v) => `<option ${+s.cfg.context === v ? "selected" : ""}>${v}</option>`).join("")}</select> <span class="muted">tokeni (cât text „ține minte” o conversație; mai mult = mai multă memorie video)</span></div></div>
-        <div class="form-row"><label>Model pentru documente</label><input id="ai_em" value="${esc(s.cfg.embed_model)}" style="width:200px"></div>
-        <div class="form-row"><label>Model pentru citirea scanărilor</label><input id="ai_om" value="${esc(s.cfg.ocr_model || "")}" placeholder="gol = oprit" style="width:200px"> <span class="muted" style="font-size:12px">un model care înțelege imagini (👁), ex. qwen3-vl:8b; citește PDF-urile scanate și imaginile din Documente</span></div>
         <div class="form-row"><label>Jurnal detaliat</label><label><input type="checkbox" id="ai_dbg" ${s.cfg.debug ? "checked" : ""}> scrie în jurnal și detaliile de diagnostic (ex. de ce nu e găsită placa video); oprește-l după ce afli cauza</label></div>
         <div class="toolbar"><button class="primary" id="ai_save">Salvează</button><span class="muted">Ollama repornește singur dacă schimbi dosarul, păstrarea, contextul sau jurnalul detaliat.</span></div></div></div>`;
     this.$("#ai_save").addEventListener("click", async () => {
-      const values = { models_dir: this.$("#ai_md").value.trim(), keep_alive: this.$("#ai_ka").value.trim(), context: +this.$("#ai_cx").value, embed_model: this.$("#ai_em").value.trim(), ocr_model: this.$("#ai_om").value.trim(), debug: this.$("#ai_dbg").checked };
+      const values = { models_dir: this.$("#ai_md").value.trim(), keep_alive: this.$("#ai_ka").value.trim(), context: +this.$("#ai_cx").value, debug: this.$("#ai_dbg").checked };
       try { await act(() => post("/api/ai", { action: "settings", values }), "Setări salvate."); } catch {}
       this.renderSrv();
     });
@@ -2946,18 +2705,6 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
     const t = (sel) => e.target.closest(sel);
     if (t("[data-tab-go]")) return this.switchTab(t("[data-tab-go]").dataset.tabGo);
     if (t("[data-copy]")) { navigator.clipboard?.writeText(t("[data-copy]").dataset.copy); return toast("Copiat."); }
-    if (t("[data-cite]") || t("[data-src]")) {
-      const el = t("[data-src]"); let m, s;
-      if (el) { const [i, j] = el.dataset.src.split(":").map(Number); s = this.chat.messages[i].sources[j]; }
-      else { const msg = t("[data-cite]").closest(".ai-msg"); const idx = [...msg.parentNode.children].indexOf(msg); m = this.chat.messages[idx]; s = m?.sources?.[+t("[data-cite]").dataset.cite - 1]; }
-      if (s) infoBox(`${s.name}${s.page ? `, pagina ${s.page}` : ""}${s.article ? `, ${s.article}` : ""}`, `<div class="mono muted" style="font-size:12px;margin-bottom:6px">${esc(s.file)}</div><div style="white-space:pre-wrap;max-height:60vh;overflow:auto">${esc(s.text)}</div>`);
-      return;
-    }
-    if (t("[data-unatt]")) { const h = t("[data-unatt]").dataset.unatt; this.att = this.att.filter((x) => x !== h); return this.drawAtt(); }
-    if (t("[data-imgview]")) { const h = t("[data-imgview]").dataset.imgview; const mm = modal("Imagine", `<img src="/api/ai/chat/image/${h}" alt="" style="max-width:100%;max-height:75vh;display:block;margin:auto">`, `<button data-x="no">Închide</button>`, "wide"); mm.querySelector("[data-x]").addEventListener("click", () => mm.remove()); return; }
-    if (t("[data-newchat]")) { this.chat = null; this.drawChats(); this.drawMsgs(); return this.$("#ai_q")?.focus(); }
-    if (t("[data-delchat]")) { e.stopPropagation(); const id = t("[data-delchat]").dataset.delchat; try { await post("/api/ai/chats", { action: "delete", id }); } catch {} if (this.chat?.id === id) this.chat = null; this.chats = this.chats.filter((c) => c.id !== id); this.drawChats(); return this.drawMsgs(); }
-    if (t("[data-chat]")) { this.chat = JSON.parse(JSON.stringify(this.chats.find((c) => c.id === t("[data-chat]").dataset.chat))); this.drawChats(); this.drawMsgs(); if (this.$("#ai_m") && this.chat.model) this.$("#ai_m").value = this.chat.model; if (this.$("#ai_d")) this.$("#ai_d").value = this.chat.docs || ""; return; }
     if (t("[data-libtags]")) return this.libTags(t("[data-libtags]").dataset.libtags);
     if (t("[data-pullsug]") && !t(".modal")) return this.pull(t("[data-pullsug]").dataset.pullsug);
     if (t("[data-cancelpull]")) { await post("/api/ai/models", { action: "cancel", name: t("[data-cancelpull]").dataset.cancelpull }).catch(() => {}); return; }
@@ -2966,79 +2713,6 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
     }
     if (t("[data-mdef]")) { const n = t("[data-mdef]").dataset.mdef; try { await act(() => post("/api/ai", { action: "settings", values: { default_model: n } }), `${n} e modelul implicit.`); } catch {} await this.load(); this.mSig = null; return this.loadModels(); }
     if (t("[data-mdel]")) { const n = t("[data-mdel]").dataset.mdel; if (!(await confirmBox(`Ștergi modelul <b>${esc(n)}</b> de pe disc?`, "Șterge"))) return; try { await act(() => post("/api/ai/models", { action: "delete", name: n }), "Model șters."); } catch {} this.mSig = null; return this.loadModels(); }
-    if (t("[data-newcol]")) {
-      const m = modal("Colecție nouă de documente", `<div class="form-row"><label>Nume</label><input id="nc_n" placeholder="ex. Legislație cadastru"></div>
-        <div class="form-row"><label>Documentele</label><div>
-          <label><input type="radio" name="nc_k" value="new" checked> într-un dosar nou pe server, în care le încarc eu (bibliotecă AI)</label><br>
-          <label><input type="radio" name="nc_k" value="old"> din dosare care există deja pe server</label></div></div>
-        <div class="form-row" id="nc_fr" style="display:none"><label>Dosare (unul pe rând)</label><textarea id="nc_f" rows="3" class="mono" placeholder="D:\\Lucrari\\2026"></textarea></div>
-        <div class="hint" id="nc_h">După creare se deschide dosarul colecției: creezi subdosare și încarci fișierele, iar indexarea pornește singură.</div>`,
-        `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Creează</button>`);
-      m.addEventListener("change", () => { const old = m.querySelector("[name=nc_k]:checked").value === "old"; $("#nc_fr", m).style.display = old ? "" : "none";
-        $("#nc_h", m).textContent = old ? "Doar dosare din locațiile permise ale aplicației Fișiere. Prima indexare pornește imediat." : "După creare se deschide dosarul colecției: creezi subdosare și încarci fișierele, iar indexarea pornește singură."; });
-      m.addEventListener("click", async (ev) => {
-        const x = ev.target.dataset.x; if (!x) return; if (x === "no") return m.remove();
-        const old = m.querySelector("[name=nc_k]:checked").value === "old";
-        const folders = old ? $("#nc_f", m).value.split("\n").map((v) => v.trim()).filter(Boolean) : [];
-        if (old && !folders.length) return toast("Scrie cel puțin un dosar.", true);
-        try { const r = await act(() => post("/api/ai/docs", { action: "create", name: $("#nc_n", m).value, folders }), "Colecție creată."); m.remove(); this.open = r.id; this.fbState = null; this.loadDocs(true); } catch {}
-      });
-      setTimeout(() => $("#nc_n", m)?.focus(), 50);
-      return;
-    }
-    for (const [attr, action, extra] of [["data-colidx", "index", {}], ["data-colfull", "index", { full: true }], ["data-colcancel", "cancel", {}]]) {
-      if (t(`[${attr}]`)) { try { await act(() => post("/api/ai/docs", { action, id: t(`[${attr}]`).getAttribute(attr), ...extra })); } catch {} return this.loadDocs(); }
-    }
-    if (t("[data-colfiles]")) { const id = t("[data-colfiles]").dataset.colfiles; this.open = this.open === id ? null : id; this.fbState = null; return this.loadDocs(true); }
-    if (t("[data-fbgo]") && this.fbState) return this.loadFiles(this.fbState.cid, this.fbState.folder, t("[data-fbgo]").dataset.fbgo);
-    if (t("[data-fbmkdir]") && this.fbState) {
-      const v = await new Promise((res) => { const m = modal("Dosar nou", `<div class="form-row"><label>Nume</label><input id="md_n" placeholder="ex. Legislație"></div>`, `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Creează</button>`);
-        m.addEventListener("click", (ev) => { const x = ev.target.dataset.x; if (!x) return; const n = $("#md_n", m).value.trim(); m.remove(); res(x === "yes" ? n : null); });
-        m.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { const n = $("#md_n", m).value.trim(); m.remove(); res(n); } }); setTimeout(() => $("#md_n", m)?.focus(), 50); });
-      if (!v) return;
-      const { cid, folder, path } = this.fbState;
-      try { await act(() => post("/api/ai/docs", { action: "mkdir", id: cid, folder, path, name: v })); } catch {}
-      return this.loadFiles(cid, folder, path);
-    }
-    if (t("[data-fbold]") && this.fbState) {
-      const b = t("[data-fbold]"), { cid, folder, path } = this.fbState;
-      try { await act(() => post("/api/ai/docs", { action: "old", id: cid, folder, path: b.dataset.fbold, old: !!b.dataset.v }),
-        b.dataset.v ? "Marcat ca versiune veche: nu mai e folosit la răspunsuri." : "Documentul e din nou folosit la răspunsuri."); } catch {}
-      return this.loadFiles(cid, folder, path);
-    }
-    if (t("[data-colauto]")) {
-      const b = t("[data-colauto]");
-      try { await act(() => post("/api/ai/docs", { action: "auto", id: b.dataset.colauto, on: b.checked }),
-        b.checked ? "Fișierele noi din dosar se indexează singure." : "Indexarea automată e oprită pentru colecție."); } catch {}
-      return this.loadDocs(true);
-    }
-    if (t("[data-fbrm]") && this.fbState) {
-      const b = t("[data-fbrm]"), rel = b.dataset.fbrm, { cid, folder, path } = this.fbState;
-      if (!(await confirmBox(`Ștergi ${b.dataset.dir ? "dosarul" : "fișierul"} <b>${esc(rel.split("/").pop())}</b>${b.dataset.dir ? " cu tot ce conține" : ""}? Nu se poate anula.`, "Șterge"))) return;
-      try { await act(() => post("/api/ai/docs", { action: "rm", id: cid, folder, path: rel }), "Șters."); await post("/api/ai/docs", { action: "index", id: cid }).catch(() => {}); } catch {}
-      return this.loadFiles(cid, folder, path);
-    }
-    if (t("[data-coldel]")) {
-      const b = t("[data-coldel]");
-      const res = await new Promise((done) => {
-        const m = modal("Confirmare", `<p style="margin:0">Ștergi colecția <b>${esc(b.dataset.n)}</b>?${b.dataset.managed ? '<br><br><label><input type="checkbox" id="cd_wf"> șterge și dosarul ei din biblioteca AI, cu toate fișierele încărcate</label>' : " Se șterge doar indexul; documentele rămân neatinse."}</p>`,
-          `<button data-x="no">Anulează</button><button class="danger" data-x="yes">Șterge</button>`);
-        m.addEventListener("click", (e) => { const x = e.target.dataset.x; if (!x) return; const wf = !!m.querySelector("#cd_wf")?.checked; m.remove(); done(x === "yes" ? { wf } : null); });
-      });
-      if (!res) return;
-      const wf = res.wf;
-      try { await act(() => post("/api/ai/docs", { action: "delete", id: b.dataset.coldel, with_files: wf }), "Colecție ștearsă."); } catch {} if (this.open === b.dataset.coldel) this.open = null; return this.loadDocs(true);
-    }
-    if (t("[data-skipped]")) { const r = await post("/api/ai/docs", { action: "skipped", id: t("[data-skipped]").dataset.skipped }).catch(() => []); infoBox("Fișiere sărite", `<table class="tbl"><tbody>${r.map((x) => `<tr><td class="mono" style="font-size:12px">${esc(x.file)}</td><td class="muted">${esc(x.note)}</td></tr>`).join("")}</tbody></table>`); return; }
-    if (t("[data-colsearch]")) {
-      const id = t("[data-colsearch]").dataset.colsearch;
-      const m = modal("Caută în documente", `<div class="toolbar" style="margin:0"><input id="cs_q" style="flex:1" placeholder="ce cauți: în cuvintele tale, sau exact (ex. art. 32, HG 1112)"><button class="primary" id="cs_go">Caută</button></div>
-        <label class="muted" style="font-size:12.5px"><input type="checkbox" id="cs_old"> include și versiunile vechi</label><div id="cs_r" style="max-height:60vh;overflow:auto;margin-top:8px"></div>`, `<button data-x="no">Închide</button>`, "share-ed");
-      const go = async () => { $("#cs_r", m).innerHTML = '<span class="muted">Se caută…</span>'; try { const r = await post("/api/ai/docs", { action: "search", id, q: $("#cs_q", m).value, include_old: $("#cs_old", m).checked }); $("#cs_r", m).innerHTML = r.map((x) => `<div class="box" style="margin-bottom:6px"><b>${esc(x.name)}</b>${x.page ? ` p.${x.page}` : ""}${x.article ? ` · <b>${esc(x.article)}</b>` : ""} <span class="muted">sens ${(x.score * 100).toFixed(0)}%${x.kw ? " · cuvinte potrivite" : ""}</span><div style="font-size:12.5px;white-space:pre-wrap">${esc(x.text.slice(0, 600))}${x.text.length > 600 ? "…" : ""}</div></div>`).join(""); } catch (err) { $("#cs_r", m).innerHTML = `<div class="notice">${esc(err.message)}</div>`; } };
-      $("#cs_go", m).addEventListener("click", go); $("#cs_q", m).addEventListener("keydown", (ev) => ev.key === "Enter" && go());
-      m.addEventListener("click", (ev) => ev.target.dataset.x === "no" && m.remove()); $("#cs_q", m).focus();
-      return;
-    }
     if (t("[data-newkey]")) {
       const v = await new Promise((res) => { const m = modal("Cheie API nouă", `<div class="form-row"><label>Pentru</label><input id="nk_n" placeholder="ex. PC birou, Open WebUI"></div>`, `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Creează</button>`);
         m.addEventListener("click", (ev) => { const x = ev.target.dataset.x; if (!x) return; const n = $("#nk_n", m).value; m.remove(); res(x === "yes" ? n : null); }); setTimeout(() => $("#nk_n", m)?.focus(), 50); });

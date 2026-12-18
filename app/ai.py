@@ -24,7 +24,6 @@ from pathlib import Path
 from .config import CONFIG, DATA_DIR, IS_WINDOWS, save_config
 
 AI_DIR = DATA_DIR / "ai"
-CHATS_DIR = AI_DIR / "chats"
 OLLAMA = "http://127.0.0.1:11434"
 TASK = "ServerManager-Ollama"
 GH_LATEST = "https://api.github.com/repos/ollama/ollama/releases/latest"
@@ -512,138 +511,6 @@ def show(name: str) -> dict:
             "capabilities": d.get("capabilities", []), "license": (d.get("license") or "")[:600]}
 
 
-# ================================================================== chat
-def chat_stream(body: dict, extra_first: dict | None = None):
-    """Generator NDJSON: trimite mai departe răspunsul lui Ollama, linie cu linie."""
-    if extra_first:
-        yield json.dumps(extra_first, ensure_ascii=False) + "\n"
-    for attempt in (1, 2):
-        try:
-            done = False
-            with _req("/api/chat", body, timeout=600) as r:
-                for line in r:
-                    t = line.decode("utf-8", "replace")
-                    if '"done":true' in t.replace(" ", ""):
-                        done = True
-                    yield t
-            if not done:
-                yield json.dumps({"error": "Ollama a închis răspunsul înainte de final (posibil lipsă de memorie pe placa "
-                                           "video sau model oprit). Detalii în AI → Ollama → jurnal."}, ensure_ascii=False) + "\n"
-            return
-        except urllib.error.HTTPError as e:
-            try:
-                msg = json.loads(e.read()).get("error")
-            except Exception:
-                msg = str(e)
-            if attempt == 1 and "think" in body and "think" in (msg or "").lower():
-                body = {k: v for k, v in body.items() if k != "think"}     # modelul nu știe „gândire”: reîncercăm fără
-                continue
-            yield json.dumps({"error": msg or str(e)}, ensure_ascii=False) + "\n"
-            return
-        except Exception as e:  # noqa: BLE001
-            yield json.dumps({"error": "Ollama nu răspunde: " + str(e)[:200]}, ensure_ascii=False) + "\n"
-            return
-
-
-# ------------------------------------------------------------------ imagini în chat
-_IMG_RE = re.compile(r"[0-9a-f]{64}")
-MAX_IMG = 15 * 1024 * 1024
-
-
-def _img_dir(user: str) -> Path:
-    d = CHATS_DIR / "img" / re.sub(r"[^A-Za-z0-9._-]", "_", user)
-    d.mkdir(parents=True, exist_ok=True)
-    return d
-
-
-def _img_kind(b: bytes) -> str:
-    if b[:3] == b"\xff\xd8\xff":
-        return "jpg"
-    if b[:8] == b"\x89PNG\r\n\x1a\n":
-        return "png"
-    return ""
-
-
-def image_save(user: str, data: bytes) -> str:
-    if not data or len(data) > MAX_IMG:
-        raise RuntimeError("Imaginea lipsește sau e prea mare (maxim 15 MB).")
-    kind = _img_kind(data)
-    if not kind:
-        raise RuntimeError("Sunt acceptate doar imagini JPEG sau PNG.")
-    h = hashlib.sha256(data).hexdigest()
-    p = _img_dir(user) / f"{h}.{kind}"
-    if not p.exists():
-        tmp = p.with_suffix(".tmp")
-        tmp.write_bytes(data)
-        tmp.replace(p)
-    return h
-
-
-def image_path(user: str, h: str) -> Path:
-    if not _IMG_RE.fullmatch(h or ""):
-        raise RuntimeError("Imagine invalidă.")
-    for ext in ("jpg", "png"):
-        p = _img_dir(user) / f"{h}.{ext}"
-        if p.exists():
-            return p
-    raise RuntimeError("Imaginea nu mai există.")
-
-
-def image_b64(user: str, h: str) -> str:
-    import base64
-    return base64.b64encode(image_path(user, h).read_bytes()).decode()
-
-
-def _img_gc(user: str):
-    """Șterge imaginile care nu mai apar în nicio conversație (cele mai vechi de o zi)."""
-    used = {h for c in chats(user) for m in c.get("messages", []) for h in (m.get("images") or [])}
-    now = time.time()
-    for p in _img_dir(user).iterdir():
-        if p.stem not in used and now - p.stat().st_mtime > 86400:
-            try:
-                p.unlink()
-            except OSError:
-                pass
-
-
-def _chat_file(user: str) -> Path:
-    CHATS_DIR.mkdir(parents=True, exist_ok=True)
-    return CHATS_DIR / (re.sub(r"[^A-Za-z0-9._-]", "_", user) + ".json")
-
-
-def chats(user: str) -> list:
-    try:
-        return json.loads(_chat_file(user).read_text(encoding="utf-8"))
-    except Exception:
-        return []
-
-
-def save_chat(user: str, chat: dict) -> dict:
-    lst = chats(user)
-    cid = str(chat.get("id") or "")
-    if not re.fullmatch(r"[a-z0-9]{8,16}", cid):
-        cid = secrets.token_hex(6)
-    msgs = [{"role": m.get("role"), "content": str(m.get("content", ""))[:200000], **({"sources": m["sources"]} if m.get("sources") else {}),
-             **({"images": [h for h in m["images"] if isinstance(h, str) and _IMG_RE.fullmatch(h)][:10]} if m.get("images") else {})}
-            for m in (chat.get("messages") or [])[-200:] if m.get("role") in ("user", "assistant", "system")]
-    item = {"id": cid, "title": str(chat.get("title") or (msgs[0]["content"][:60] if msgs else "Conversație"))[:80],
-            "model": str(chat.get("model", ""))[:200], "docs": str(chat.get("docs") or "")[:20], "updated": int(time.time()), "messages": msgs}
-    lst = [x for x in lst if x["id"] != cid]
-    lst.insert(0, item)
-    lst = lst[:100]
-    _chat_file(user).write_text(json.dumps(lst, ensure_ascii=False), encoding="utf-8")
-    return item
-
-
-def delete_chat(user: str, cid: str):
-    lst = [x for x in chats(user) if x["id"] != cid]
-    _chat_file(user).write_text(json.dumps(lst, ensure_ascii=False), encoding="utf-8")
-    try:
-        _img_gc(user)
-    except OSError:
-        pass
-
-
 # ================================================================== acces din rețeaua locală (chei API)
 def _hash(k: str) -> str:
     return hashlib.sha256(k.encode()).hexdigest()
@@ -930,21 +797,3 @@ def start_watch():
     if IS_WINDOWS and not _watch["started"]:
         _watch["started"] = True
         threading.Thread(target=_watch_loop, daemon=True, name="ollama-gpu-watch").start()
-
-
-def fit_history(msgs: list, num_ctx: int, reserve: int) -> tuple[list, int]:
-    """Păstrează mesajele cele mai noi care încap în context (estimare: ~3 caractere pe token), ca modelul să aibă
-    loc și pentru documente, raționament și răspuns. Întoarce (mesaje, câte au fost scoase)."""
-    budget = max(1000, (num_ctx - reserve) * 3)
-    sys_ = [m for m in msgs if m["role"] == "system"]
-    rest = [m for m in msgs if m["role"] != "system"]
-    used = sum(len(m.get("content", "")) for m in sys_) + sum(3000 for m in rest if m.get("images"))
-    keep = []
-    for m in reversed(rest):
-        n = len(m.get("content", "")) + (3000 * len(m.get("images") or []))
-        if keep and used + n > budget:
-            break
-        keep.append(m)
-        used += n
-    keep.reverse()
-    return sys_ + keep, len(rest) - len(keep)
