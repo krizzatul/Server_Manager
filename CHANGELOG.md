@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.38.0
+- eSurvey AI Hub → Actualizare: arată versiunea instalată și pe cea de pe GitHub, cu noutățile dintre ele; butonul „Actualizează la X” apare doar când există o versiune nouă (altfel „Reinstalează”). „Verifică acum” reverifică imediat; altfel verificarea se reîmprospătează la 10 minute.
+- Actualizarea instalează exact commit-ul verificat și afișat.
+
 ## 1.37.0 — 2FA doar la autentificare
 - Codul 2FA se cere doar la autentificare. Operațiile sensibile, inclusiv cele cu impact mare (conturi, actualizări, acces din internet, chei API, instalarea AI Hub), cer doar confirmare; mutarea 2FA pe alt telefon cere parola; schimbarea parolei cere parola actuală.
 - Setări → Acces și securitate → „cere codul 2FA și la operațiile sensibile” pornește din nou codul pentru toate aceste operații.

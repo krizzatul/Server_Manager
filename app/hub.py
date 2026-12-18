@@ -259,6 +259,42 @@ def _check_new_admin(admin: str, password: str):
         raise HubError(f"Dosarul {INSTALL_DIR} există deja și nu e gol; mută-l sau șterge-l înainte de instalare.")
 
 
+_upd = {"t": 0.0, "sha": "", "version": "", "changelog": "", "error": None}
+
+
+def _token() -> str:
+    return CONFIG.get("hub", {}).get("token") or CONFIG.get("update", {}).get("token") or ""
+
+
+def check_update(force: bool = False) -> dict:
+    """Ce versiune e pe GitHub (ramura main) față de cea instalată, cu noutățile dintre ele. Fixează commit-ul văzut,
+    ca actualizarea să instaleze exact ce s-a afișat."""
+    from .updater import _changes_since, newer
+    if force or time.time() - _upd["t"] > 600:
+        try:
+            tok = _token()
+            sha = json.loads(_gh(f"commits/{BRANCH}", tok).decode()).get("sha", "")
+            if not re.fullmatch(r"[0-9a-f]{40}", sha or ""):
+                raise HubError("GitHub nu a returnat commit-ul ramurii.")
+            ver = _gh(f"contents/VERSION?ref={sha}", tok, "application/vnd.github.raw").decode().strip()
+            try:
+                log = _gh(f"contents/CHANGELOG.md?ref={sha}", tok, "application/vnd.github.raw").decode()
+            except HubError:
+                log = ""
+            _upd.update(t=time.time(), sha=sha, version=ver, changelog=log[:20000], error=None)
+        except HubError as e:
+            _upd.update(t=time.time(), error=str(e))
+    d = find_dir()
+    try:
+        cur = (Path(d) / "VERSION").read_text(encoding="utf-8").strip() if d else ""
+    except OSError:
+        cur = ""
+    av = _upd["version"]
+    return {"current": cur, "available": av, "update": bool(av and cur and newer(av, cur)),
+            "changelog": _changes_since(_upd["changelog"], cur) if av and cur else "", "error": _upd["error"],
+            "checked": int(_upd["t"]) or None}
+
+
 def _ps_quote(s: str) -> str:
     return "'" + s.replace("'", "''") + "'"
 
@@ -287,7 +323,7 @@ def install(admin: str, password: str, token: str = "", name: str = "", update: 
     if token:
         CONFIG["hub"] = {**CONFIG.get("hub", {}), "token": token}
         save_config(CONFIG)
-    tok = token or CONFIG.get("hub", {}).get("token") or CONFIG.get("update", {}).get("token") or ""
+    tok = token or _token()
     _inst.update(running=True, step="Descarc eSurvey AI Hub de pe GitHub…", log=[], error=None, done=False, update=update)
 
     def say(line: str):
@@ -295,7 +331,8 @@ def install(admin: str, password: str, token: str = "", name: str = "", update: 
 
     def run():
         try:
-            sha = json.loads(_gh(f"commits/{BRANCH}", tok).decode()).get("sha", "")
+            sha = _upd["sha"] if update and _upd["sha"] and time.time() - _upd["t"] < 3600 else \
+                json.loads(_gh(f"commits/{BRANCH}", tok).decode()).get("sha", "")
             if not re.fullmatch(r"[0-9a-f]{40}", sha or ""):
                 raise HubError("GitHub nu a returnat commit-ul ramurii.")
             z, prefix = _check_zip(_gh(f"zipball/{sha}", tok, timeout=180))
@@ -324,6 +361,7 @@ def install(admin: str, password: str, token: str = "", name: str = "", update: 
             if p.wait() != 0:
                 raise HubError("Scriptul de instalare a eșuat — vezi jurnalul de mai jos.")
             set_dir(str(INSTALL_DIR))
+            _upd["t"] = 0      # versiunea instalată s-a schimbat: verificăm din nou la următoarea afișare
             _inst.update(step="Gata.", done=True)
         except HubError as e:
             _inst["error"] = str(e)

@@ -4069,14 +4069,31 @@ apps.hub = {
         <button class="primary" id="hub_open" ${o.running ? "" : "disabled"}>Deschide în tab nou ↗</button></div>
       ${o.running ? "" : `<div class="notice" style="margin-top:10px">Hub-ul nu răspunde pe portul ${o.port}. Verifică sarcina Windows „eSurveyAIHub” (Sistem → Taskuri) sau rulează din nou <span class="mono">instalare.ps1</span> din dosarul Hub-ului.</div>`}
       <p class="muted" style="margin-top:14px">Conturile, conversațiile și setările AI ale firmei se administrează din Hub, cu conturi separate de cele ale acestui panou. Modelele (Ollama) rămân în AI → Modele. Dosar: <span class="mono">${esc(o.dir)}</span></p>
-      <div class="box" style="margin-top:12px"><h2>Actualizare</h2><div class="toolbar" style="margin:0"><span class="muted">Descarcă ultima versiune din GitHub și reinstalează codul; conturile, conversațiile și documentele rămân. Hub-ul e oprit câteva zeci de secunde.</span>
-        <button id="hub_upd" style="margin-left:auto">Actualizează la ultima versiune</button></div><div id="hub_inst"></div></div>`;
+      <div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Actualizare<button class="small" id="hub_chk" style="margin-left:auto">Verifică acum</button></h2>
+        <div id="hub_av"><span class="muted">Verific versiunea de pe GitHub…</span></div><div id="hub_inst"></div></div>`;
     this.$("#hub_open")?.addEventListener("click", () => this.url() && window.open(this.url(), "_blank", "noopener"));
-    this.$("#hub_upd").addEventListener("click", async () => {
-      const code = await askCode("Actualizezi <b>eSurvey AI Hub</b> la ultima versiune din GitHub. Hub-ul repornește.", { critical: true }); if (!code) return;
-      try { await post("/api/hub/install", { update: true, code }); this.drawInst(await api("/api/hub/install")); } catch (e) { toast(e.message, true); }
+    this.$("#hub_chk").addEventListener("click", () => this.drawAv(true));
+    this.$("#hub_av").addEventListener("click", async (e) => {
+      if (!e.target.closest("#hub_upd")) return;
+      const v = this.av?.available || "ultima versiune";
+      const code = await askCode(`Actualizezi <b>eSurvey AI Hub</b> la <b>${esc(v)}</b>. Hub-ul repornește; conturile și datele rămân.`, { critical: true }); if (!code) return;
+      try { await post("/api/hub/install", { update: true, code }); this.drawInst(await api("/api/hub/install")); } catch (err) { toast(err.message, true); }
     });
+    this.drawAv(false);
     try { const st = await api("/api/hub/install"); if (st.update && (st.running || st.log)) this.drawInst(st); } catch {}
+  },
+  async drawAv(force) {
+    const el = this.$("#hub_av"); if (!el) return;
+    if (force) el.innerHTML = '<span class="muted">Verific versiunea de pe GitHub…</span>';
+    let d; try { d = await api("/api/hub/update" + (force ? "?force=1" : "")); } catch (e) { el.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
+    this.av = d;
+    const el2 = this.$("#hub_av"); if (!el2) return;
+    el2.innerHTML = d.error ? `<div class="notice">${esc(d.error)}</div>`
+      : d.update ? `<div class="notice info" style="margin:0 0 8px">Versiune nouă disponibilă: <b>${esc(d.available)}</b> (instalată: ${esc(d.current)}).</div>
+          ${d.changelog ? `<pre class="chlog">${esc(d.changelog)}</pre>` : ""}
+          <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="hub_upd">Actualizează la ${esc(d.available)}</button></div>`
+      : `<div class="toolbar" style="margin:0"><span class="pill ok">la zi</span><span class="muted">Instalată ${esc(d.current)} · pe GitHub ${esc(d.available || "—")}${d.checked ? ` · verificat la ${new Date(d.checked * 1000).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" })}` : ""}</span>
+          <button class="small" id="hub_upd" style="margin-left:auto" title="Reinstalează aceeași versiune (de exemplu după o problemă)">Reinstalează</button></div>`;
   },
   async showSetup(o) {
     let st; try { st = await api("/api/hub/install"); } catch { st = {}; }

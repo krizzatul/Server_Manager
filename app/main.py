@@ -822,6 +822,11 @@ async def api_hub_dir(request: Request, s=Depends(require_user)):
     return {"ok": True}
 
 
+@app.get("/api/hub/update")
+async def api_hub_update(force: int = 0, s=Depends(require_user)):
+    return await run_in_threadpool(hub.check_update, bool(force))
+
+
 @app.get("/api/hub/install")
 def api_hub_install_state(s=Depends(require_user)):
     return hub.install_state()

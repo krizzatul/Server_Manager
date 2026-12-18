@@ -102,3 +102,18 @@ def test_actualizare_fara_admin(monkeypatch, tmp_path):
     monkeypatch.setattr(hub, "find_dir", lambda: None)
     with pytest.raises(hub.HubError, match="Actualizarea"):
         hub.install("", "", update=True)
+
+
+def test_verificare_versiune(monkeypatch, tmp_path):
+    (tmp_path / "VERSION").write_text("0.2.6")
+    monkeypatch.setattr(hub, "find_dir", lambda: str(tmp_path))
+    log = "# Noutăți\n\n## 0.3.0\n- documente\n\n## 0.2.6\n- vechi\n"
+    def gh(path, tok, accept="", timeout=60):
+        if path.startswith("commits/"):
+            return b'{"sha": "' + b"a" * 40 + b'"}'
+        return b"0.3.0" if "VERSION" in path else log.encode()
+    monkeypatch.setattr(hub, "_gh", gh)
+    d = hub.check_update(force=True)
+    assert d["update"] and d["available"] == "0.3.0" and d["current"] == "0.2.6"
+    assert "documente" in d["changelog"] and "vechi" not in d["changelog"]
+    assert hub._upd["sha"] == "a" * 40
