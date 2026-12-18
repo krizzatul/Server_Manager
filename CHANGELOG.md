@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.33.0 — eSurvey AI Hub în „Aplicații”
+- Pictogramă nouă „eSurvey AI Hub” în dosarul Aplicații, lângă ARK: un clic deschide Hub-ul într-un tab nou (Alt + clic arată fereastra cu starea).
+- Panoul găsește singur Hub-ul (după procesul care rulează, sarcina Windows „eSurveyAIHub” sau dosarul C:\eSurveyAIHub), citește portul din configurarea lui și verifică dacă răspunde. Dacă nu-l găsește, îi poți da dosarul din fereastră.
+- Conturile și conversațiile Hub-ului rămân în Hub, separate de conturile acestui panou.
+
 ## 1.32.0 — AI: răspunsuri mai bune din documente
 - Căutare hibridă: după sens și după cuvintele exacte (numere de articole, „HG 1112”, numere cadastrale), combinate; ce scrii exact nu se mai pierde printre fragmente doar „asemănătoare”.
 - Citare pe articole: la indexare se recunosc articolele actelor normative („Art. 32”, „ARTICOLUL 32”, „Art. 32^1”); sursele arată pagina și articolul, iar modelul e rugat să pomenească articolul. Dacă întrebi de „art. 32”, fragmentele din articolul 32 vin primele. Pentru colecțiile existente apasă o dată „Reindexează tot” (paginile scanate deja citite nu se mai citesc din nou).
