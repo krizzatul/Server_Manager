@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.37.0 — 2FA doar la autentificare
+- Codul 2FA se cere doar la autentificare. Operațiile sensibile, inclusiv cele cu impact mare (conturi, actualizări, acces din internet, chei API, instalarea AI Hub), cer doar confirmare; mutarea 2FA pe alt telefon cere parola; schimbarea parolei cere parola actuală.
+- Setări → Acces și securitate → „cere codul 2FA și la operațiile sensibile” pornește din nou codul pentru toate aceste operații.
+
 ## 1.36.0
 - eSurvey AI Hub → „Actualizează la ultima versiune”: descarcă ultima versiune din GitHub și reinstalează codul; conturile, conversațiile și documentele rămân. Cere codul 2FA.
 

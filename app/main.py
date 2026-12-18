@@ -284,7 +284,7 @@ async def api_revoke(request: Request, s=Depends(require_user)):
 async def api_password(request: Request, s=Depends(require_user)):
     d = await _body(request)
     try:
-        await run_in_threadpool(auth.change_password, s["user"], str(d.get("current", "")), str(d.get("new", "")), str(d.get("code", "")), need_code=True)
+        await run_in_threadpool(auth.change_password, s["user"], str(d.get("current", "")), str(d.get("new", "")), str(d.get("code", "")), need_code=step_up_on())
     except ValueError as e:
         audit(s["user"], "schimbare parolă", str(e), s["ip_now"], ok=False)
         _err(e)
@@ -447,9 +447,10 @@ _code_misses: dict = {}
 
 
 def _need_code(s, d, critical: bool = False):
-    """critical=True: acțiuni rare cu impact mare (conturi, 2FA, parolă, actualizarea panoului, acces/expunere,
-    chei API, conturi Windows). Pentru ele codul 2FA se cere mereu, indiferent de setarea „doar la login”."""
-    ok = auth.verify_code(s["user"], str(d.get("code", ""))) if critical else _code_ok(s, d)
+    """Codul 2FA la operațiile sensibile se cere doar dacă e pornită setarea „cere codul și la operațiile sensibile”
+    (implicit oprită: 2FA doar la autentificare). critical marchează acțiunile cu impact mare (conturi, 2FA,
+    actualizare, acces/expunere, chei API); în interfață ele cer în continuare confirmare."""
+    ok = _code_ok(s, d)
     if not ok:
         audit(s["user"], "setări", "cod 2FA greșit la confirmare", s["ip_now"], ok=False)
         n = _code_misses[s["token"]] = _code_misses.get(s["token"], 0) + 1

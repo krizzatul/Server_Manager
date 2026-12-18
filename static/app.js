@@ -1635,11 +1635,11 @@ apps.securitate = {
         <div class="form-row"><label>Parola actuală</label><input type="password" id="pw_cur" autocomplete="current-password"></div>
         <div class="form-row"><label>Parola nouă</label><input type="password" id="pw_new" autocomplete="new-password"></div>
         <div class="form-row"><label>Repetă parola nouă</label><input type="password" id="pw_new2" autocomplete="new-password"></div>
-        <div class="form-row"><label>Cod 2FA</label><input id="pw_code" inputmode="numeric" maxlength="7"></div>
+        <div class="form-row" ${STEP_UP ? "" : 'style="display:none"'}><label>Cod 2FA</label><input id="pw_code" inputmode="numeric" maxlength="7"></div>
         <div class="form-row"><span></span><div class="hint">Minim 12 caractere. După schimbare, celelalte sesiuni sunt închise automat.</div></div>
         <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="pw_save">Schimbă parola</button></div></div>
       <div class="box" style="max-width:620px;margin-top:16px"><h2>Codul 2FA</h2>
-        <label><input type="checkbox" id="su" ${STEP_UP ? "checked" : ""}> cere codul 2FA și la operațiile sensibile (conturi, discuri, partajări, firewall…), nu doar la autentificare</label>
+        <label><input type="checkbox" id="su" ${STEP_UP ? "checked" : ""}> cere codul 2FA și la operațiile sensibile (conturi, 2FA, actualizări, acces din internet, chei API, discuri, partajări, firewall…), nu doar la autentificare</label>
         <div class="hint" style="margin-top:6px">${STEP_UP ? "Activ: fiecare operație sensibilă cere un cod nou din aplicație." : "Acum codul se cere doar la autentificare; operațiile sensibile cer doar confirmare. Dacă cineva ți-ar fura sesiunea deschisă în browser, ar putea face aceste operații fără cod. Oprirea acestei opțiuni cere întotdeauna codul."}</div></div>
       <div class="notice info" style="margin-top:14px;max-width:620px">Protecții active: blocarea IP-ului și a contului după încercări greșite, închiderea sesiunii după inactivitate și după o durată maximă. Pragurile se schimbă din Setări → Acces și securitate.</div>`;
     this.tss = makeTable([
@@ -1697,12 +1697,20 @@ let STEP_UP = false;   // codul 2FA se cere și la operațiile sensibile? (impli
 // critical: acțiuni rare cu impact mare (conturi, 2FA, actualizarea panoului, acces, chei API) — codul se cere mereu.
 // password: cere și parola contului; atunci rezultatul e {code, password}.
 function askCode(text, opts = {}) {
-  if (!STEP_UP && !opts.critical && !opts.password) return confirmBox(text, "Confirmă").then((ok) => (ok ? "-" : null));
+  if (!STEP_UP && !opts.password) return confirmBox(text, "Confirmă").then((ok) => (ok ? "-" : null));
+  if (!STEP_UP) return new Promise((res) => {     // fără cod 2FA: doar parola (ex. mutarea 2FA pe alt telefon)
+    const m = modal("Confirmă cu parola", `<p style="margin:0 0 12px">${text}</p><div class="form-row"><label>Parola ta</label><input id="cpw" type="password" autocomplete="current-password"></div>`,
+      `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Confirmă</button>`);
+    const pw = $("#cpw", m); pw.focus();
+    const done = (ok) => { m.remove(); res(ok ? { code: "-", password: pw.value } : null); };
+    pw.addEventListener("keydown", (e) => { if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); });
+    m.addEventListener("click", (e) => { const x = e.target.dataset.x; if (x) done(x === "yes"); });
+  });
   return new Promise((res) => {
     const m = modal("Confirmă cu codul 2FA", `<p style="margin:0 0 12px">${text}</p>
       ${opts.password ? '<div class="form-row"><label>Parola ta</label><input id="cpw" type="password" autocomplete="current-password"></div>' : ""}
       <div class="form-row"><label>Cod din aplicație</label><input id="cc" inputmode="numeric" maxlength="7" autocomplete="one-time-code"></div>
-      ${opts.critical && !STEP_UP ? '<p class="muted" style="margin:8px 0 0;font-size:12px">Acțiune cu impact mare: codul 2FA se cere mereu aici.</p>' : ""}`,
+`,
       `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Confirmă</button>`);
     const inp = $("#cc", m), pw = $("#cpw", m); (pw || inp).focus();
     const done = (ok) => { m.remove(); res(!ok ? null : opts.password ? { code: inp.value.trim(), password: pw.value } : inp.value.trim()); };
@@ -2834,7 +2842,7 @@ apps.setari = {
     });
   },
   async moveTotp() {
-    const r0 = await askCode("Mutarea 2FA pe alt telefon cere parola ta și codul de pe telefonul <b>actual</b>.", { critical: true, password: true });
+    const r0 = await askCode(STEP_UP ? "Mutarea 2FA pe alt telefon cere parola ta și codul de pe telefonul <b>actual</b>." : "Mutarea 2FA pe alt telefon cere parola ta.", { critical: true, password: true });
     if (!r0) return;
     let b; try { b = await act(() => post("/api/settings/users/begin", { purpose: "move", code: r0.code, password: r0.password })); } catch { return; }
     const m = modal("Mută 2FA pe alt telefon", `<div class="qr-box"><div class="qr">${b.qr}</div><div>
@@ -4084,7 +4092,7 @@ apps.hub = {
           <div class="form-row"><label>Parolă</label><input id="hub_p" type="password" autocomplete="new-password" style="width:200px"> <span class="muted" style="font-size:12px">minim 12 caractere</span></div>
           <div class="form-row"><label>Repetă parola</label><input id="hub_p2" type="password" autocomplete="new-password" style="width:200px"></div>
           <div class="form-row"><label>Token GitHub</label><input id="hub_t" type="password" autocomplete="off" placeholder="${st.has_token ? "gol = folosesc tokenul existent" : "token cu drept de citire pe repository"}" style="width:300px"></div>
-          <div class="hint">La prima autentificare în Hub îți configurezi 2FA (cod QR). Parola nu se păstrează în panou.${o ? " Dacă administratorul există deja în Hub, contul lui rămâne neschimbat." : ""}</div>
+          <div class="hint">Parola nu se păstrează în panou.${o ? " Dacă administratorul există deja în Hub, contul lui rămâne neschimbat." : ""}</div>
           ${st.python && !/^[A-Za-z]:\\/.test(st.python) ? `<div class="notice" style="margin-top:8px">${esc(st.python)}</div>` : ""}
           <div class="toolbar" style="justify-content:flex-end;margin:8px 0 0"><button class="primary" id="hub_go">${o ? "Instalează din nou" : "Instalează AI Hub"}</button></div></div>
         <div id="hub_inst"></div></div>
