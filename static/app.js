@@ -113,7 +113,7 @@ const ICONS = {
   jurnal: ["#8a97ab", "#566378", `<rect x="16" y="11" width="32" height="42" rx="4" fill="#fff"/><rect x="22" y="20" width="20" height="3.5" rx="1.75" fill="#7b889c"/><rect x="22" y="28" width="20" height="3.5" rx="1.75" fill="#7b889c"/><rect x="22" y="36" width="14" height="3.5" rx="1.75" fill="#7b889c"/>`],
 };
 // pictogramele aplicațiilor sunt imagini (PNG); cele SVG din ICONS rămân doar ca rezervă
-const ICON_IMG = Object.fromEntries(["monitor", "hw", "idrac", "wu", "procese", "servicii", "jurnal", "securitate", "firewall", "trafic", "fisiere", "backup", "site", "bd", "ark", "setari", "taskuri", "conturi", "umbre", "partajari", "discuri", "retea", "gpu", "ai"].map((n) => [n, `/static/icons/app-${n}.png`]));
+const ICON_IMG = Object.fromEntries(["monitor", "hw", "idrac", "wu", "procese", "servicii", "jurnal", "securitate", "firewall", "trafic", "fisiere", "backup", "site", "bd", "ark", "setari", "taskuri", "conturi", "umbre", "partajari", "discuri", "retea", "gpu", "ai", "hub"].map((n) => [n, `/static/icons/app-${n}.png`]));
 function icon(name, cls = "") {
   if (ICON_IMG[name]) return `<img class="${cls} ico" src="${ICON_IMG[name]}" alt="" draggable="false">`;
   const [a, b, g] = ICONS[name];
@@ -344,7 +344,7 @@ const GROUPS = [
   { id: "secur", title: "Securitate și rețea", apps: ["securitate", "firewall", "trafic", "retea", "conturi"] },
   { id: "date", title: "Date", apps: ["fisiere", "discuri", "backup", "umbre", "partajari"] },
   { id: "web", title: "Web", apps: ["site", "bd"] },
-  { id: "aplicatii", title: "Aplicații", apps: ["ark"], folder: true },
+  { id: "aplicatii", title: "Aplicații", apps: ["ark", "hub"], folder: true },
   { id: "ai", title: "AI", apps: ["ai"] },
   { id: "panou", title: "Panou", apps: ["setari"] },
 ];
@@ -384,6 +384,19 @@ async function openArkTab() {
     openApp("ark");   // nu știm adresa: deschidem fereastra ARK, unde se poate alege dosarul managerului
   }
 }
+// La fel pentru eSurvey AI Hub: tabul se deschide în timpul clicului și primește adresa după ce o aflăm.
+async function openHubTab() {
+  const w = window.open("", "_blank");
+  try {
+    const o = await api("/api/hub/overview");
+    if (!o.found || !o.running) throw new Error();
+    const url = `${o.https ? "https" : "http"}://${location.hostname}:${o.port}/`;
+    if (w) { w.opener = null; w.location.replace(url); } else window.open(url, "_blank", "noopener");
+  } catch {
+    w?.close();
+    openApp("hub");   // nu e găsit sau nu rulează: fereastra cu starea explică ce e de făcut
+  }
+}
 let groupEl = null;
 function closeGroup() { groupEl?.remove(); groupEl = null; }
 function openGroup(tile) {
@@ -404,8 +417,10 @@ document.addEventListener("click", (e) => {
   const o = e.target.closest("[data-open]");
   if (o && (o.closest("#icons") || o.closest(".menu") || o.closest(".group-pop"))) {
     closeMenu(); closeGroup();
-    // pictograma ARK deschide direct panoul ARK într-un tab nou (fereastra cu starea rămâne în ARK → „Servere”)
-    if (o.dataset.open === "ark" && !e.altKey) openArkTab(); else openApp(o.dataset.open);
+    // pictogramele ARK și AI Hub deschid direct aplicația într-un tab nou (fereastra cu starea: Alt + clic)
+    if (o.dataset.open === "ark" && !e.altKey) openArkTab();
+    else if (o.dataset.open === "hub" && !e.altKey) openHubTab();
+    else openApp(o.dataset.open);
     return;
   }
   if (groupEl && !e.target.closest(".group-pop")) closeGroup();
@@ -4349,6 +4364,39 @@ apps.ark = {
       ${!m ? `<div class="notice" style="margin-top:10px">Managerul ARK nu rulează, deci restarturile programate, backup-urile automate și repornirea după crash nu funcționează. Pornește-l din dosarul <span class="mono">${esc(o.dir)}</span> sau din sarcina Windows „ARK Ascended Manager”.</div>` : ""}
       <div class="ark-grid">${cards || '<div class="empty">Niciun server ARK configurat.</div>'}</div>
       <p class="muted" style="margin-top:14px">Pornirea, oprirea și setările serverelor se fac din ARK Manager, care salvează lumea înainte de oprire. Aici vezi doar starea. Dosar: <span class="mono">${esc(o.dir)}</span></p>`;
+  },
+};
+
+apps.hub = {
+  title: "eSurvey AI Hub", icon: "hub", w: 760, h: 460, every: 10000,
+  tick() { return this.refresh(); },
+  init() {
+    this.root.innerHTML = `<div class="content" id="body"></div>`;
+    this.refresh();
+  },
+  url() { const o = this.ov; return o?.found ? `${o.https ? "https" : "http"}://${location.hostname}:${o.port}/` : null; },
+  async refresh() {
+    this.ov = await api("/api/hub/overview");
+    if (!this.ov.found) return this.showSetup();
+    const o = this.ov;
+    this.$("#body").innerHTML = `<div class="site-head"><div class="globe">${icon("hub")}</div>
+        <div class="sh-main"><b style="font-size:16px">eSurvey AI Hub</b>${o.version ? ` <span class="muted">${esc(o.version)}</span>` : ""}
+          <div class="muted">${o.running ? '<span class="pill ok">rulează</span>' : '<span class="pill bad">nu răspunde</span>'} · portul ${o.port}${o.https ? " (HTTPS)" : ""} · doar rețeaua locală</div></div>
+        <button class="primary" id="hub_open" ${o.running ? "" : "disabled"}>Deschide în tab nou ↗</button></div>
+      ${o.running ? "" : `<div class="notice" style="margin-top:10px">Hub-ul nu răspunde pe portul ${o.port}. Verifică sarcina Windows „eSurveyAIHub” (Sistem → Taskuri) sau rulează din nou <span class="mono">instalare.ps1</span> din dosarul Hub-ului.</div>`}
+      <p class="muted" style="margin-top:14px">Conturile, conversațiile și setările AI ale firmei se administrează din Hub, cu conturi separate de cele ale acestui panou. Modelele (Ollama) rămân în AI → Modele. Dosar: <span class="mono">${esc(o.dir)}</span></p>`;
+    this.$("#hub_open")?.addEventListener("click", () => this.url() && window.open(this.url(), "_blank", "noopener"));
+  },
+  showSetup() {
+    if (this.$("#hub_dir")) return;
+    this.$("#body").innerHTML = `<div class="sec-head"><div class="globe">${icon("hub")}</div><div style="flex:1"><b>Nu am găsit eSurvey AI Hub</b>
+      <div class="muted">L-am căutat după procesul care rulează, după sarcina Windows „eSurveyAIHub” și în C:\\eSurveyAIHub.</div></div></div>
+      <div class="box" style="margin-top:12px"><h2>Unde e instalat?</h2>
+      <div class="form-row"><label>Dosarul Hub-ului</label><input id="hub_dir" placeholder="ex: C:\\eSurveyAIHub (dosarul cu instalare.ps1)"></div>
+      <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="hub_save">Salvează</button></div></div>`;
+    this.$("#hub_save").addEventListener("click", async () => {
+      try { await act(() => post("/api/hub/dir", { dir: this.$("#hub_dir").value }), "Salvat."); this.$("#body").innerHTML = ""; this.refresh(); } catch {}
+    });
   },
 };
 

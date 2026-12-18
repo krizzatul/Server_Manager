@@ -14,7 +14,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import ai, airag, alerts, ark, disks, geoblock, gpu, geoip, hardening, hardware, idrac, memtest, network, perflog, power, ratelimit, shares, trafficlog, winadmin, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
+from . import ai, airag, alerts, ark, hub, disks, geoblock, gpu, geoip, hardening, hardware, idrac, memtest, network, perflog, power, ratelimit, shares, trafficlog, winadmin, database, files, publicaccess, runtime, security, settings, updater, website, winops, winupdate
 from . import auth
 from .auth import (SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session,
                    destroy_session, get_session, get_users, is_locked, read_audit, register_failure, require_user)
@@ -797,6 +797,23 @@ async def api_ark_dir(request: Request, s=Depends(require_user)):
     except ark.ArkError as e:
         _err(e)
     audit(s["user"], "ARK: dosarul managerului", str(d.get("dir")), s["ip_now"])
+    return {"ok": True}
+
+
+# ============================ eSURVEY AI HUB ============================
+@app.get("/api/hub/overview")
+async def api_hub(s=Depends(require_user)):
+    return await run_in_threadpool(hub.overview)
+
+
+@app.post("/api/hub/dir")
+async def api_hub_dir(request: Request, s=Depends(require_user)):
+    d = await _body(request)
+    try:
+        hub.set_dir(str(d.get("dir", "")))
+    except hub.HubError as e:
+        _err(e)
+    audit(s["user"], "AI Hub: dosarul aplicației", str(d.get("dir")), s["ip_now"])
     return {"ok": True}
 
 
