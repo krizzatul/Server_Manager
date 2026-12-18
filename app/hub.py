@@ -66,6 +66,15 @@ def find_dir() -> str | None:
     return found
 
 
+def known_dirs() -> list:
+    """Dosarele Hub-ului cunoscute acum, fără căutări lente (pentru protecția din Fișiere)."""
+    out = []
+    for d in [CONFIG.get("hub", {}).get("dir"), _detect.get("dir"), *CANDIDATES]:
+        if d and Path(d).exists() and d not in out:
+            out.append(d)
+    return out
+
+
 def set_dir(d: str):
     d = (d or "").strip().strip('"')
     if d and not _valid(d):

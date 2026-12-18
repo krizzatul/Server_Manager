@@ -71,3 +71,22 @@ def test_site_din_dosarul_panoului_ramane_editabil(roots):
             files.delete(str(site))
     finally:
         f.unlink(missing_ok=True)
+
+
+def test_dosarul_hub_protejat(roots, monkeypatch, tmp_path):
+    from app import hub
+    h = tmp_path / "eSurveyAIHub"
+    (h / "app").mkdir(parents=True)
+    (h / "data").mkdir()
+    (h / "app" / "main.py").write_text("x")
+    (h / "data" / "users.json").write_text("{}")
+    monkeypatch.setattr(hub, "CANDIDATES", [str(h)])
+    with pytest.raises(files.FileError):
+        files.write_text(str(h / "app" / "main.py"), "cod nou")
+    with pytest.raises(files.FileError):
+        files.upload_target(str(h / "app"), "x.py")
+    with pytest.raises(files.FileError):
+        files.read_text(str(h / "data" / "users.json"))
+    with pytest.raises(files.FileError):
+        files.delete(str(h))
+    assert (h / "app" / "main.py").read_text() == "x"

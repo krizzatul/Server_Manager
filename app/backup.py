@@ -128,16 +128,20 @@ class BackupManager:
                 else:
                     from .config import DATA_DIR
                     data = Path(os.path.realpath(DATA_DIR))
-                    data_rel = None
-                    try:
-                        data_rel = data.relative_to(Path(os.path.realpath(src)))
-                    except ValueError:
-                        pass
+                    # datele Server Manager și ale eSurvey AI Hub (parole, secrete, conversații) nu intră în arhivă
+                    from .files import _hub_dirs
+                    secret_dirs = [data] + [h / "data" for h in _hub_dirs()]
+                    real_src = Path(os.path.realpath(src))
+                    secret_rel = set()
+                    for sd in secret_dirs:
+                        try:
+                            secret_rel.add(sd.relative_to(real_src))
+                        except ValueError:
+                            pass
                     for root, dirs, files in os.walk(read_src):
-                        # datele panoului (parole, secrete) nu intră niciodată într-o arhivă de backup obișnuită
                         rel_root = Path(root).relative_to(read_src)
-                        dirs[:] = [x for x in dirs if not (data_rel is not None and rel_root / x == data_rel)
-                                   and Path(os.path.realpath(Path(root) / x)) != data]
+                        dirs[:] = [x for x in dirs if rel_root / x not in secret_rel
+                                   and Path(os.path.realpath(Path(root) / x)) not in secret_dirs]
                         for fn in files:
                             fp = Path(root) / fn
                             try:

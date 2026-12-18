@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.33.1
+- Fișiere: dosarul eSurvey AI Hub e protejat ca dosarul panoului: codul lui nu mai poate fi modificat, încărcat, redenumit sau șters din Fișiere, iar datele lui (conturi, conversații, chei) nu pot fi citite sau descărcate.
+- Backup: datele eSurvey AI Hub nu intră în arhivele de backup obișnuite, la fel ca datele panoului.
+
 ## 1.33.0 — eSurvey AI Hub în „Aplicații”
 - Pictogramă nouă „eSurvey AI Hub” în dosarul Aplicații, lângă ARK: un clic deschide Hub-ul într-un tab nou (Alt + clic arată fereastra cu starea).
 - Panoul găsește singur Hub-ul (după procesul care rulează, sarcina Windows „eSurveyAIHub” sau dosarul C:\eSurveyAIHub), citește portul din configurarea lui și verifică dacă răspunde. Dacă nu-l găsește, îi poți da dosarul din fereastră.
