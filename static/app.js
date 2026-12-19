@@ -83,7 +83,7 @@ function promptBox(title, label, value = "") {
   });
 }
 
-function pct(p) { return `<div class="bar ${p > 90 ? "bad" : p > 75 ? "warn" : ""}"><div style="width:${Math.min(p, 100)}%"></div></div>`; }
+function pct(p, neutral) { return `<div class="bar ${neutral ? "" : p > 90 ? "bad" : p > 75 ? "warn" : ""}"><div style="width:${Math.min(p, 100)}%"></div></div>`; }
 
 // ============================================================ pictograme (desenate de la zero)
 const ICONS = {
@@ -453,6 +453,8 @@ const widgets = {
     $("#w_res_body").innerHTML = `
       <div class="meter"><span>CPU</span>${pct(o.cpu)}<span class="v">${o.cpu.toFixed(0)}%</span></div>
       <div class="meter"><span>RAM</span>${pct(o.ram_percent)}<span class="v">${o.ram_percent.toFixed(0)}%</span></div>
+      ${(o.gpu || []).map((g) => `<div class="meter" title="${esc(g.name)}${g.temp != null ? ` · ${g.temp} °C` : ""}${g.power != null ? ` · ${g.power.toFixed(0)} W` : ""}"><span>GPU</span>${pct(g.util ?? 0, true)}<span class="v">${g.util ?? "—"}%</span></div>
+        <div class="meter" title="memoria plăcii video: ${bytes((g.mem_used || 0) * 1048576)} din ${bytes((g.mem_total || 0) * 1048576)}"><span>VRAM</span>${pct(g.mem_percent ?? 0, true)}<span class="v">${g.mem_percent != null ? g.mem_percent.toFixed(0) : "—"}%</span></div>`).join("")}
       <div class="wnet"><span><i class="dot" style="background:var(--rx)"></i>↓ ${rate(o.rx)}</span><span><i class="dot" style="background:var(--tx)"></i>↑ ${rate(o.tx)}</span></div>`;
     drawChart($("#w_net"), [{ data: h.rx.slice(-90), color: "#1a73d9" }, { data: h.tx.slice(-90), color: "#9a55e0" }], { axis: false });
     $("#w_disk").innerHTML = disks.map((d) => `<div class="vol"><div class="row"><span>${driveIco}${esc(d.mount)}</span><span style="color:var(--muted)">${bytes(d.total - d.used)} liber</span></div>${pct(d.percent)}</div>`).join("") || `<div class="empty">—</div>`;
@@ -502,6 +504,7 @@ apps.monitor = {
         <div class="chart"><div class="head"><b>Procesor și memorie</b><span><i class="dot" style="background:#1a73d9"></i>CPU</span><span><i class="dot" style="background:#20a66a"></i>RAM</span></div><canvas id="c1"></canvas></div>
         <div class="chart"><div class="head"><b>Rețea</b><span><i class="dot" style="background:var(--rx)"></i>Primit</span><span><i class="dot" style="background:var(--tx)"></i>Trimis</span></div><canvas id="c2"></canvas></div>
         <div class="chart"><div class="head"><b>Disc</b><span><i class="dot" style="background:#e39a12"></i>Citire</span><span><i class="dot" style="background:#e0453a"></i>Scriere</span></div><canvas id="c3"></canvas></div>
+        <div class="chart" id="c4w" hidden><div class="head"><b>Placa video</b><span><i class="dot" style="background:#76b900"></i>încărcare</span><span><i class="dot" style="background:#9a55e0"></i>memorie (VRAM)</span></div><canvas id="c4"></canvas></div>
       </div>
       <h2>Volume</h2><div class="cards" id="disks"></div>
       <h2>Erori de sistem (ultimele 24 h)</h2><div id="errs" class="table-wrap"><div class="empty">Se încarcă…</div></div></div>
@@ -578,14 +581,19 @@ apps.monitor = {
     drawChart(this.$("#c1"), [{ data: h.cpu, color: "#1a73d9" }, { data: h.ram, color: "#20a66a" }], { max: 100, fmt: (v) => v.toFixed(0) + "%" });
     drawChart(this.$("#c2"), [{ data: h.rx, color: "#1a73d9" }, { data: h.tx, color: "#9a55e0" }], { fmt: (v) => bytes(v, 0) + "/s" });
     drawChart(this.$("#c3"), [{ data: h.disk_r, color: "#e39a12" }, { data: h.disk_w, color: "#e0453a" }], { fmt: (v) => bytes(v, 0) + "/s" });
+    const g = (this.o?.gpu || [])[0];
+    this.$("#c4w").hidden = !g;
+    if (g) drawChart(this.$("#c4"), [{ data: g.hist_util, color: "#76b900" }, { data: g.hist_mem, color: "#9a55e0" }], { max: 100, fmt: (v) => v.toFixed(0) + "%" });
   },
   async refresh() {
     if (this.view === "hist") { if (Date.now() - (this.hT || 0) > 60000) this.loadHist(); return; }
     const [o, h] = await Promise.all([api("/api/overview"), api("/api/history")]);
-    this.h = h;
+    this.h = h; this.o = o;
     this.$("#cards").innerHTML = `
       <div class="card"><div class="label">Procesor</div><div class="value">${o.cpu.toFixed(0)}%</div><div class="sub">${o.cpu_count} nuclee logice</div>${pct(o.cpu)}</div>
       <div class="card"><div class="label">Memorie</div><div class="value">${o.ram_percent.toFixed(0)}%</div><div class="sub">${bytes(o.ram_used)} din ${bytes(o.ram_total)}</div>${pct(o.ram_percent)}</div>
+      ${(o.gpu || []).map((g) => `<div class="card"><div class="label">Placa video</div><div class="value">${g.util ?? "—"}%</div>
+        <div class="sub">${esc(g.name)} · VRAM ${bytes((g.mem_used || 0) * 1048576)} din ${bytes((g.mem_total || 0) * 1048576)}${g.temp != null ? ` · ${g.temp} °C` : ""}</div>${pct(g.util ?? 0, true)}</div>`).join("")}
       <div class="card"><div class="label">Rețea</div><div class="value" style="font-size:16px;line-height:1.5">↓ ${rate(o.rx)}<br>↑ ${rate(o.tx)}</div></div>
       <div class="card"><div class="label">Pornit de</div><div class="value">${duration(o.uptime)}</div><div class="sub">din ${fmtTime(o.boot)}</div></div>`;
     this.$("#disks").innerHTML = o.disks.map((d) => `<div class="card"><div class="label">${driveIco}${esc(d.mount)} · ${esc(d.fs)}</div>

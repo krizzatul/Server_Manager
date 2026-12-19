@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.41.0 — placa video în Monitor resurse
+- Widget-ul Monitor resurse de pe desktop arată și placa video: încărcarea (GPU) și memoria plăcii (VRAM); la trecerea cu mouse-ul, numele plăcii, temperatura și consumul.
+- Aplicația Monitor resurse → Acum: card „Placa video” (încărcare, VRAM folosit din total, temperatură) și grafic pe ultimele minute cu încărcarea și memoria plăcii. Istoricul avea deja placa video.
+- Încărcarea plăcii video nu se colorează în roșu la valori mari: 100% în timpul lucrului AI e normal.
+
 ## 1.40.2
 - Aplicația AI a fost mutată în dosarul Aplicații, alături de ARK Server Manager.
 

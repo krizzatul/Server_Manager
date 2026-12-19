@@ -297,7 +297,7 @@ async def api_password(request: Request, s=Depends(require_user)):
 # ============================ MONITORIZARE ============================
 @app.get("/api/overview")
 def api_overview(s=Depends(require_user)):
-    return monitor.snapshot()
+    return {**monitor.snapshot(), "gpu": gpu.summary()}
 
 
 @app.get("/api/history")

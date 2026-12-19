@@ -180,6 +180,26 @@ def status() -> dict:
             "gpus": _state["gpus"], "procs": procs, "hist": hist, "windows": IS_WINDOWS}
 
 
+def summary(seconds: int = 180) -> list:
+    """Pentru Monitor resurse: starea fiecărei plăci acum și încărcarea din ultimele minute (fără procese)."""
+    if not _state["available"]:
+        return []
+    now = time.time()
+    out = []
+    with _lock:
+        for g in _state["gpus"]:
+            i = int(g.get("index") or 0)
+            h = [x for x in _hist.get(i, []) if now - x[0] <= seconds]
+            tot = g.get("memory.total") or 0
+            out.append({"index": i, "name": g.get("name") or "", "util": g.get("utilization.gpu"),
+                        "temp": g.get("temperature.gpu"), "power": g.get("power.draw"),
+                        "mem_used": g.get("memory.used"), "mem_total": tot,
+                        "mem_percent": round(100 * (g.get("memory.used") or 0) / tot, 1) if tot else None,
+                        "hist_util": [x[2] for x in h],
+                        "hist_mem": [round(100 * (x[3] or 0) / tot, 1) if tot else None for x in h]})
+    return out
+
+
 def minute_summary() -> dict:
     """Media ultimului minut, pentru istoricul lung (prima placă). Golește bufferul."""
     with _lock:
