@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.42.0 — Panou de administrare
+- Desktopul devine „Panou de administrare”: Acces rapid (Monitor resurse, Placă video, AI, Securitate), aplicațiile cu căutare (merge și fără diacritice; Enter deschide rezultatul unic) și filtre pe categorii, grupurile cu o scurtă descriere.
+- Widget-urile stau într-o coloană „Monitorizare”, cu indicator dacă resursele sunt actualizate; pe telefon trec sub aplicații.
+- Navigare mai bună din tastatură (Esc închide grupul și revine la el). Meniul de sus, ferestrele, gruparea și fundalurile rămân ca înainte.
+- Test automat al interfeței (Chromium, date simulate) adăugat la verificările de pe GitHub.
+
 ## 1.41.0 — placa video în Monitor resurse
 - Widget-ul Monitor resurse de pe desktop arată și placa video: încărcarea (GPU) și memoria plăcii (VRAM); la trecerea cu mouse-ul, numele plăcii, temperatura și consumul.
 - Aplicația Monitor resurse → Acum: card „Placa video” (încărcare, VRAM folosit din total, temperatură) și grafic pe ultimele minute cu încărcarea și memoria plăcii. Istoricul avea deja placa video.
