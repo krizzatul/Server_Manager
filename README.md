@@ -2,19 +2,6 @@
 
 Panou web pentru administrarea unui server Windows, accesibil din browser (PC sau telefon). Interfața e de tip desktop: pictograme, aplicații în ferestre mobile (se pot muta, redimensiona, maximiza, minimiza în bara de sus) și widget-uri cu starea sistemului. Pozițiile ferestrelor și aplicațiile deschise se păstrează la reîncărcare.
 
-### Ecranul de administrare
-
-- **Acces rapid**: Monitor resurse, Placă video, AI și Securitate.
-- **Aplicații**: căutare după nume (inclusiv fără diacritice), filtre după categorie; opțiunea existentă de grupare a pictogramelor se păstrează. Meniul de sus și ferestrele rămân disponibile.
-- **Monitorizare**: CPU, RAM, GPU, stocare, site web și securitate; indicatorul de actualizare se referă la resurse. Dacă o cerere de resurse eșuează, valorile anterioare pot rămâne afișate, dar indicatorul arată că nu sunt actualizate. Pe telefon, widget-urile se află sub aplicații; dezactivarea lor din Setări rămâne valabilă.
-
-Testul UI cu date simulate nu pornește serverul, nu accesează BLADE și nu execută acțiuni administrative:
-```bash
-python -m pip install playwright
-python -m playwright install chromium
-python tools/test_workspace.py
-```
-
 | Secțiune | Ce face |
 |---|---|
 | **Panou** | CPU, RAM, rețea, disc în timp real (grafice pe ultimele 30 min), spațiu pe partiții, uptime, erorile din jurnalele System/Application din ultimele 24 h |

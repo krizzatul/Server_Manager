@@ -13,33 +13,8 @@
 </head>
 <body>
 <div class="desktop" id="desktop">
-  <main class="workspace" aria-label="Panou de administrare">
-    <section class="workspace-apps" aria-labelledby="workspace-title">
-      <header class="workspace-header">
-        <img src="/static/favicon-64.png" alt="" width="44" height="44">
-        <div><p class="workspace-product" id="workspace-product">Server Manager</p>
-          <h1 id="workspace-title">Panou de administrare</h1></div>
-      </header>
-      <section class="workspace-section" aria-labelledby="quick-title" id="workspace-quick">
-        <h2 id="quick-title">Acces rapid</h2>
-        <div id="quick-apps" class="quick-apps"></div>
-      </section>
-      <section class="workspace-section" aria-labelledby="apps-title">
-        <div class="workspace-heading"><h2 id="apps-title">Aplicații</h2>
-          <span id="workspace-count" role="status"></span></div>
-        <label class="workspace-search">
-          <span aria-hidden="true">⌕</span>
-          <input id="workspace-search" type="search" placeholder="Caută o aplicație…" aria-label="Caută o aplicație" autocomplete="off">
-        </label>
-        <nav class="workspace-filters" id="workspace-filters" aria-label="Categorii de aplicații"></nav>
-        <div class="icons" id="icons"></div>
-      </section>
-    </section>
-    <aside class="workspace-insights" id="workspace-insights" aria-labelledby="insights-title">
-      <div class="insights-heading"><h2 id="insights-title">Monitorizare</h2><span id="workspace-sync" class="workspace-sync" role="status">Se încarcă…</span></div>
-      <div class="widgets" id="widgets"></div>
-    </aside>
-  </main>
+  <div class="icons" id="icons"></div>
+  <div class="widgets" id="widgets"></div>
 </div>
 <div class="taskbar">
   <button class="tb-btn" id="menuBtn" title="Meniu principal"></button>

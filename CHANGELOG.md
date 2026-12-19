@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.42.1
+- Revenire la desktopul inițial (pictograme, dosare și widget-urile din dreapta), ca în 1.41.0. „Panoul de administrare” din 1.42.0 a fost scos.
+
 ## 1.42.0 — Panou de administrare
 - Desktopul devine „Panou de administrare”: Acces rapid (Monitor resurse, Placă video, AI, Securitate), aplicațiile cu căutare (merge și fără diacritice; Enter deschide rezultatul unic) și filtre pe categorii, grupurile cu o scurtă descriere.
 - Widget-urile stau într-o coloană „Monitorizare”, cu indicator dacă resursele sunt actualizate; pe telefon trec sub aplicații.
