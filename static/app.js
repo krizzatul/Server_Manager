@@ -345,7 +345,7 @@ const GROUPS = [
   { id: "date", title: "Date", apps: ["fisiere", "discuri", "backup", "umbre", "partajari"] },
   { id: "web", title: "Web", apps: ["site", "bd"] },
   { id: "aplicatii", title: "Aplicații", apps: ["ai", "ark"], folder: true },
-  { id: "panou", title: "Panou", apps: ["setari"] },
+  { id: "panou", title: "Panou", apps: ["setari"], desktop: false },   // Setări: butonul din bara de sus (și în meniu)
 ];
 // pe desktop: grupurile cu mai multe aplicații (sau marcate folder) devin „dosare”, celelalte rămân pictograme
 const BADGES = {};
@@ -355,10 +355,11 @@ function appTile(id) {
 }
 function renderDesktop() {
   const grouped = UI.group_icons !== false;
+  const groups = GROUPS.filter((g) => g.desktop !== false);
   const items = grouped
-    ? GROUPS.map((g) => g.apps.length === 1 && !g.folder ? appTile(g.apps[0]) :
+    ? groups.map((g) => g.apps.length === 1 && !g.folder ? appTile(g.apps[0]) :
         `<div class="dicon" data-group="${g.id}"><div class="ibox"><div class="gtile">${g.apps.slice(0, 4).map((a) => icon(apps[a].icon)).join("")}</div><b class="badge" data-badge="g:${g.id}" hidden></b></div><span>${esc(g.title)}</span></div>`)
-    : GROUPS.flatMap((g) => g.apps).map(appTile);
+    : groups.flatMap((g) => g.apps).map(appTile);
   $("#icons").innerHTML = items.join("");
   paintBadges();
 }
@@ -4257,6 +4258,9 @@ const Power = {
   },
 };
 $("#powerBtn").addEventListener("click", () => Power.open());
+$("#setBtn").innerHTML = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#5d6878" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><b class="badge" data-badge="setari" hidden></b>`;
+$("#setBtn").addEventListener("click", () => openApp("setari"));
+paintBadges();
 $("#powerPend").addEventListener("click", () => Power.open());
 
 // ============================================================ pornire

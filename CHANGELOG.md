@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.42.2
+- Setările s-au mutat din desktop în bara de sus: butonul cu rotiță, lângă oră. Numărul roșu de pe el arată când e disponibilă o actualizare. Setările rămân și în meniul principal.
+
 ## 1.42.1
 - Revenire la desktopul inițial (pictograme, dosare și widget-urile din dreapta), ca în 1.41.0. „Panoul de administrare” din 1.42.0 a fost scos.
 

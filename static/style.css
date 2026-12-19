@@ -46,6 +46,8 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
   border: none; background: transparent; border-radius: 5px; padding: 0 10px; color: var(--text); }
 .tb-btn:hover { background: rgba(0, 0, 0, .07); color: var(--text); }
 .tb-btn.on { background: rgba(26, 115, 217, .14); }
+#setBtn { position: relative; }
+#setBtn .badge { top: -2px; right: -4px; min-width: 16px; height: 16px; line-height: 16px; font-size: 10px; padding: 0 4px; }
 .tb-btn svg.ic { width: 22px; height: 22px; }
 #tasks { display: flex; gap: 3px; overflow: hidden; flex: 1; }
 #tasks .tb-btn { max-width: 190px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; }
