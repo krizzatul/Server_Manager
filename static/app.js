@@ -347,20 +347,65 @@ const GROUPS = [
   { id: "aplicatii", title: "Aplicații", apps: ["ai", "ark"], folder: true },
   { id: "panou", title: "Panou", apps: ["setari"] },
 ];
-// pe desktop: grupurile cu mai multe aplicații (sau marcate folder) devin „dosare”, celelalte rămân pictograme
+// Accesul rapid și filtrarea folosesc același registru de aplicații ca meniul.
 const BADGES = {};
+const QUICK_APPS = ["monitor", "gpu", "ai", "securitate"];
+const GROUP_HINTS = {
+  sistem: "Resurse · hardware · procese",
+  secur: "Firewall · acces · rețea",
+  date: "Fișiere · discuri · backup",
+  web: "Site web · baze de date",
+  aplicatii: "AI · ARK Server Manager",
+  panou: "Configurarea panoului",
+};
+let workspaceFilter = "";
+const searchKey = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 function appTile(id) {
   const tip = id === "ark" ? ' title="Clic: deschide aplicația · Alt+clic: starea, actualizarea și setările"' : "";
-  return `<div class="dicon" data-open="${id}"${tip}><div class="ibox">${icon(apps[id].icon)}<b class="badge" data-badge="${id}" hidden></b></div><span>${esc(apps[id].title)}</span></div>`;
+  return `<button type="button" class="dicon" data-open="${id}"${tip}><span class="ibox">${icon(apps[id].icon)}<b class="badge" data-badge="${id}" hidden></b></span><span>${esc(apps[id].title)}</span></button>`;
+}
+function workspaceTile(id, subtitle = "") {
+  const tip = id === "ark" ? ' title="Clic: deschide aplicația · Alt+clic: starea, actualizarea și setările"' : "";
+  return `<button type="button" class="workspace-tile" data-open="${id}"${tip}><span class="ibox">${icon(apps[id].icon)}<b class="badge" data-badge="${id}" hidden></b></span><span class="tile-copy"><strong>${esc(apps[id].title)}</strong>${subtitle ? `<small>${esc(subtitle)}</small>` : ""}</span><span class="tile-arrow" aria-hidden="true">›</span></button>`;
 }
 function renderDesktop() {
-  const grouped = UI.group_icons !== false;
+  const query = searchKey($("#workspace-search").value.trim());
+  const groups = GROUPS.filter((g) => !workspaceFilter || g.id === workspaceFilter);
+  const grouped = UI.group_icons !== false && !query && !workspaceFilter;
+  const matches = groups.flatMap((g) => g.apps.filter((id) =>
+    !query || searchKey(`${apps[id].title} ${id} ${g.title}`).includes(query)).map((id) => ({ id, group: g.title })));
   const items = grouped
-    ? GROUPS.map((g) => g.apps.length === 1 && !g.folder ? appTile(g.apps[0]) :
-        `<div class="dicon" data-group="${g.id}"><div class="ibox"><div class="gtile">${g.apps.slice(0, 4).map((a) => icon(apps[a].icon)).join("")}</div><b class="badge" data-badge="g:${g.id}" hidden></b></div><span>${esc(g.title)}</span></div>`)
-    : GROUPS.flatMap((g) => g.apps).map(appTile);
-  $("#icons").innerHTML = items.join("");
+    ? groups.map((g) => g.apps.length === 1 && !g.folder ? workspaceTile(g.apps[0], GROUP_HINTS[g.id]) :
+      `<button type="button" class="workspace-tile" data-group="${g.id}" aria-expanded="false"><span class="ibox"><span class="gtile">${g.apps.slice(0, 4).map((a) => icon(apps[a].icon)).join("")}</span><b class="badge" data-badge="g:${g.id}" hidden></b></span><span class="tile-copy"><strong>${esc(g.title)}</strong><small>${esc(GROUP_HINTS[g.id])}</small></span><span class="tile-arrow" aria-hidden="true">›</span></button>`)
+    : matches.map(({ id, group }) => workspaceTile(id, group));
+  $("#icons").innerHTML = items.join("") || '<p class="workspace-empty">Nicio aplicație găsită.</p>';
+  $("#workspace-count").textContent = `${matches.length} ${matches.length === 1 ? "aplicație" : "aplicații"}`;
+  $("#workspace-quick").hidden = !!query || !!workspaceFilter;
+  $("#workspace-filters").querySelectorAll("[data-filter]").forEach((b) =>
+    b.setAttribute("aria-pressed", String(b.dataset.filter === workspaceFilter)));
   paintBadges();
+}
+function initWorkspace() {
+  $("#quick-apps").innerHTML = QUICK_APPS.map((id) => workspaceTile(id)).join("");
+  $("#workspace-filters").innerHTML = [{ id: "", title: "Toate" }, ...GROUPS].map((g) =>
+    `<button type="button" data-filter="${g.id}" aria-pressed="false">${esc(g.title)}</button>`).join("");
+  $("#workspace-filters").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-filter]");
+    if (!b) return;
+    workspaceFilter = b.dataset.filter;
+    closeGroup();
+    renderDesktop();
+  });
+  const input = $("#workspace-search");
+  input.addEventListener("input", () => { closeGroup(); renderDesktop(); });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && input.value) { input.value = ""; renderDesktop(); }
+    if (e.key === "Enter") {
+      const tiles = $("#icons").querySelectorAll("[data-open]");
+      if (tiles.length === 1 && tiles[0].dataset.open !== "ark") tiles[0].click();
+    }
+  });
+  renderDesktop();
 }
 function setBadge(id, n) { BADGES[id] = n || 0; paintBadges(); }
 function paintBadges() {
@@ -384,11 +429,20 @@ async function openArkTab() {
     openApp("ark");   // nu știm adresa: deschidem fereastra ARK, unde se poate alege dosarul managerului
   }
 }
-let groupEl = null;
-function closeGroup() { groupEl?.remove(); groupEl = null; }
+let groupEl = null, groupTrigger = null;
+function closeGroup(restoreFocus = false) {
+  groupEl?.remove(); groupEl = null;
+  if (groupTrigger) {
+    groupTrigger.setAttribute("aria-expanded", "false");
+    if (restoreFocus && groupTrigger.isConnected) groupTrigger.focus();
+    groupTrigger = null;
+  }
+}
 function openGroup(tile) {
   const g = GROUPS.find((x) => x.id === tile.dataset.group);
   closeGroup();
+  groupTrigger = tile;
+  tile.setAttribute("aria-expanded", "true");
   groupEl = document.createElement("div");
   groupEl.className = "group-pop";
   groupEl.innerHTML = `<div class="gp-title">${esc(g.title)}</div><div class="gp-apps">${g.apps.map(appTile).join("")}</div>`;
@@ -400,9 +454,16 @@ function openGroup(tile) {
 }
 document.addEventListener("click", (e) => {
   const gt = e.target.closest("[data-group]");
-  if (gt && gt.closest("#icons")) { groupEl && groupEl.dataset.for === gt.dataset.group ? closeGroup() : (openGroup(gt), (groupEl.dataset.for = gt.dataset.group)); return; }
+  if (gt && gt.closest("#icons")) {
+    if (groupEl && groupTrigger === gt) closeGroup();
+    else {
+      openGroup(gt);
+      if (e.detail === 0) groupEl.querySelector("button")?.focus();
+    }
+    return;
+  }
   const o = e.target.closest("[data-open]");
-  if (o && (o.closest("#icons") || o.closest(".menu") || o.closest(".group-pop"))) {
+  if (o && (o.closest("#icons") || o.closest("#quick-apps") || o.closest(".menu") || o.closest(".group-pop"))) {
     closeMenu(); closeGroup();
     // pictograma ARK deschide direct aplicația într-un tab nou (fereastra cu starea: Alt + clic);
     // AI Hub deschide fereastra lui (stare, actualizare, „Deschide în tab nou”)
@@ -480,16 +541,25 @@ const widgets = {
   init() {
     $("#widgets").innerHTML = `
       <div class="widget"><div class="wh">Starea sistemului</div><div class="wb" id="w_health"></div></div>
-      <div class="widget" data-open-w="monitor" style="cursor:pointer"><div class="wh">Monitor resurse<span>ultimele 3 min</span></div><div class="wb"><div id="w_res_body"></div><canvas id="w_net"></canvas></div></div>
+      <div class="widget" data-open-w="monitor"><button type="button" class="wh widget-link">Monitor resurse<span>ultimele 3 min</span></button><div class="wb"><div id="w_res_body"></div><canvas id="w_net"></canvas></div></div>
       <div class="widget"><div class="wh">Stocare</div><div class="wb" id="w_disk"></div></div>
-      <div class="widget" data-open-w="site" style="cursor:pointer"><div class="wh">Site web<span id="w_site_dom"></span></div><div class="wb" id="w_site">…</div></div>
-      <div class="widget" data-open-w="securitate" style="cursor:pointer"><div class="wh">Securitate</div><div class="wb" id="w_sec">…</div></div>`;
+      <div class="widget" data-open-w="site"><button type="button" class="wh widget-link">Site web<span id="w_site_dom"></span></button><div class="wb" id="w_site">…</div></div>
+      <div class="widget" data-open-w="securitate"><button type="button" class="wh widget-link">Securitate</button><div class="wb" id="w_sec">…</div></div>`;
     $("#widgets").addEventListener("click", (e) => { const w = e.target.closest("[data-open-w]"); if (w) openApp(w.dataset.openW); });
-    this.refresh().catch(() => {});
+    const refresh = async () => {
+      const status = $("#workspace-sync");
+      let state = "ok";
+      try { await this.refresh(); } catch { state = "stale"; }
+      if (status.dataset.state !== state) {
+        status.textContent = state === "ok" ? "Resurse actualizate" : "Resurse neactualizate";
+        status.dataset.state = state;
+      }
+    };
+    refresh();
     this.security();
     this.site();
     setInterval(() => { if (!document.hidden) this.site(); }, 30000);
-    setInterval(() => { if (!document.hidden) this.refresh().catch(() => {}); }, 3000);
+    setInterval(() => { if (!document.hidden) refresh(); }, 3000);
     setInterval(() => { if (!document.hidden) this.security(); }, 60000);
   },
 };
@@ -1683,7 +1753,7 @@ function applyUI(u) {
   const d = $("#desktop");
   d.className = "desktop" + (u.wallpaper && u.wallpaper !== "albastru" ? " wp-" + u.wallpaper : "");
   d.style.backgroundImage = u.wallpaper === "custom" ? `url("/ui/wallpaper?v=${Date.now()}")` : "";
-  $("#widgets").style.display = u.widgets === false ? "none" : "";
+  $("#workspace-insights").hidden = u.widgets === false;
   if (u.display_title) $("#hostname").dataset.title = u.display_title;
 }
 const WP_NAMES = { albastru: "Albastru", noapte: "Noapte", zori: "Zori", padure: "Pădure", grafit: "Grafit", ocean: "Ocean" };
@@ -3227,6 +3297,7 @@ function waitBack() {
 function setTitle() {
   const t = UI.display_title || "Server Manager";
   document.title = `${t} — ${$("#hostname").textContent || ""}`.replace(/ — $/, "");
+  $("#workspace-product").textContent = document.title;
 }
 
 // ============================================================ APLICAȚIE: Baze de date (MariaDB)
@@ -4265,7 +4336,7 @@ api("/api/me").then((me) => {
   STEP_UP = !!me.step_up;
   if (IS_WIN) { Power.load(); setInterval(() => Power.load(), 60000); }
   $("#username").textContent = me.user;
-  renderDesktop();
+  initWorkspace();
   api("/api/settings/ui").then((u) => { applyUI(u); renderDesktop(); setTitle(); }).catch(() => {});
   const updBadge = () => {
     api("/api/update/status").then((d) => setBadge("setari", d.update ? 1 : 0)).catch(() => {});
@@ -4281,4 +4352,4 @@ api("/api/me").then((me) => {
   for (const id of store.get("open", [])) if (apps[id]) openApp(id);
 });
 window.addEventListener("beforeunload", () => store.set("open", Object.keys(WM.wins)));
-window.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeMenu(); closeGroup(); } });
+window.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeMenu(); closeGroup(true); } });

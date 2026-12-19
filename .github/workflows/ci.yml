@@ -38,3 +38,16 @@ jobs:
       - name: Analiză statică (doar gravitate mare)
         if: matrix.os == 'ubuntu-latest'
         run: bandit -q -r app -lll -iii
+  interfata:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Browser de test izolat
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium
+      - name: Test UI cu date simulate
+        run: python tools/test_workspace.py
