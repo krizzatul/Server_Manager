@@ -344,8 +344,7 @@ const GROUPS = [
   { id: "secur", title: "Securitate și rețea", apps: ["securitate", "firewall", "trafic", "retea", "conturi"] },
   { id: "date", title: "Date", apps: ["fisiere", "discuri", "backup", "umbre", "partajari"] },
   { id: "web", title: "Web", apps: ["site", "bd"] },
-  { id: "aplicatii", title: "Aplicații", apps: ["ark"], folder: true },
-  { id: "ai", title: "AI", apps: ["ai"] },
+  { id: "aplicatii", title: "Aplicații", apps: ["ai", "ark"], folder: true },
   { id: "panou", title: "Panou", apps: ["setari"] },
 ];
 // pe desktop: grupurile cu mai multe aplicații (sau marcate folder) devin „dosare”, celelalte rămân pictograme

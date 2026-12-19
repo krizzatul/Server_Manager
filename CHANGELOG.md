@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.40.2
+- Aplicația AI a fost mutată în dosarul Aplicații, alături de ARK Server Manager.
+
 ## 1.40.1
 - Supraveghere eSurvey AI Hub: dacă Hub-ul e instalat dar nu răspunde (de ex. s-a oprit la pornirea serverului, iar sarcina Windows a rămas „Pregătită”), panoul îl repornește prin sarcina lui, sub LOCAL SERVICE, de cel mult 6 ori pe oră. Ultima repornire automată apare în AI → eSurvey AI Hub.
 
