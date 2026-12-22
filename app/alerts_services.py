@@ -107,8 +107,8 @@ def ai_hub(st: dict, cond):
 
 
 def ollama(st: dict, cond):
-    from . import ai
-    if not IS_WINDOWS or not ai._exe().exists() or ai._install.get("running"):
+    from . import ai, storage
+    if not IS_WINDOWS or not ai._exe().exists() or ai._install.get("running") or storage.busy():
         return
     up = ai.running()
     cond(st, "ollama", _count(st, "ollama_down", not up, 6), "ollama", "Ollama nu rulează",

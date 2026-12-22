@@ -130,8 +130,8 @@ class BackupManager:
                     from .config import DATA_DIR
                     data = Path(os.path.realpath(DATA_DIR))
                     # datele Server Manager și ale eSurvey AI Hub (parole, secrete, conversații) nu intră în arhivă
-                    from .files import _hub_dirs
-                    secret_dirs = [data] + [h / "data" for h in _hub_dirs()]
+                    from .files import _hub_data
+                    secret_dirs = [data] + _hub_data()
                     real_src = Path(os.path.realpath(src))
                     secret_rel = set()
                     for sd in secret_dirs:

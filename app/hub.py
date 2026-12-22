@@ -84,6 +84,15 @@ def known_dirs() -> list:
     return out
 
 
+def docs_root(d: str) -> Path:
+    """Dosarul în care stau documentele Hub-ului: cel ales din AI → Stocare sau data\\."""
+    try:
+        v = json.loads((Path(d) / "data" / "config.json").read_text(encoding="utf-8-sig")).get("docs_dir")
+    except (OSError, ValueError, AttributeError):
+        v = ""
+    return Path(v) if v else Path(d) / "data"
+
+
 def set_dir(d: str):
     d = (d or "").strip().strip('"')
     if d and not _valid(d):
@@ -306,6 +315,8 @@ def install(admin: str, password: str, token: str = "", name: str = "", update: 
     update=True: actualizare la ultima versiune; conturile și datele rămân, nu se cere administrator."""
     if _inst["running"]:
         raise HubError("Instalarea rulează deja.")
+    if _watch["paused"]:
+        raise HubError("Datele Hub-ului se mută sau se restaurează acum; încearcă după ce termină.")
     found = find_dir()
     if update:
         if not found or Path(found) != INSTALL_DIR:

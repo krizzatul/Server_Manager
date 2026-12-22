@@ -37,7 +37,7 @@ PANEL_FILES = ["backup_jobs.json", "backup_history.json", "db_backup_history.jso
 PANEL_RE = re.compile(r"wallpaper\.[a-z0-9]{2,5}")
 # ce rămâne de pe serverul actual la restaurare: altfel panoul ar putea porni la o adresă la care nu mai ajungi
 KEEP_PANEL = ["host", "port", "tls", "cert_file", "key_file", "secure_cookies", "public", "acl_version"]
-KEEP_HUB = ["host", "port", "tls", "cert_file", "key_file"]
+KEEP_HUB = ["host", "port", "tls", "cert_file", "key_file", "docs_dir"]
 
 _lock = threading.Lock()
 _state = {"running": False, "what": ""}
@@ -174,7 +174,7 @@ def _hub_skip(rel: Path) -> bool:
 
 
 def _is_docs(rel: Path) -> bool:
-    return rel.parts[0] == "documente" or rel.name == "documente.db"
+    return rel.parts[0] == "documente" or rel.parts[0].startswith("documente.db")
 
 
 def _read_db(p: Path) -> bytes:
@@ -215,6 +215,12 @@ def collect(with_hub: bool) -> tuple[dict, dict]:
         hconf, husers = _load(data / "config.json"), _load(data / "users.json")
         _open_secrets(hconf, husers, HUB_SECRETS, "AI Hub", HUB_ENTROPY)
         found = [(p, p.relative_to(data)) for p in sorted(data.rglob("*")) if p.is_file() and not p.is_symlink()]
+        docs = hub.docs_root(d)
+        if docs != data:                  # documentele stau în alt dosar: în copie au aceleași nume ca în data\\
+            found = [x for x in found if not _is_docs(x[1])]
+            if not docs.is_dir():
+                raise SafeError(f"Dosarul documentelor din AI Hub nu e disponibil: {docs}")
+            found += [(p, p.relative_to(docs)) for p in [docs / "documente.db", *sorted((docs / "documente").rglob("*"))] if p.is_file() and not p.is_symlink()]
         found = [(p, rel) for p, rel in found if not _hub_skip(rel)]
         size = 0
         for p, rel in found:
@@ -420,7 +426,13 @@ def _restore_hub(items: dict, d: str):
         _hub_task("Stop")
         try:
             _hub_wait_stopped()
-            _set_aside([data / n for n in new], data)
+            docs = hub.docs_root(d)
+
+            def at(n: str) -> Path:
+                return (docs if _is_docs(Path(n)) else data) / n
+            _set_aside([data / n for n in new if at(n) == data / n], data)
+            if docs != data:
+                _set_aside([at(n) for n in new if _is_docs(Path(n))], docs)
             conf = _merge(json.loads(new.pop("config.json")), _load(data / "config.json"), KEEP_HUB)
             users = json.loads(new.pop("users.json"))
             for p in HUB_SECRETS:
@@ -433,8 +445,8 @@ def _restore_hub(items: dict, d: str):
             for n, b in new.items():
                 if n.endswith(".db"):          # un jurnal rămas de la baza veche ar strica-o pe cea restaurată
                     for s in _DB_SIDE:
-                        (data / (n + s)).unlink(missing_ok=True)
-                _write(data / n, b)
+                        at(n + s).unlink(missing_ok=True)
+                _write(at(n), b)
             _write(data / "users.json", _dump(users))
             _write(data / "config.json", _dump(conf))
         finally:

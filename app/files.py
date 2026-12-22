@@ -73,14 +73,25 @@ def _hub_dirs() -> list:
         return []
 
 
+def _hub_data() -> list:
+    """Datele Hub-ului: dosarul data și, dacă e altundeva, dosarul documentelor."""
+    try:
+        from .hub import docs_root
+        out = []
+        for h in _hub_dirs():
+            out += [h / "data"] + [d for d in [_real(docs_root(str(h)))] if d != h / "data"]
+        return out
+    except Exception:  # noqa: BLE001
+        return [h / "data" for h in _hub_dirs()]
+
+
 def guard_read(path: Path):
     """Datele panoului și ale eSurvey AI Hub (parole, secrete 2FA, chei, certificate, conversații) nu se citesc,
     listează sau descarcă din Fișiere."""
     _, data = _panel_dirs()
     if path == data or _inside(path, data):
         raise FileError("Dosarul de date al Server Manager (parole, chei, setări) nu poate fi accesat din Fișiere.")
-    for h in _hub_dirs():
-        hd = h / "data"
+    for hd in _hub_data():
         if path == hd or _inside(path, hd):
             raise FileError("Dosarul de date al eSurvey AI Hub (conturi, conversații, chei) nu poate fi accesat din Fișiere.")
 
@@ -141,7 +152,7 @@ def is_protected(p: Path, st=None) -> str:
     base = Path(os.path.realpath(BASE_DIR))
     if rp == base or _inside(base, rp):
         return "folosit de Server Manager"
-    for h in _hub_dirs():
+    for h in _hub_dirs() + _hub_data():
         if rp == h or _inside(rp, h) or _inside(h, rp):
             return "folosit de eSurvey AI Hub"
     if _inside(rp, base):

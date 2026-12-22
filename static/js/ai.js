@@ -10,7 +10,7 @@ function infoBox(title, body, btn = "Închide") {
 }
 apps.ai = {
   title: "AI", icon: "ai", w: 1100, h: 720, tab: "srv",
-  tabs: [["srv", "Ollama"], ["models", "Modele"], ["lan", "Acces din rețea"], ["hub", "eSurvey AI Hub"]],
+  tabs: [["srv", "Ollama"], ["models", "Modele"], ["lan", "Acces din rețea"], ["store", "Stocare"], ["hub", "eSurvey AI Hub"]],
   init() {
     this.root.classList.add("split");
     this.root.innerHTML = `<div class="side"><div class="sh">AI local</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}<div id="ai_st" class="ai-st"></div></div><div class="content" id="body" style="display:flex;flex-direction:column;min-height:0"></div>`;
@@ -27,7 +27,7 @@ apps.ai = {
   switchTab(k) {
     this.tab = k; clearInterval(this.timer);
     this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
-    ({ models: () => this.renderModels(), lan: () => this.renderLan(), srv: () => this.renderSrv(), hub: () => this.renderHub() })[k]();
+    ({ models: () => this.renderModels(), lan: () => this.renderLan(), srv: () => this.renderSrv(), store: () => this.renderStore(), hub: () => this.renderHub() })[k]();
   },
   // ---------------------------------------------------------------- eSurvey AI HUB
   // aceeași logică ca fereastra Hub-ului (stare, instalare, actualizare), afișată aici, într-un cadru propriu
@@ -173,7 +173,7 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
         ${s.installed && s.update.checked ? `<tr><td>Actualizare</td><td>${this.updHtml(s.update)}</td></tr>` : ""}
         <tr><td>Pornire automată</td><td>${s.task ? "da, la pornirea serverului (sarcina „ServerManager-Ollama”, cont SYSTEM)" : "—"}</td></tr>
         <tr><td>Instalat în</td><td class="mono">${esc(s.install_dir)}</td></tr>
-        <tr><td>Modele în</td><td class="mono">${esc(s.models_dir)}${s.free != null ? ` <span class="muted">(${bytes(s.free)} liber)</span>` : ""}</td></tr>
+        <tr><td>Modele în</td><td class="mono">${esc(s.models_dir)}${s.free != null ? ` <span class="muted">(${bytes(s.free)} liber)</span>` : ""} <a href="#" data-tab-go="store">schimbă</a></td></tr>
         <tr><td>Ascultă pe</td><td class="mono">127.0.0.1:11434 <span class="muted">(doar local; din rețea doar prin panou, cu cheie)</span></td></tr>
         ${s.running && s.compute_gpu != null ? `<tr><td>Rulează pe</td><td>${s.compute_gpu ? `<span class="pill ok">placa video</span> ${s.compute.filter((c) => c.library.toLowerCase() !== "cpu").map((c) => `${esc(c.description || c.name)} <span class="muted">(${esc(c.library)}, compute ${esc(c.compute)}, ${esc(c.total)})</span>`).join(", ")}` : '<span class="pill bad">doar procesor</span>'}</td></tr>` : ""}
         ${s.libs?.length ? `<tr><td>Biblioteci incluse</td><td class="mono" style="font-size:12px">${s.libs.map(esc).join(", ")}</td></tr>` : ""}
@@ -196,13 +196,12 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
       <div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Jurnalul Ollama <span style="margin-left:auto;display:flex;gap:6px"><label style="font-weight:400;font-size:12.5px"><input type="checkbox" id="ai_lgf"> doar placa video și erori</label><button class="small" id="ai_lgr">Reîncarcă</button><a class="btn small" href="/api/ai/log/download" download style="text-decoration:none;color:inherit">Descarcă jurnalul</a></span></h2>
         <pre class="ai-code" id="ai_lg" style="max-height:320px;font-size:11.5px;white-space:pre-wrap">Se încarcă…</pre></div>
       <div class="box" style="margin-top:12px"><h2>Setări</h2>
-        <div class="form-row"><label>Dosar modele</label><input id="ai_md" class="mono" value="${esc(s.cfg.models_dir)}" style="width:340px"></div>
         <div class="form-row"><label>Păstrare în placă</label><div><input id="ai_ka" value="${esc(s.cfg.keep_alive)}" style="width:80px"> <span class="muted">după ultima folosire (ex. 5m, 30m, 2h; -1 = mereu)</span></div></div>
         <div class="form-row"><label>Context</label><div><select id="ai_cx">${[4096, 8192, 16384, 32768].map((v) => `<option ${+s.cfg.context === v ? "selected" : ""}>${v}</option>`).join("")}</select> <span class="muted">tokeni (cât text „ține minte” o conversație; mai mult = mai multă memorie video)</span></div></div>
         <div class="form-row"><label>Jurnal detaliat</label><label><input type="checkbox" id="ai_dbg" ${s.cfg.debug ? "checked" : ""}> scrie în jurnal și detaliile de diagnostic (ex. de ce nu e găsită placa video); oprește-l după ce afli cauza</label></div>
-        <div class="toolbar"><button class="primary" id="ai_save">Salvează</button><span class="muted">Ollama repornește singur dacă schimbi dosarul, păstrarea, contextul sau jurnalul detaliat.</span></div></div></div>`;
+        <div class="toolbar"><button class="primary" id="ai_save">Salvează</button><span class="muted">Ollama repornește singur dacă schimbi păstrarea, contextul sau jurnalul detaliat.</span></div></div></div>`;
     this.$("#ai_save").addEventListener("click", async () => {
-      const values = { models_dir: this.$("#ai_md").value.trim(), keep_alive: this.$("#ai_ka").value.trim(), context: +this.$("#ai_cx").value, debug: this.$("#ai_dbg").checked };
+      const values = { keep_alive: this.$("#ai_ka").value.trim(), context: +this.$("#ai_cx").value, debug: this.$("#ai_dbg").checked };
       try { await act(() => post("/api/ai", { action: "settings", values }), "Setări salvate."); } catch {}
       this.renderSrv();
     });
@@ -239,9 +238,62 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
       if (!s.install.running) { clearInterval(this.timer); this.renderSrv(); }
     }, 1000);
   },
+  // ---------------------------------------------------------------- STOCARE (unde stau modelele și documentele)
+  async renderStore() {
+    this.$("#body").innerHTML = '<div class="empty">Se încarcă…</div>';
+    let d; try { d = this.store = await api("/api/ai/storage"); } catch (e) { this.$("#body").innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
+    if (this.tab !== "store") return;
+    const s = d.state, box = (k, title, x, about) => `<div class="box" style="margin-top:12px"><h2>${title}</h2><p class="muted" style="margin:0 0 8px">${about}</p>
+      ${!x ? '<p class="muted">eSurvey AI Hub nu e instalat.</p>' : `<table class="tbl"><tbody><tr><td style="width:150px">Dosar</td><td class="mono">${esc(x.dir)}${x.default ? ' <span class="muted">(implicit)</span>' : ""}</td></tr>
+        <tr><td>Ocupă</td><td>${bytes(x.size)}</td></tr><tr><td>Liber pe disc</td><td>${x.free == null ? "—" : bytes(x.free)}</td></tr></tbody></table>
+        ${x.why ? `<div class="notice" style="margin-top:10px">${esc(x.why)}</div>` : ""}
+        <div class="toolbar" style="margin:10px 0 0"><button class="primary" data-stmove="${k}" ${s.running || x.why ? "disabled" : ""}>Schimbă dosarul…</button></div>`}</div>`;
+    this.$("#body").innerHTML = `<div style="overflow:auto">${notWin()}<div id="st_run">${this.storeState(s)}</div>
+      ${box("models", "Modelele AI (Ollama)", d.models, "Fișierele modelelor descărcate, de obicei câțiva GB fiecare.")}
+      ${box("docs", "Documentele din eSurvey AI Hub", d.docs, "Fișierele încărcate, textul citit din ele și datele pentru căutare.")}
+      <div class="box" style="margin-top:12px"><h2>Discurile serverului</h2><table class="tbl"><tbody>${d.drives.map((x) => `<tr><td class="mono" style="width:150px">${esc(x.path)}</td><td>${bytes(x.free)} liberi din ${bytes(x.total)}</td></tr>`).join("")}</tbody></table></div></div>`;
+    if (s.running) this.pollStore();
+  },
+  storeState(s) {
+    if (s.running) return `<div class="notice info"><b>${s.what === "docs" ? "Documente" : "Modele"}:</b> ${esc(s.step)}${s.total ? `<div class="bar" style="margin:6px 0"><div style="width:${Math.min(100, s.done / s.total * 100)}%"></div></div>${bytes(s.done)} din ${bytes(s.total)}` : ""}</div>`;
+    if (s.error) return `<div class="notice"><b>Mutarea nu a reușit; se folosește în continuare dosarul vechi.</b> ${esc(s.error)}</div>`;
+    return s.msg ? `<div class="notice ok">${esc(s.msg)}</div>` : "";
+  },
+  pollStore() {
+    clearInterval(this.timer);
+    this.timer = setInterval(async () => {
+      if (this.tab !== "store") return clearInterval(this.timer);
+      let s; try { s = (await api("/api/ai/storage?brief=1")).state; } catch { return; }
+      if (!s.running) { clearInterval(this.timer); return this.renderStore(); }
+      const el = this.$("#st_run"); if (el) el.innerHTML = this.storeState(s);
+    }, 1000);
+  },
+  moveStore(k) {
+    const x = this.store[k], docs = k === "docs";
+    const m = modal(docs ? "Unde stau documentele" : "Unde stau modelele", `
+      <div class="form-row"><label>Acum</label><span class="mono">${esc(x.dir)}</span></div>
+      <div class="form-row"><label>Dosar nou</label><input id="st_dir" class="mono" value="${esc(x.dir.toLowerCase() === x.suggest.toLowerCase() ? "" : x.suggest)}" placeholder="${esc(x.suggest)}"></div>
+      ${docs ? (x.default ? "" : '<div class="form-row"><label>Implicit</label><label style="text-align:left"><input type="checkbox" id="st_def"> înapoi în dosarul Hub-ului</label></div>')
+        : '<div class="form-row"><label>Altă opțiune</label><label style="text-align:left"><input type="checkbox" id="st_adopt"> în dosarul nou sunt deja modele Ollama; folosește-le pe acelea, fără mutare</label></div>'}
+      <div class="notice info">Dosarul trebuie să fie gol sau să nu existe. ${docs ? "eSurvey AI Hub se oprește cât durează mutarea." : "Ollama se oprește cât durează mutarea, deci și răspunsurile AI din Hub."}
+        Fișierele vechi se șterg abia după ce totul pornește din dosarul nou; la orice eroare se revine singur la cel vechi.</div>`,
+      `<button data-x="no">Anulează</button><button class="primary" data-x="ok">Mută</button>`);
+    $("#st_def", m)?.addEventListener("change", (e) => { $("#st_dir", m).disabled = e.target.checked; });
+    m.addEventListener("click", async (e) => {
+      const b = e.target.dataset.x;
+      if (b === "no") return m.remove();
+      if (b !== "ok") return;
+      const def = $("#st_def", m)?.checked, dir = def ? "" : $("#st_dir", m).value.trim(), adopt = $("#st_adopt", m)?.checked || false;
+      if (!dir && !def) return toast("Scrie dosarul nou.", true);
+      const code = STEP_UP ? await askCode("Muți " + (docs ? "documentele." : "modelele.")) : "-";
+      if (!code) return;
+      try { await act(() => post("/api/ai/storage", { what: k, dir, adopt, code })); m.remove(); this.renderStore(); } catch {}
+    });
+  },
   // ---------------------------------------------------------------- acțiuni
   async onClick(e) {
     const t = (sel) => e.target.closest(sel);
+    if (t("[data-tab-go]")) e.preventDefault();
     if (t("[data-tab-go]")) return this.switchTab(t("[data-tab-go]").dataset.tabGo);
     if (t("[data-copy]")) { navigator.clipboard?.writeText(t("[data-copy]").dataset.copy); return toast("Copiat."); }
     if (t("[data-libtags]")) return this.libTags(t("[data-libtags]").dataset.libtags);
@@ -263,6 +315,7 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
       return this.renderLan();
     }
     if (t("[data-delkey]")) { const b = t("[data-delkey]"); if (!(await confirmBox(`Ștergi cheia <b>${esc(b.dataset.n)}</b>? Programele care o folosesc nu vor mai avea acces.`, "Șterge"))) return; try { await act(() => post("/api/ai/keys", { action: "delete", id: b.dataset.delkey }), "Cheie ștearsă."); } catch {} return this.renderLan(); }
+    if (t("[data-stmove]")) return this.moveStore(t("[data-stmove]").dataset.stmove);
     if (t("[data-aicheck]")) {
       const b = t("[data-aicheck]"); b.disabled = true; b.textContent = "Se verifică…";
       try {

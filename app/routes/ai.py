@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
-from .. import ai, auth, hardware, winops, winupdate
+from .. import ai, auth, hardware, storage, winops, winupdate
 from ..auth import audit, require_user
 from ..web import _body, _err, _need_code, _wu
 
@@ -28,6 +28,8 @@ def api_ai(s=Depends(require_user)):
 async def api_ai_action(request: Request, s=Depends(require_user)):
     d = await _body(request)
     a = d.get("action")
+    if storage.busy() and a != "check":
+        _err(Exception("Se mută modelele sau documentele; încearcă după ce termină."))
     if a == "install":
         _need_code(s, d)
         r = _ai(ai.install, s["user"])
@@ -60,6 +62,29 @@ async def api_ai_action(request: Request, s=Depends(require_user)):
         audit(s["user"], "AI", "setări: " + ", ".join(ch), s["ip_now"])
         return {"ok": True}
     _err(Exception("Acțiune necunoscută."))
+
+
+@router.get("/api/ai/storage")
+def api_storage(brief: int = 0, s=Depends(require_user)):
+    return {"state": dict(storage._state)} if brief else storage.status()
+
+
+@router.post("/api/ai/storage")
+async def api_storage_move(request: Request, s=Depends(require_user)):
+    d = await _body(request)
+    _need_code(s, d, critical=True)
+    what, target = d.get("what"), str(d.get("dir") or "")
+    try:
+        if what == "models":
+            await run_in_threadpool(storage.move_models, target, d.get("adopt") is True)
+        elif what == "docs":
+            await run_in_threadpool(storage.move_docs, target)
+        else:
+            _err(Exception("Alege ce muți."))
+    except storage.StorageError as e:
+        _err(e)
+    audit(s["user"], "AI: " + ("dosarul modelelor" if what == "models" else "dosarul documentelor"), target or "implicit", s["ip_now"])
+    return {"ok": True}
 
 
 @router.get("/api/ai/log/download")
@@ -101,6 +126,8 @@ def api_ai_model_show(name: str, s=Depends(require_user)):
 async def api_ai_models_action(request: Request, s=Depends(require_user)):
     d = await _body(request)
     a, name = d.get("action"), str(d.get("name", ""))
+    if storage.busy() and a != "cancel":
+        _err(Exception("Se mută modelele sau documentele; încearcă după ce termină."))
     if a == "pull":
         _ai(ai.pull, name)
         audit(s["user"], "AI", f"descărcare model {name}", s["ip_now"])

@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.45.0 — Stocare
+- AI → Stocare: alegi unde stau modelele Ollama și documentele din eSurvey AI Hub (Hub 0.3.1 sau mai nou). Panoul mută fișierele și arată progresul; cele vechi se șterg abia după ce totul pornește din dosarul nou, iar la eroare revine singur.
+- Dosarul nou al documentelor primește aceleași drepturi stricte, nu se poate deschide din Fișiere și nu intră în backup-urile de dosare. Copia setărilor îl urmează.
+- Câmpul „Dosar modele” din setările Ollama a fost înlocuit de Stocare (schimba dosarul fără să mute modelele).
+
 ## 1.44.2
 - Copia setărilor include și documentele din eSurvey AI Hub 0.3.0 (până la 1 GB). Baza lor e copiată corect chiar dacă Hub-ul lucrează. Peste 1 GB, copia se face fără documente și arată asta în istoric.
 

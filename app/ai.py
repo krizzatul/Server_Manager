@@ -336,11 +336,6 @@ def set_settings(d: dict) -> list:
         c["keep_alive"] = v; changed.append("keep_alive")
     if "context" in d:
         c["context"] = max(2048, min(131072, int(d["context"]))); changed.append("context")
-    if "models_dir" in d:
-        v = str(d["models_dir"]).strip()
-        if not re.fullmatch(r"[A-Za-z]:\\[^<>\"|?*]{1,200}", v):
-            raise RuntimeError("Dosar invalid (ex. D:\\AI\\ollama\\models).")
-        c["models_dir"] = v; changed.append("models_dir")
     for k in ("embed_model", "default_model", "ocr_model"):
         if k in d:
             v = str(d[k]).strip()
@@ -352,7 +347,7 @@ def set_settings(d: dict) -> list:
     if "debug" in d:
         c["debug"] = bool(d["debug"]); changed.append("debug")
     _save(c)
-    if IS_WINDOWS and _exe().exists() and set(changed) & {"keep_alive", "context", "models_dir", "debug"}:
+    if IS_WINDOWS and _exe().exists() and set(changed) & {"keep_alive", "context", "debug"}:
         was = running()
         register_task()
         if was:
@@ -865,7 +860,8 @@ def _watch_loop():
     while True:
         time.sleep(60)
         try:
-            if not running() or driver_ok() is not True:
+            from . import storage
+            if storage.busy() or not running() or driver_ok() is not True:
                 continue
             info = compute_info()
             if info.get("compute_gpu") is not False:
