@@ -33,6 +33,10 @@ async def api_ai_action(request: Request, s=Depends(require_user)):
         r = _ai(ai.install, s["user"])
         audit(s["user"], "AI", "instalare/actualizare Ollama", s["ip_now"])
         return r
+    if a == "check":
+        r = await run_in_threadpool(ai.check_update)
+        audit(s["user"], "AI", f"Ollama: verificare actualizare ({r['error'] or r['available']})", s["ip_now"], ok=not r["error"])
+        return r
     if a == "vcrt":
         v = await run_in_threadpool(_ai, ai.install_vcrt)
         audit(s["user"], "AI", f"Microsoft Visual C++ instalat ({v})", s["ip_now"])

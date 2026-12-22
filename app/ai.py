@@ -126,6 +126,7 @@ def status() -> dict:
         st["free"] = shutil.disk_usage(p).free
     except Exception:
         pass
+    st["update"] = update_info(st["version"])
     st.update(compute_info())
     st.update(driver=driver_version(), driver_ok=driver_ok(), auto_restart=_watch["last"],
               vcrt=vcrt_version(), vcrt_ok=vcrt_ok(), vcrt_auto=_watch.get("vcrt", ""))
@@ -221,6 +222,37 @@ def stop_service():
         if not running():
             return
         time.sleep(1)
+
+
+_upd = {"checked": None, "available": "", "published": "", "size": 0, "error": ""}
+
+
+def check_update() -> dict:
+    """Întreabă GitHub care e ultima versiune stabilă de Ollama (cea pe care ar instala-o butonul de actualizare)."""
+    try:
+        rel = _gh_json(GH_LATEST)
+        tag = str(rel.get("tag_name") or "").lstrip("v")
+        if not re.fullmatch(r"\d+(\.\d+){1,3}", tag):
+            raise RuntimeError("GitHub nu a returnat o versiune de Ollama.")
+        asset = next((a for a in rel.get("assets", []) if a.get("name") == ASSET), None)
+        if not asset:      # release proaspăt, cu fișierele încă în curs de publicare
+            raise RuntimeError(f"Versiunea {tag} a apărut, dar arhiva pentru Windows nu e publicată încă. Încearcă mai târziu.")
+        _upd.update(available=tag, published=str(rel.get("published_at") or "")[:10], size=int(asset.get("size") or 0), error="")
+    except urllib.error.HTTPError as e:
+        _upd["error"] = "GitHub a limitat numărul de verificări; încearcă peste o oră." if e.code in (403, 429) else f"GitHub a răspuns cu eroarea {e.code}."
+    except (OSError, ValueError) as e:
+        _upd["error"] = f"Nu pot întreba GitHub: {e}"
+    except RuntimeError as e:
+        _upd["error"] = str(e)
+    _upd["checked"] = int(time.time())
+    return dict(_upd)
+
+
+def update_info(version: str) -> dict:
+    """Rezultatul ultimei verificări față de versiunea care rulează (fără cereri în rețea)."""
+    from .updater import newer
+    av = _upd["available"]
+    return {**_upd, "update": newer(av, version) if av and version else None}
 
 
 def install(user: str) -> dict:

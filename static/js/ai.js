@@ -170,6 +170,7 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
     const ins = s.install || {};
     this.$("#body").innerHTML = `<div style="overflow:auto">${notWin()}<div class="box"><h2>Ollama</h2><table class="tbl"><tbody>
         <tr><td>Stare</td><td>${s.running ? `<span class="pill ok">pornit</span> versiunea ${esc(s.version)}` : s.installed ? '<span class="pill warn">oprit</span>' : '<span class="pill muted">neinstalat</span>'}</td></tr>
+        ${s.installed && s.update.checked ? `<tr><td>Actualizare</td><td>${this.updHtml(s.update)}</td></tr>` : ""}
         <tr><td>Pornire automată</td><td>${s.task ? "da, la pornirea serverului (sarcina „ServerManager-Ollama”, cont SYSTEM)" : "—"}</td></tr>
         <tr><td>Instalat în</td><td class="mono">${esc(s.install_dir)}</td></tr>
         <tr><td>Modele în</td><td class="mono">${esc(s.models_dir)}${s.free != null ? ` <span class="muted">(${bytes(s.free)} liber)</span>` : ""}</td></tr>
@@ -178,7 +179,9 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
         ${s.libs?.length ? `<tr><td>Biblioteci incluse</td><td class="mono" style="font-size:12px">${s.libs.map(esc).join(", ")}</td></tr>` : ""}
         ${s.loaded?.length ? `<tr><td>Încărcate pe placă</td><td>${s.loaded.map((m) => `${esc(m.name)} <span class="muted">${bytes(m.size_vram || 0)}</span>`).join(", ")}</td></tr>` : ""}</tbody></table>
       <div class="toolbar" style="margin-top:10px">
-        <button class="primary" data-aiinst ${ins.running ? "disabled" : ""}>${s.installed ? "Actualizează la ultima versiune" : "Instalează Ollama"}</button>
+        ${!s.installed ? `<button class="primary" data-aiinst ${ins.running ? "disabled" : ""}>Instalează Ollama</button>`
+          : `<button class="${s.update.update ? "" : "primary"}" data-aicheck ${ins.running ? "disabled" : ""}>Verifică actualizarea</button>
+             ${s.update.checked ? `<button class="${s.update.update ? "primary" : ""}" data-aiinst ${ins.running ? "disabled" : ""}>${s.update.update ? `Actualizează la ${esc(s.update.available)}` : s.update.update === false ? "Reinstalează" : "Instalează ultima versiune"}</button>` : ""}`}
         ${s.installed ? `${s.running ? '<button data-aisvc="restart">Repornește</button><button data-aisvc="stop">Oprește</button>' : '<button data-aisvc="start">Pornește</button>'}<button class="danger" data-aiuninst>Dezinstalează</button>` : ""}</div>
       <div id="ai_ins">${ins.running || ins.error || ins.msg ? this.insHtml(ins) : ""}</div>
       ${s.windows && s.installed && s.vcrt_ok === false ? `<div class="notice" style="margin:10px 0"><b>Biblioteca Microsoft Visual C++ din sistem e prea veche</b> (msvcp140.dll ${esc(s.vcrt || "lipsește")}; trebuie cel puțin 14.40).
@@ -213,6 +216,14 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
     };
     this.$("#ai_lgr").addEventListener("click", loadLog); this.$("#ai_lgf").addEventListener("change", loadLog); loadLog();
     if (ins.running) this.pollInstall();
+  },
+  updHtml(u) {
+    const at = ` <span class="muted">verificat la ${fmtTime(new Date(u.checked * 1000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16))}</span>`;
+    if (u.error) return `<span class="pill bad">verificare eșuată</span> ${esc(u.error)}${at}`;
+    const notes = ` <a href="https://github.com/ollama/ollama/releases/tag/v${esc(u.available)}" target="_blank" rel="noopener noreferrer">ce e nou ↗</a>`;
+    if (u.update) return `<span class="pill warn">disponibilă</span> <b>${esc(u.available)}</b> <span class="muted">(din ${esc(u.published)}, ${bytes(u.size)})</span>${notes}${at}`;
+    if (u.update === false) return `<span class="pill ok">la zi</span>${at}`;
+    return `ultima versiune e <b>${esc(u.available)}</b>; pornește Ollama ca să o compar cu cea instalată${notes}${at}`;
   },
   insHtml(i) {
     const ph = { check: "Caut ultima versiune pe GitHub…", download: "Se descarcă", extract: "Se dezarhivează…", vcrt: "Se instalează Microsoft Visual C++…", service: "Se pornește serviciul…", done: "Gata", error: "Eroare" }[i.phase] || i.phase;
@@ -252,6 +263,14 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
       return this.renderLan();
     }
     if (t("[data-delkey]")) { const b = t("[data-delkey]"); if (!(await confirmBox(`Ștergi cheia <b>${esc(b.dataset.n)}</b>? Programele care o folosesc nu vor mai avea acces.`, "Șterge"))) return; try { await act(() => post("/api/ai/keys", { action: "delete", id: b.dataset.delkey }), "Cheie ștearsă."); } catch {} return this.renderLan(); }
+    if (t("[data-aicheck]")) {
+      const b = t("[data-aicheck]"); b.disabled = true; b.textContent = "Se verifică…";
+      try {
+        const r = await post("/api/ai", { action: "check" });
+        if (r.error) toast(r.error, true);
+      } catch (err) { toast(err.message, true); }
+      return this.renderSrv();
+    }
     if (t("[data-aiinst]")) {
       const code = await askCode(this.st.installed ? "Actualizezi Ollama la ultima versiune de pe GitHub. Modelele rămân; Ollama repornește." : "Instalezi Ollama (arhiva oficială de pe GitHub, verificată SHA-256) și îl pornești automat la pornirea serverului.");
       if (!code) return;

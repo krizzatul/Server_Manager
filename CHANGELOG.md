@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.44.1
+- AI → Ollama: buton „Verifică actualizarea”. Arată dacă există o versiune mai nouă pe GitHub, din ce dată e, cât se descarcă și un link spre noutăți. Butonul de actualizare spune acum exact la ce versiune treci.
+
 ## 1.44.0 — alerte noi și copia setărilor
 - Alerte noi (Setări → Notificări, pornite implicit): backup eșuat sau care nu a rulat la ora lui (dosare, MariaDB, setări), eSurvey AI Hub oprit, Ollama oprit sau pe procesor, certificat care expiră în mai puțin de 14 zile, IP public schimbat.
 - Backup → Setări și AI Hub: copie zilnică, criptată cu o parolă aleasă de tine, a setărilor și conturilor panoului și a datelor eSurvey AI Hub. Fiecare copie e recitită și verificată după scriere. Se poate restaura din panou, și după reinstalarea Windows-ului.
