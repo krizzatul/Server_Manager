@@ -104,8 +104,13 @@ def _free_internal_port() -> int:
         hub_port = hub._cfg(d)["port"] if d else hub.DEFAULT_PORT
     except Exception:  # noqa: BLE001
         hub_port = None
+    try:  # la fel porturile celorlalte aplicații ale firmei (eSurvey Dosare: 8700)
+        from . import companion
+        taken = companion.ports()
+    except Exception:  # noqa: BLE001
+        taken = set()
     for p in list(range(8444, 8500)) + list(range(18444, 18500)) + list(range(28444, 28500)):
-        if p != hub_port and _port_owner(p) is None and _can_bind(p):
+        if p != hub_port and p not in taken and _port_owner(p) is None and _can_bind(p):
             return p
     raise PublicError("Nu am găsit un port intern liber pentru panou.")
 
@@ -194,6 +199,10 @@ def set_extra(text: str, user: str):
             raise PublicError(f"Domeniu invalid: {d}")
         if d == (pub.get("hub") or {}).get("domain"):
             raise PublicError(f"{d} e folosit de eSurvey AI Hub.")
+        from . import companion
+        other = {k: v for k, v in companion.used_domains().items() if v not in ("panou", "eSurvey AI Hub")}
+        if d in other:
+            raise PublicError(f"{d} e folosit de {other[d]}.")
         new.append(d)
     if len(new) > 10:
         raise PublicError("Cel mult 10 domenii suplimentare.")
@@ -289,9 +298,10 @@ def _enable_prepare(domain: str, user: str):
 
 def resume():
     """Rulează la fiecare pornire a panoului."""
-    from . import hubpublic
+    from . import companion, hubpublic
     if IS_WINDOWS:
         threading.Thread(target=hubpublic.resume, daemon=True).start()
+        threading.Thread(target=companion.resume_all, daemon=True).start()
     global _resuming
     pub = CONFIG.get("public", {})
     if not pub.get("active") or not IS_WINDOWS:
@@ -362,8 +372,9 @@ def revert_config(reason: str | None):
     CONFIG.pop("public", None)
     CONFIG.update(host=prev["host"], port=int(prev["port"]), tls=prev["tls"])
     save_config(CONFIG)
-    from . import hubpublic
+    from . import companion, hubpublic
     hubpublic.sync()                 # fără adresa publică, nici Hub-ul nu mai răspunde din internet
+    companion.sync_all()
     try:
         website.write_caddyfile()
         if website.is_running():

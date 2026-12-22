@@ -65,22 +65,34 @@ def _site_dir():
         return None
 
 
-def _hub_dirs() -> list:
+def _app_dirs() -> list:
+    """Dosarele celorlalte aplicații ale firmei (eSurvey Dosare), protejate la fel ca Hub-ul."""
     try:
-        from .hub import known_dirs
-        return [_real(d) for d in known_dirs()]
+        from . import companion
+        return [_real(d) for d in companion.all_known_dirs()]
     except Exception:  # noqa: BLE001
         return []
 
 
-def _hub_data() -> list:
-    """Datele Hub-ului: dosarul data și, dacă e altundeva, dosarul documentelor."""
+def _hub_dirs() -> list:
+    """Dosarele eSurvey AI Hub și ale celorlalte aplicații ale firmei."""
     try:
-        from .hub import docs_root
+        from .hub import known_dirs
+        out = [_real(d) for d in known_dirs()]
+    except Exception:  # noqa: BLE001
         out = []
-        for h in _hub_dirs():
+    return out + [d for d in _app_dirs() if d not in out]
+
+
+def _hub_data() -> list:
+    """Datele Hub-ului (dosarul data și, dacă e altundeva, dosarul documentelor) și ale celorlalte aplicații."""
+    apps = [a / "data" for a in _app_dirs()]
+    try:
+        from .hub import docs_root, known_dirs
+        out = []
+        for h in [_real(d) for d in known_dirs()]:
             out += [h / "data"] + [d for d in [_real(docs_root(str(h)))] if d != h / "data"]
-        return out
+        return out + apps
     except Exception:  # noqa: BLE001
         return [h / "data" for h in _hub_dirs()]
 
@@ -93,7 +105,7 @@ def guard_read(path: Path):
         raise FileError("Dosarul de date al Server Manager (parole, chei, setări) nu poate fi accesat din Fișiere.")
     for hd in _hub_data():
         if path == hd or _inside(path, hd):
-            raise FileError("Dosarul de date al eSurvey AI Hub (conturi, conversații, chei) nu poate fi accesat din Fișiere.")
+            raise FileError("Dosarul de date al eSurvey AI Hub sau eSurvey Dosare (conturi, date, chei) nu poate fi accesat din Fișiere.")
 
 
 def guard_write(path: Path):
@@ -110,7 +122,7 @@ def guard_write(path: Path):
         raise FileError("Dosarul Server Manager este protejat: fișierele panoului nu pot fi modificate din Fișiere.")
     for h in _hub_dirs():   # codul Hub-ului rulează ca serviciu: nu se modifică din Fișiere
         if path == h or _inside(path, h):
-            raise FileError("Dosarul eSurvey AI Hub este protejat: se actualizează doar prin instalare.ps1.")
+            raise FileError("Dosarul eSurvey AI Hub / eSurvey Dosare este protejat: se actualizează doar prin instalare.ps1.")
 
 
 def safe_path(p: str) -> Path:
@@ -154,7 +166,7 @@ def is_protected(p: Path, st=None) -> str:
         return "folosit de Server Manager"
     for h in _hub_dirs() + _hub_data():
         if rp == h or _inside(rp, h) or _inside(h, rp):
-            return "folosit de eSurvey AI Hub"
+            return "folosit de eSurvey AI Hub" if not any(rp == a or _inside(rp, a) or _inside(a, rp) for a in _app_dirs()) else "folosit de eSurvey Dosare"
     if _inside(rp, base):
         site = _site_dir()
         if not (site and _inside(rp, site) and rp != site):

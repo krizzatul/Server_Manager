@@ -12,6 +12,7 @@ Panou web pentru administrarea unui server Windows, accesibil din browser (PC sa
 | **Fișiere** | Navigare, descărcare, încărcare, dosar nou, redenumire, ștergere — doar în dosarele permise |
 | **Site web** | Site-ul firmei (www.esurvey.ro) servit direct de pe server, cu HTTPS automat: pornire/oprire, starea certificatului și a DNS-ului, vizitatori pe zi, pagini populare, de unde vin (Google, Facebook…), telefon/calculator, **cererile de ofertă** trimise din formularul site-ului, publicarea unei versiuni noi dintr-un .zip cu revenire la versiunile anterioare |
 | **ARK Server Manager** | Starea managerului ARK și a serverelor de joc (pornit/oprit, hartă, cluster, port, CPU, RAM) și deschiderea panoului ARK Manager; pornirea și oprirea rămân în ARK Manager, care salvează lumea corect |
+| **eSurvey Dosare** | Tracker-ul firmei (dosare OCPI, programări, evidența lucrărilor și numere CP, RGI), aplicație separată pe portul 8700, cu conturi proprii: instalare și actualizare din GitHub (krizzatul/ESRV-DOSARE), repornire automată, acces din internet prin Caddy (parolă + 2FA), datele în copia setărilor |
 | **Windows Update** | Verificarea și instalarea actualizărilor Windows din panou (toate sau selectate), ascunderea celor nedorite, istoric, repornire acum / programată / anulată, verificare zilnică și instalare automată opțională |
 | **Baze de date** | **MariaDB** instalată din panou (descărcare verificată, serviciu Windows, accesibilă doar de pe server, parolă root generată și arătată o singură dată) sau conectare la o instalare existentă; pornire/oprire și stare; baze de date și utilizatori cu drepturi (complet / citire și scriere / doar citire); **explorator** de tabele cu editor SQL (implicit doar citire; datele spațiale apar ca text, ex. POINT(x y)); **backup** automat câte un fișier pe bază, cu restaurare și descărcare |
 | **Securitate** | Verificarea configurației Windows (firewall, Defender, actualizări, Remote Desktop/NLA, SMBv1, Guest, politici de parole și blocare, auditare, UAC, expunerea panoului, backup) cu scor, explicații și butoane „Rezolvă”; **blocare automată** a IP-urilor care încearcă parole (Windows, Remote Desktop, panou) cu expirare și listă albă; **sesiuni active** cu închidere la distanță și **schimbarea parolei** |
@@ -101,6 +102,7 @@ app\winops.py    servicii, firewall, evenimente de logon (prin PowerShell)
 app\files.py     manager de fișiere
 app\backup.py    joburi de backup + planificator
 app\website.py   site web: Caddy, statistici, publicare, cereri de ofertă
+app\companion.py aplicațiile firmei de lângă panou (instalare, supraveghere, acces din internet); app\dosare.py = eSurvey Dosare
 site\www\        fișierele site-ului
 caddy\           serverul web, configurația și jurnalele de acces (se creează la instalare)
 static\          interfața (HTML/CSS; codul e în static\js, câte un fișier pe aplicație)

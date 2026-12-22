@@ -90,11 +90,12 @@ async def api_safe_restore(request: Request, s=Depends(require_user)):
     _need_code(s, d, critical=True)
     name = str(d.get("name", ""))
     try:
-        r = await run_in_threadpool(safecopy.restore, name, str(d.get("passphrase") or ""), d.get("panel") is True, d.get("hub") is True)
+        r = await run_in_threadpool(safecopy.restore, name, str(d.get("passphrase") or ""), d.get("panel") is True, d.get("hub") is True,
+                                    d.get("dosare") is True)
     except (safecopy.SafeError, winops.WinOpsError) as e:
         audit(s["user"], "copia setărilor: restaurare", f"{name}: {e}", s["ip_now"], ok=False)
         _err(e)
-    audit(s["user"], "copia setărilor: restaurare", f"{name} (panou: {r['panel']}, AI Hub: {r['hub']})", s["ip_now"])
+    audit(s["user"], "copia setărilor: restaurare", f"{name} (panou: {r['panel']}, AI Hub: {r['hub']}, Dosare: {r['dosare']})", s["ip_now"])
     if r["panel"]:
         runtime.request_restart(1.5, full=True)
     return r

@@ -73,7 +73,7 @@ def browse(path: str = "", scope: str = "disks", write: bool = False) -> dict:
         raise FolderError("Dosarul nu este într-un loc permis." if scope == "roots" else "Dosarul nu este pe un disc intern al serverului.")
     secret = [Path(os.path.realpath(x)) for x in (files._panel_dirs()[1], *files._hub_data())]
     if write:
-        secret += [Path(os.path.realpath(x)) for x in (BASE_DIR, *hub.known_dirs())]
+        secret += [Path(os.path.realpath(x)) for x in (BASE_DIR, *hub.known_dirs(), *files._app_dirs())]
 
     def shown(x: Path) -> bool:
         real = Path(os.path.realpath(x))

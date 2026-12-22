@@ -1,8 +1,8 @@
-"""Rute: Aplicațiile legate de panou: ARK Server Manager și eSurvey AI Hub."""
+"""Rute: Aplicațiile legate de panou: ARK Server Manager, eSurvey AI Hub și eSurvey Dosare."""
 from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
-from .. import ark, hub, hubpublic
+from .. import ark, dosare, hub, hubpublic
 from ..auth import audit, require_user
 from ..monitor import monitor
 from ..web import _body, _err, _need_code
@@ -85,5 +85,69 @@ async def api_hub_install(request: Request, s=Depends(require_user)):
     except hub.HubError as e:
         _err(e)
     audit(s["user"], "AI Hub: " + ("actualizare pornită" if d.get("update") else "instalare pornită"),
+          "" if d.get("update") else f"administrator {d.get('admin', '')}", s["ip_now"])
+    return {"ok": True}
+
+
+# ============================ eSURVEY DOSARE ============================
+D = dosare.APP
+
+
+@router.get("/api/dosare/overview")
+async def api_dosare(s=Depends(require_user)):
+    return await run_in_threadpool(D.overview)
+
+
+@router.post("/api/dosare/dir")
+async def api_dosare_dir(request: Request, s=Depends(require_user)):
+    d = await _body(request)
+    try:
+        D.set_dir(str(d.get("dir", "")))
+    except dosare.AppError as e:
+        _err(e)
+    audit(s["user"], "Dosare: dosarul aplicației", str(d.get("dir")), s["ip_now"])
+    return {"ok": True}
+
+
+@router.get("/api/dosare/public")
+async def api_dosare_public(s=Depends(require_user)):
+    return await run_in_threadpool(D.public_status)
+
+
+@router.post("/api/dosare/public")
+async def api_dosare_public_set(request: Request, s=Depends(require_user)):
+    d = await _body(request)
+    _need_code(s, d, critical=True)
+    try:
+        if d.get("enable"):
+            await run_in_threadpool(D.enable_public, str(d.get("domain", "")), s["user"])
+        else:
+            await run_in_threadpool(D.disable_public, s["user"])
+    except dosare.AppError as e:
+        _err(e)
+    audit(s["user"], "Dosare: acces din internet", f"pornire {d.get('domain')}" if d.get("enable") else "oprire", s["ip_now"])
+    return {"ok": True}
+
+
+@router.get("/api/dosare/update")
+async def api_dosare_update(force: int = 0, s=Depends(require_user)):
+    return await run_in_threadpool(D.check_update, bool(force))
+
+
+@router.get("/api/dosare/install")
+def api_dosare_install_state(s=Depends(require_user)):
+    return D.install_state()
+
+
+@router.post("/api/dosare/install")
+async def api_dosare_install(request: Request, s=Depends(require_user)):
+    d = await _body(request)
+    _need_code(s, d, critical=True)
+    try:
+        D.install(str(d.get("admin", "")), str(d.get("password", "")), str(d.get("token", "")), str(d.get("name", "")),
+                  update=bool(d.get("update")))
+    except dosare.AppError as e:
+        _err(e)
+    audit(s["user"], "Dosare: " + ("actualizare pornită" if d.get("update") else "instalare pornită"),
           "" if d.get("update") else f"administrator {d.get('admin', '')}", s["ip_now"])
     return {"ok": True}

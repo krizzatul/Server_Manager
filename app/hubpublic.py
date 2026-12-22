@@ -109,6 +109,12 @@ def enable(domain: str, user: str):
         raise hub.HubError("Domeniu invalid (ex: ai.esurvey.ro).")
     if domain in [pub["domain"], *pub.get("extra", [])]:
         raise hub.HubError("Numele acesta e folosit de panou. Hub-ul are nevoie de un nume al lui (ex: ai.esurvey.ro).")
+    from . import companion
+    other = {k: v for k, v in companion.used_domains().items() if v not in ("panou", "eSurvey AI Hub")}
+    if domain in other:
+        raise hub.HubError(f"Numele acesta e folosit de {other[domain]}. Hub-ul are nevoie de un nume al lui (ex: ai.esurvey.ro).")
+    if companion.any_public_running():
+        raise hub.HubError("O schimbare este deja în curs.")
     d = hub.find_dir()
     if not d:
         raise hub.HubError("Nu găsesc eSurvey AI Hub pe acest server.")
