@@ -1,9 +1,25 @@
 "use strict";
 // ============================================================ APLICAȚIE: Backup
 apps.backup = {
-  title: "Backup", icon: "backup", w: 1020, h: 620, every: 4000,
+  title: "Backup", icon: "backup", w: 1160, h: 680, every: 4000, tab: "dosare",
+  tabs: [["dosare", "Dosare"], ["setari", "Setări și AI Hub"]],
   init() {
-    this.root.innerHTML = `<div class="toolbar"><button class="primary" id="new">+ Creează job</button></div>
+    this.root.classList.add("split");
+    this.root.innerHTML = `<div class="side"><div class="sh">Backup</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}</div><div class="content" id="body"></div>`;
+    this.root.addEventListener("click", (e) => { const tb = e.target.closest("[data-tab]"); if (tb) this.switchTab(tb.dataset.tab); else this["click_" + this.tab](e); });
+    this.switchTab(this.tab);
+  },
+  switchTab(k) {
+    this.tab = k;
+    this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
+    this["init_" + k]();
+    this.refresh();
+  },
+  refresh() { return this["refresh_" + this.tab](); },
+
+  // ---------- dosare
+  init_dosare() {
+    this.$("#body").innerHTML = `<div class="toolbar"><button class="primary" id="new">+ Creează job</button></div>
       <div class="notice info">Fiecare job creează o arhivă .zip a dosarului sursă în destinație, la ora și în zilele alese, și păstrează ultimele N arhive.
       Pentru siguranță reală, destinația ar trebui să fie pe alt disc sau pe un NAS (ex: <span class="mono">\\\\NAS\\backup</span>).</div>
       <div class="table-wrap" id="jobs"></div>
@@ -25,19 +41,20 @@ apps.backup = {
       { k: "file", t: "Arhivă", f: (r) => `<div class="trunc mono" title="${esc(r.file)}">${esc(r.file.split(/[\\/]/).pop())}</div>` },
     ], { sort: "started", dir: -1, empty: "Nicio rulare încă." });
     this.$("#new").addEventListener("click", () => this.edit());
-    this.root.addEventListener("click", async (e) => {
-      const r = e.target.closest("[data-run]"), ed = e.target.closest("[data-edit]"), dl = e.target.closest("[data-deljob]");
-      if (r) { await act(() => post(`/api/backup/job/${r.dataset.run}/run`), "Backup pornit.").catch(() => {}); this.refresh(); }
-      if (ed) this.edit(this.jobs.find((j) => j.id === ed.dataset.edit));
-      if (dl) {
-        if (!(await confirmBox("Ștergi jobul? Arhivele deja create rămân pe disc.", "Șterge"))) return;
-        await act(() => post(`/api/backup/job/${dl.dataset.deljob}/delete`), "Job șters.").catch(() => {});
-        this.refresh();
-      }
-    });
   },
-  async refresh() {
+  async click_dosare(e) {
+    const r = e.target.closest("[data-run]"), ed = e.target.closest("[data-edit]"), dl = e.target.closest("[data-deljob]");
+    if (r) { await act(() => post(`/api/backup/job/${r.dataset.run}/run`), "Backup pornit.").catch(() => {}); this.refresh(); }
+    if (ed) this.edit(this.jobs.find((j) => j.id === ed.dataset.edit));
+    if (dl) {
+      if (!(await confirmBox("Ștergi jobul? Arhivele deja create rămân pe disc.", "Șterge"))) return;
+      await act(() => post(`/api/backup/job/${dl.dataset.deljob}/delete`), "Job șters.").catch(() => {});
+      this.refresh();
+    }
+  },
+  async refresh_dosare() {
     const d = await api("/api/backup/jobs");
+    if (this.tab !== "dosare") return;
     this.jobs = d.jobs;
     this.tj.render(this.$("#jobs"), d.jobs);
     this.th.render(this.$("#hist"), d.history);
@@ -61,6 +78,106 @@ apps.backup = {
         time: $("#b_time", m).value, keep: +$("#b_keep", m).value, enabled: $("#b_enabled", m).checked,
         days: [...m.querySelectorAll(".days input:checked")].map((c) => +c.value) };
       try { await act(() => post("/api/backup/job", body), "Job salvat."); m.remove(); this.refresh(); } catch {}
+    });
+  },
+
+  // ---------- setările panoului și datele AI Hub
+  init_setari() {
+    this.$("#body").innerHTML = `<div class="toolbar"><button class="primary" id="s_run" disabled>Fă o copie acum</button><button id="s_cfg" disabled>Program și parolă</button></div>
+      <div id="s_info"></div>
+      <h2>Copii disponibile</h2><div class="table-wrap" id="s_arch"></div>
+      <h2>Istoric</h2><div class="table-wrap" id="s_hist" style="max-height:260px"></div>`;
+    this.ta = makeTable([
+      { k: "created", t: "Creată", f: (r) => fmtTime(r.created), cls: "mono" }, { k: "name", t: "Fișier", cls: "mono" },
+      { k: "size", t: "Mărime", num: true, f: (r) => bytes(r.size) },
+      { k: "_", t: "", cls: "actions", f: (r) => `<button class="small" data-restore="${esc(r.name)}">Restaurează…</button>` },
+    ], { sort: "created", dir: -1, empty: "Nicio copie în dosarul ales." });
+    this.tsh = makeTable([
+      { k: "time", t: "Ora", f: (r) => fmtTime(r.time), cls: "mono" }, { k: "trigger", t: "Declanșat" },
+      { k: "status", t: "Rezultat", f: (r) => r.status === "ok" ? '<span class="pill ok">Reușit și verificat</span>' : `<span class="pill bad">Eșuat</span> ${esc(r.error)}` },
+      { k: "files", t: "Fișiere", num: true }, { k: "size", t: "Mărime", num: true, f: (r) => bytes(r.size) },
+      { k: "duration", t: "Durată", num: true, f: (r) => r.duration + " s" },
+    ], { sort: "time", dir: -1, empty: "Nicio rulare încă." });
+    this.$("#s_cfg").addEventListener("click", () => this.safeEdit());
+    this.$("#s_run").addEventListener("click", async (e) => {
+      e.target.disabled = true;
+      try { await act(() => post("/api/safecopy/run"), "Copie făcută și verificată."); } catch {}
+      this.refresh();
+    });
+  },
+  click_setari(e) { const r = e.target.closest("[data-restore]"); if (r) this.safeRestore(r.dataset.restore); },
+  async refresh_setari() {
+    const d = this.safe = await api("/api/safecopy");
+    if (this.tab !== "setari") return;
+    const c = d.config, ready = c.dest && d.has_passphrase;
+    this.$("#s_run").disabled = !ready || d.state.running;
+    this.$("#s_cfg").disabled = false;
+    this.$("#s_info").innerHTML = `<div class="notice info">Copia cuprinde setările, conturile și jurnalul panoului${c.hub ? ", plus conturile, conversațiile și certificatul eSurvey AI Hub" : ""}.
+        E criptată cu parola ta și se poate restaura și după reinstalarea Windows-ului.</div>
+      ${!ready ? '<div class="notice"><b>Nu este configurată.</b> Apasă „Program și parolă” și alege dosarul, ora și parola.</div>'
+        : `<div class="notice ${c.enabled ? "ok" : ""}">${c.enabled ? `Rulează la <b>${esc(c.time)}</b>, ${c.days.length === 7 ? "zilnic" : "în " + c.days.length + " zile pe săptămână"}` : "<b>Programul este oprit</b>; copiile se fac doar manual"} · dosar <span class="mono">${esc(c.dest)}</span> · păstrează ultimele ${c.keep}</div>`}
+      ${ready && d.same_disk ? '<div class="notice">Dosarul ales e pe același disc cu panoul: dacă discul cade, se pierd și copiile. Alege alt disc sau un NAS.</div>' : ""}
+      ${d.state.running ? `<div class="notice info">Rulează acum: ${esc(d.state.what)}…</div>` : ""}`;
+    this.ta.render(this.$("#s_arch"), d.archives);
+    this.tsh.render(this.$("#s_hist"), d.history);
+  },
+  safeEdit() {
+    const d = this.safe, c = d.config;
+    const m = modal("Copia setărilor și a datelor AI Hub", `
+      <div class="form-row"><label>Dosar</label><input id="s_dest" value="${esc(c.dest)}" placeholder="D:\\Backup\\Setari sau \\\\NAS\\backup"></div>
+      <div class="form-row"><label>Ora</label><input id="s_time" type="time" value="${esc(c.time)}"></div>
+      <div class="form-row"><label>Zile</label><div class="days">${["Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du"].map((x, i) => `<label><input type="checkbox" value="${i}" ${c.days.includes(i) ? "checked" : ""}>${x}</label>`).join("")}</div></div>
+      <div class="form-row"><label>Păstrează ultimele</label><input id="s_keep" type="number" min="1" max="365" value="${c.keep}"></div>
+      <div class="form-row"><label>Include AI Hub</label><input id="s_hub" type="checkbox" ${c.hub ? "checked" : ""} style="justify-self:start"></div>
+      <div class="form-row"><label>Program activ</label><input id="s_en" type="checkbox" ${c.enabled || !d.has_passphrase ? "checked" : ""} style="justify-self:start"></div>
+      <div class="form-row"><label>Parola copiilor</label><input id="s_p1" type="password" autocomplete="new-password" placeholder="${d.has_passphrase ? "•••••• (salvată — scrie alta doar ca s-o schimbi)" : `minim ${d.min_pass} caractere`}"></div>
+      <div class="form-row"><label>Repetă parola</label><input id="s_p2" type="password" autocomplete="new-password"></div>
+      <div class="notice"><b>Notează parola și în altă parte decât pe server.</b> După o reinstalare, fără ea copiile nu se pot deschide. Copiile vechi rămân cu parola cu care au fost făcute.</div>`,
+      `<button data-x="no">Anulează</button><button class="primary" data-x="ok">Salvează</button>`);
+    m.addEventListener("click", async (e) => {
+      const x = e.target.dataset.x;
+      if (x === "no") return m.remove();
+      if (x !== "ok") return;
+      const p1 = $("#s_p1", m).value;
+      if (p1 !== $("#s_p2", m).value) return toast("Cele două parole nu sunt la fel.", true);
+      const code = STEP_UP ? await askCode("Schimbi copia setărilor.") : "-";
+      if (!code) return;
+      const body = { dest: $("#s_dest", m).value, time: $("#s_time", m).value, keep: +$("#s_keep", m).value, hub: $("#s_hub", m).checked,
+        enabled: $("#s_en", m).checked, passphrase: p1, days: [...m.querySelectorAll(".days input:checked")].map((b) => +b.value), code };
+      try { await act(() => post("/api/safecopy", body), "Salvat."); m.remove(); this.refresh(); } catch {}
+    });
+  },
+  safeRestore(name) {
+    const m = modal("Restaurează din copie", `<p class="mono" style="margin:0 0 12px">${esc(name)}</p>
+      <div class="form-row"><label>Parola copiei</label><input id="r_pw" type="password" autocomplete="off" placeholder="${this.safe.has_passphrase ? "gol = parola salvată în panou" : ""}"></div>
+      <div id="r_info"></div>`,
+      `<button data-x="no">Anulează</button><button class="primary" data-x="ok">Deschide copia</button>`);
+    let info = null;
+    m.addEventListener("click", async (e) => {
+      const x = e.target.dataset.x, pw = $("#r_pw", m).value, btn = e.target;
+      if (x === "no") return m.remove();
+      if (x !== "ok") return;
+      btn.disabled = true;
+      try {
+        if (!info) {
+          info = await act(() => post("/api/safecopy/inspect", { name, passphrase: pw }));
+          $("#r_pw", m).disabled = true;
+          const hub = info.has_hub && info.hub_installed;
+          $("#r_info", m).innerHTML = `<div class="notice ok">Copia e bună: făcută ${fmtTime(info.created)} cu versiunea ${esc(info.panel_version)}, ${info.files} fișiere.</div>
+            <div class="form-row"><label>Setările panoului</label><label style="text-align:left"><input type="checkbox" id="r_panel"> conturi: ${esc(info.accounts.join(", "))}</label></div>
+            <div class="form-row"><label>Datele AI Hub</label><label style="text-align:left"><input type="checkbox" id="r_hub" ${hub ? "" : "disabled"}> ${!info.has_hub ? "nu sunt în această copie" : !info.hub_installed ? "Hub-ul nu e instalat; instalează-l întâi din AI" : `${info.hub_chats === 1 ? "o conversație" : info.hub_chats + " conversații"}, conturi: ${esc(info.hub_accounts.join(", "))}`}</label></div>
+            <div class="notice">Conturile și setările actuale sunt înlocuite cu cele din copie; după aceea te conectezi cu parola și codul 2FA de atunci. Rămân neschimbate adresa și portul panoului și conversațiile mai noi decât copia.</div>`;
+          btn.textContent = "Restaurează";
+          return;
+        }
+        const panel = $("#r_panel", m).checked, hub = $("#r_hub", m).checked;
+        if (!panel && !hub) return toast("Bifează ce vrei să restaurezi.", true);
+        const code = await askCode(`Înlocuiesc ${[panel && "setările și conturile panoului", hub && "datele eSurvey AI Hub"].filter(Boolean).join(" și ")} cu cele din copie.`);
+        if (!code) return;
+        await act(() => post("/api/safecopy/restore", { name, passphrase: pw, panel, hub, code }), panel ? "Restaurat. Panoul repornește…" : "Datele Hub-ului au fost restaurate.");
+        m.remove();
+        if (panel) setTimeout(() => location.reload(), 12000); else this.refresh();
+      } catch {} finally { btn.disabled = false; }
     });
   },
 };

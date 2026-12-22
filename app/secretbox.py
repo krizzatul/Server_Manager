@@ -17,7 +17,7 @@ log = logging.getLogger("servermanager")
 
 # căile secretelor în config.json
 CONFIG_SECRETS = [("update", "token"), ("hub", "token"), ("idrac", "password"), ("db", "password"),
-                  ("alerts", "discord", "webhook"), ("alerts", "email", "password")]
+                  ("alerts", "discord", "webhook"), ("alerts", "email", "password"), ("safecopy", "passphrase")]
 
 
 class _Blob(ctypes.Structure):
@@ -29,11 +29,11 @@ def _blob(b: bytes):
     return _Blob(len(b), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char))), buf
 
 
-def _call(protect_: bool, data: bytes) -> bytes:
+def _call(protect_: bool, data: bytes, entropy: bytes | None = None) -> bytes:
     crypt32, kernel32 = ctypes.windll.crypt32, ctypes.windll.kernel32
     kernel32.LocalFree.argtypes = [ctypes.c_void_p]
     src, _k1 = _blob(data)
-    ent, _k2 = _blob(_ENTROPY)
+    ent, _k2 = _blob(entropy or _ENTROPY)
     out = _Blob()
     if protect_:
         ok = crypt32.CryptProtectData(ctypes.byref(src), None, ctypes.byref(ent), None, None,
@@ -53,24 +53,24 @@ def available() -> bool:
     return sys.platform == "win32"
 
 
-def protect(value):
+def protect(value, entropy: bytes | None = None):
     if not isinstance(value, str) or not value or value.startswith(PREFIX) or not available():
         return value
     try:
-        return PREFIX + base64.b64encode(_call(True, value.encode())).decode()
+        return PREFIX + base64.b64encode(_call(True, value.encode(), entropy)).decode()
     except Exception as e:  # noqa: BLE001
         log.warning("nu am putut cripta un secret: %s", e)
         return value
 
 
-def reveal(value):
+def reveal(value, entropy: bytes | None = None):
     if not isinstance(value, str) or not value.startswith(PREFIX):
         return value
     if not available():
         log.warning("secret criptat DPAPI găsit pe alt sistem decât Windows; nu poate fi citit")
         return ""
     try:
-        return _call(False, base64.b64decode(value[len(PREFIX):])).decode()
+        return _call(False, base64.b64decode(value[len(PREFIX):]), entropy).decode()
     except Exception as e:  # noqa: BLE001
         log.error("nu am putut decripta un secret (fișier mutat de pe alt server?): %s", e)
         return ""

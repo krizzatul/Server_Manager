@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from . import (ai, alerts, auth, database, geoblock, gpu, hardening, hub, idrac, perflog, publicaccess, ratelimit, routes,
-               security, trafficlog, updater, website, winupdate)
+               safecopy, security, trafficlog, updater, website, winupdate)
 from .auth import get_session
 from .backup import backups
 from .config import CONFIG, STATIC_DIR, load_config, resolve_path
@@ -38,6 +38,7 @@ async def lifespan(_app):
             import logging
             logging.getLogger("servermanager").warning("criptarea secretelor a eșuat: %s", e)
         backups.start_scheduler()
+        safecopy.start_scheduler()
         security.start_autoblock()
         database.start_scheduler()
         winupdate.start_scheduler()

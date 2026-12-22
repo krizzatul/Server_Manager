@@ -378,7 +378,12 @@ def install(admin: str, password: str, token: str = "", name: str = "", update: 
 # Sarcina Windows „eSurveyAIHub” repornește Hub-ul doar dacă nu reușește să-l lanseze; dacă Hub-ul pornește și apoi
 # se oprește (de ex. la boot), sarcina rămâne „Pregătită” și Hub-ul oprit. Panoul verifică la câteva minute și îl
 # repornește prin sarcina lui (tot sub LOCAL SERVICE), de cel mult 6 ori pe oră.
-_watch = {"started": False, "restarts": [], "last": None}
+_watch = {"started": False, "restarts": [], "last": None, "paused": False}
+
+
+def busy() -> bool:
+    """Se instalează, se actualizează sau i se restaurează datele: oprirea lui e intenționată."""
+    return bool(_inst["running"] or _watch["paused"])
 
 
 def _watch_loop():
@@ -386,11 +391,11 @@ def _watch_loop():
     time.sleep(180)                       # lăsăm Hub-ul să pornească singur după boot (sarcina are 60 s întârziere)
     while True:
         try:
-            if not _inst["running"]:
+            if not busy():
                 d = find_dir()
                 if d and not overview().get("running"):
                     time.sleep(30)        # poate tocmai repornește (actualizare, restart manual)
-                    if not _inst["running"] and not overview().get("running"):
+                    if not busy() and not overview().get("running"):
                         now = time.time()
                         _watch["restarts"] = [t for t in _watch["restarts"] if now - t < 3600]
                         if len(_watch["restarts"]) < 6:

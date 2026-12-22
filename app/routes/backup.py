@@ -1,9 +1,11 @@
 """Rute: Backup."""
 from fastapi import APIRouter, Depends, Request
+from fastapi.concurrency import run_in_threadpool
 
+from .. import runtime, safecopy, winops
 from ..auth import audit, require_user
 from ..backup import BackupError, backups
-from ..web import _body, _err
+from ..web import _body, _err, _need_code
 
 router = APIRouter()
 
@@ -39,3 +41,60 @@ def api_run_job(job_id: str, s=Depends(require_user)):
         return {"ok": True}
     except BackupError as e:
         _err(e)
+
+
+# ------------------------------------------------ copia criptată a setărilor panoului și a datelor AI Hub
+@router.get("/api/safecopy")
+def api_safe(s=Depends(require_user)):
+    return safecopy.status()
+
+
+@router.post("/api/safecopy")
+async def api_safe_save(request: Request, s=Depends(require_user)):
+    d = await _body(request)
+    _need_code(s, d, critical=True)
+    try:
+        safecopy.save_cfg(d)
+    except safecopy.SafeError as e:
+        _err(e)
+    audit(s["user"], "copia setărilor: program salvat", safecopy.cfg()["dest"] + (" (parolă nouă)" if d.get("passphrase") else ""),
+          s["ip_now"])
+    return safecopy.status()
+
+
+@router.post("/api/safecopy/run")
+def api_safe_run(s=Depends(require_user)):
+    try:
+        r = safecopy.run()
+    except safecopy.SafeError as e:
+        _err(e)
+    audit(s["user"], "copia setărilor: rulare manuală", r["file"] or r["error"], s["ip_now"], ok=r["status"] == "ok")
+    if r["status"] != "ok":
+        _err(Exception(r["error"]))
+    return r
+
+
+@router.post("/api/safecopy/inspect")
+async def api_safe_inspect(request: Request, s=Depends(require_user)):
+    d = await _body(request)
+    try:
+        return await run_in_threadpool(safecopy.inspect, str(d.get("name", "")), str(d.get("passphrase") or ""))
+    except safecopy.SafeError as e:
+        audit(s["user"], "copia setărilor: deschidere", str(e), s["ip_now"], ok=False)
+        _err(e)
+
+
+@router.post("/api/safecopy/restore")
+async def api_safe_restore(request: Request, s=Depends(require_user)):
+    d = await _body(request)
+    _need_code(s, d, critical=True)
+    name = str(d.get("name", ""))
+    try:
+        r = await run_in_threadpool(safecopy.restore, name, str(d.get("passphrase") or ""), d.get("panel") is True, d.get("hub") is True)
+    except (safecopy.SafeError, winops.WinOpsError) as e:
+        audit(s["user"], "copia setărilor: restaurare", f"{name}: {e}", s["ip_now"], ok=False)
+        _err(e)
+    audit(s["user"], "copia setărilor: restaurare", f"{name} (panou: {r['panel']}, AI Hub: {r['hub']})", s["ip_now"])
+    if r["panel"]:
+        runtime.request_restart(1.5, full=True)
+    return r

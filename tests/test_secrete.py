@@ -6,7 +6,7 @@ from app import auth, config, secretbox
 
 def _fake(monkeypatch):
     monkeypatch.setattr(secretbox, "available", lambda: True)
-    monkeypatch.setattr(secretbox, "_call", lambda protect_, b: bytes(x ^ 0x5A for x in b))
+    monkeypatch.setattr(secretbox, "_call", lambda protect_, b, e=None: bytes(x ^ 0x5A for x in b))
 
 
 def test_config_criptat_pe_disc(monkeypatch, tmp_path):

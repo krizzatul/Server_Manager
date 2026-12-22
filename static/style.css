@@ -171,6 +171,7 @@ td.actions button { margin-left: 4px; }
 .box { border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }
 .notice { background: #fff7e6; border: 1px solid #f3d595; color: #7a5300; border-radius: 6px; padding: 9px 12px; margin-bottom: 10px; }
 .notice.info { background: #eaf3fd; border-color: #b9d6f5; color: #23527f; }
+.notice.ok { background: #eaf7ee; border-color: #b5dfc2; color: #1d6135; }
 .empty { color: var(--muted); padding: 18px; text-align: center; }
 .crumbs { font-family: var(--mono); font-size: 12px; border: 1px solid #cfd6e0; border-radius: 4px; padding: 5px 9px; flex: 1; min-width: 200px; background: #fff; }
 .crumbs a { cursor: pointer; color: var(--accent); }

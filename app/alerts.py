@@ -20,7 +20,7 @@ from email.utils import formatdate, make_msgid
 
 import psutil
 
-from .config import CONFIG, DATA_DIR, IS_WINDOWS, read_json, save_config, write_json
+from .config import CONFIG, DATA_DIR, IS_WINDOWS, read_json, save_config, update_json, write_json
 
 HISTORY_FILE = DATA_DIR / "alerts_history.json"
 STATE_FILE = DATA_DIR / "alerts_state.json"
@@ -51,6 +51,11 @@ EVENTS = {
     "power": ("Repornire / oprire din panou", True, "Cineva a repornit sau a oprit serverul din panou (sau a programat asta)."),
     "gpu_temp": ("Placa video: temperatură", True, "Placa video (ex. Tesla T4) a stat peste prag 2 minute sau își reduce viteza din cauza căldurii."),
     "gpu_lost": ("Placa video nu mai răspunde", True, "nvidia-smi nu mai poate citi placa (driver căzut sau placa a dispărut de pe magistrală)."),
+    "backup_fail": ("Backup eșuat sau ratat", True, "O copie de siguranță (dosare, baze de date sau setările panoului) a eșuat ori nu a rulat la ora ei."),
+    "hub_down": ("eSurvey AI Hub oprit", True, "Hub-ul nu răspunde de peste 5 minute, deși panoul încearcă să-l repornească."),
+    "ollama": ("Ollama oprit sau pe procesor", True, "Modelele AI nu rulează ori rulează pe procesor în loc de placa video."),
+    "cert_expiry": ("Certificat aproape expirat", True, "Certificatul HTTPS al panoului, al site-ului sau al Hub-ului expiră în mai puțin de 14 zile."),
+    "ip_changed": ("IP-ul public s-a schimbat", True, "Furnizorul de internet ți-a dat altă adresă; domeniile trebuie actualizate în DNS."),
     "idrac_down": ("iDRAC nu răspunde", False, "Panoul nu se mai poate conecta la iDRAC de peste 10 minute."),
 }
 SEV_COLOR = {"crit": 0xEF4444, "warn": 0xF59E0B, "info": 0x3B82F6, "ok": 0x22C55E}
@@ -355,6 +360,8 @@ def _check(st: dict):
     _check_rdp(st)
     _check_idrac(st)
     _check_gpu(st)
+    from . import alerts_services
+    alerts_services.check(st)
 
 
 def _check_gpu(st: dict):
@@ -559,6 +566,12 @@ def daily(st: dict):
             pass
 
 
+def _save_state(st: dict):
+    """Starea verificărilor, fără „seen_ips”: pe acelea le scrie on_login, din alt fir. (Înainte, bucla le rescria cu
+    lista veche din memorie, iar alerta „IP nou” se pierdea sau se repeta.)"""
+    update_json(STATE_FILE, {}, lambda disk: {**st, "seen_ips": disk.get("seen_ips", {})})
+
+
 def start():
     global _started
     if _started:
@@ -580,21 +593,19 @@ def start():
                 daily(st)
             except Exception:
                 pass
-            write_json(STATE_FILE, st)
+            _save_state(st)
             time.sleep(60)
     threading.Thread(target=loop, daemon=True, name="alerts").start()
 
 
 # ----------------------------------------------------------------- evenimente din alte module
 def on_login(user: str, ip: str):
-    st = read_json(STATE_FILE, {})
-    seen = st.setdefault("seen_ips", {}).setdefault(user, [])
-    if ip not in seen:
-        first = not seen
-        seen.append(ip)
-        st["seen_ips"][user] = seen[-200:]
-        write_json(STATE_FILE, st)
-        if not first:
+    known = read_json(STATE_FILE, {}).get("seen_ips", {}).get(user, [])
+    if ip not in known:
+        def add(st):
+            st.setdefault("seen_ips", {})[user] = (known + [ip])[-200:]
+        update_json(STATE_FILE, {}, add)
+        if known:
             notify("login_new_ip", f"Conectare de pe un IP nou: {user}",
                    f"Utilizatorul {user} s-a conectat la panou de pe {ip}. Dacă nu ai fost tu, schimbă parola și închide sesiunile din Securitate.",
                    "warn", [["Utilizator", user], ["IP", ip]])

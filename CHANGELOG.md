@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.44.0 — alerte noi și copia setărilor
+- Alerte noi (Setări → Notificări, pornite implicit): backup eșuat sau care nu a rulat la ora lui (dosare, MariaDB, setări), eSurvey AI Hub oprit, Ollama oprit sau pe procesor, certificat care expiră în mai puțin de 14 zile, IP public schimbat.
+- Backup → Setări și AI Hub: copie zilnică, criptată cu o parolă aleasă de tine, a setărilor și conturilor panoului și a datelor eSurvey AI Hub. Fiecare copie e recitită și verificată după scriere. Se poate restaura din panou, și după reinstalarea Windows-ului.
+- La restaurare, adresa și portul panoului rămân cele actuale, iar fișierele înlocuite se păstrează în data\inainte_de_restaurare.
+- Corectat: alerta „conectare de pe un IP nou” se putea repeta pentru același IP, pentru că lista de IP-uri cunoscute era suprascrisă.
+
 ## 1.43.0 — calitatea codului
 Reparat:
 - Backup: curățarea arhivelor vechi putea șterge arhivele altei lucrări din același dosar, dacă numele ei începea la fel (de ex. „Site” și „Site vechi”). Acum fiecare lucrare își atinge doar arhivele ei.

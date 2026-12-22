@@ -563,7 +563,8 @@ def backup_cfg_save(d: dict) -> dict:
     dbs = [x for x in d.get("databases", b["databases"]) if NAME_RE.match(x)]
     days = [int(x) for x in d.get("days", b["days"]) if 0 <= int(x) <= 6]
     b.update(enabled=bool(d.get("enabled", b["enabled"])), time=at, dest=dest, days=days or list(range(7)),
-             keep=max(1, min(int(d.get("keep", b["keep"])), 365)), databases=dbs)
+             keep=max(1, min(int(d.get("keep", b["keep"])), 365)), databases=dbs,
+             changed=dt.datetime.now().isoformat(timespec="seconds"))
     _save(c)
     return b
 

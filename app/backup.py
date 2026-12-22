@@ -67,7 +67,8 @@ class BackupManager:
                 job = {"id": secrets.token_hex(4), "last_run": None, "last_status": None}
                 jobs.append(job)
             job.update({"name": name, "source": src, "dest": dst, "time": f"{hh:02d}:{mm:02d}", "days": days,
-                        "keep": keep, "enabled": bool(d.get("enabled", True))})
+                        "keep": keep, "enabled": bool(d.get("enabled", True)),
+                        "changed": datetime.now().isoformat(timespec="seconds")})
             out.update(job)
             return [{k: v for k, v in j.items() if k != "running"} for j in jobs]
         update_json(BACKUP_JOBS_FILE, [], change)
