@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.45.1
+- AI → Stocare: buton „Răsfoiește…” pentru alegerea dosarului. Arată discurile interne și dosarele de pe ele, care sunt goale, și poate propune un dosar nou.
+
 ## 1.45.0 — Stocare
 - AI → Stocare: alegi unde stau modelele Ollama și documentele din eSurvey AI Hub (Hub 0.3.1 sau mai nou). Panoul mută fișierele și arată progresul; cele vechi se șterg abia după ce totul pornește din dosarul nou, iar la eroare revine singur.
 - Dosarul nou al documentelor primește aceleași drepturi stricte, nu se poate deschide din Fișiere și nu intră în backup-urile de dosare. Copia setărilor îl urmează.

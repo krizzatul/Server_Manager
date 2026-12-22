@@ -90,6 +90,51 @@ def status() -> dict:
     return out
 
 
+# ============================================================ alegerea dosarului (doar nume de dosare, doar discuri interne)
+def _info(p: Path) -> dict:
+    try:
+        with os.scandir(p) as it:
+            empty = next(it, None) is None
+    except OSError:
+        return {"empty": False, "denied": True}
+    return {"empty": empty, "models": _has_models(p)}
+
+
+def browse(path: str = "") -> dict:
+    """Subdosarele unui dosar. Fără cale: discurile interne. Dosarele de sistem, ale panoului și ale Hub-ului nu apar."""
+    drives = fixed_drives()
+    if not str(path or "").strip():
+        return {"path": "", "parent": None, "dirs": [{"name": d["path"], "path": d["path"], "free": d["free"], "total": d["total"]} for d in drives]}
+    p = Path(str(path).strip())
+    if not p.is_absolute() or ".." in p.parts or (IS_WINDOWS and p.anchor.upper() not in [d["path"].upper() for d in drives]):
+        raise StorageError("Alege un dosar de pe un disc intern al serverului.")
+    hidden = [Path(os.path.realpath(x)) for x in (BASE_DIR, *hub.known_dirs(), *(hub.docs_root(h) for h in hub.known_dirs()))]
+
+    def shown(x: Path) -> bool:
+        real = Path(os.path.realpath(x))
+        if real != x or any(real == h or files._inside(real, h) for h in hidden):      # și legăturile spre alte locuri
+            return False
+        return not (len(x.parts) == 2 and (x.name.lower() in files.SYSTEM_ROOT_NAMES or x.name.startswith("$")))
+    while not p.is_dir() and p.parent != p:                    # calea propusă poate să nu existe încă: urcăm până există
+        p = p.parent
+    if p.parent != p and not shown(p):
+        raise StorageError("Acest dosar nu poate fi ales.")
+    dirs = []
+    try:
+        with os.scandir(p) as it:
+            for e in it:
+                try:
+                    if e.is_dir(follow_symlinks=False) and not files._attrs(e.stat(follow_symlinks=False)) & (files._HIDDEN | files._SYSTEM) \
+                            and shown(p / e.name):
+                        dirs.append({"name": e.name, "path": str(p / e.name), **_info(p / e.name)})
+                except OSError:
+                    continue
+    except OSError:
+        raise StorageError("Acces interzis la acest dosar.") from None
+    dirs.sort(key=lambda d: d["name"].lower())
+    return {"path": str(p), "parent": "" if p.parent == p else str(p.parent), "root": p.parent == p, **_info(p), "dirs": dirs[:1000]}
+
+
 # ============================================================ verificarea dosarului ales
 def check_target(text: str, src: Path) -> Path:
     t = str(text or "").strip().strip('"').rstrip("\\/")

@@ -268,20 +268,67 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
       const el = this.$("#st_run"); if (el) el.innerHTML = this.storeState(s);
     }, 1000);
   },
+  // Fereastra de alegere a unui dosar de pe server. Întoarce {dir, models} sau null.
+  pickDir(start, newName) {
+    return new Promise((res) => {
+      const m = modal("Alege dosarul", `<div id="pd_path" class="mono pd-path"></div><div id="pd_list" class="pd-list"></div>
+        <div class="form-row" style="margin-top:12px"><label for="pd_new">Dosar nou aici</label><input id="pd_new" class="mono" placeholder="opțional, ex. ${esc(newName)}"></div>
+        <div id="pd_sum" class="notice info"></div>`, `<button data-x="no">Anulează</button><button class="primary" data-x="ok">Alege</button>`);
+      let cur = null;
+      const sep = () => (cur.path.includes("\\") || /^[A-Za-z]:/.test(cur.path) ? "\\" : "/");
+      const target = () => { const n = $("#pd_new", m).value.trim(); return !n ? cur.path : cur.path.replace(/[\\/]+$/, "") + sep() + n; };
+      const sum = () => {
+        const el = $("#pd_sum", m), ok = $("[data-x=ok]", m), n = $("#pd_new", m).value.trim();
+        let txt, bad = false;
+        if (!cur.path) { txt = "Alege un disc."; bad = true; }
+        else if (/[\\/]/.test(n)) { txt = "Numele dosarului nou nu poate conține \\ sau /."; bad = true; }
+        else if (n) txt = `Se va folosi <b class="mono">${esc(target())}</b>`;
+        else if (cur.root) { txt = "Intră într-un dosar sau scrie un nume pentru unul nou."; bad = true; }
+        else if (cur.models) txt = `<b class="mono">${esc(cur.path)}</b> conține deja modele Ollama; le poți folosi pe acelea.`;
+        else if (cur.empty) txt = `Se va folosi <b class="mono">${esc(cur.path)}</b> (gol)`;
+        else { txt = "Dosarul nu este gol. Scrie un nume pentru un dosar nou aici sau alege unul gol."; bad = true; }
+        el.innerHTML = txt; el.classList.toggle("info", !bad); ok.disabled = bad;
+      };
+      const go = async (p) => {
+        let d; try { d = await api("/api/ai/storage/folders?path=" + encodeURIComponent(p)); } catch (e) { toast(e.message, true); if (!cur) go(""); return; }
+        cur = d;
+        $("#pd_path", m).textContent = d.path || "Discurile serverului";
+        $("#pd_new", m).disabled = !d.path;
+        $("#pd_list", m).innerHTML = (d.path ? `<button data-pd="${esc(d.parent)}">↑ Înapoi</button>` : "") + d.dirs.map((x) => `<button data-pd="${esc(x.path)}" ${x.denied ? "disabled" : ""}><span>${esc(x.name)}</span><small>${x.total ? `${bytes(x.free)} liberi din ${bytes(x.total)}` : x.denied ? "fără acces" : x.models ? "modele Ollama" : x.empty ? "gol" : ""}</small></button>`).join("")
+          + (d.path && !d.dirs.length ? '<div class="empty" style="padding:14px">Niciun subdosar.</div>' : "");
+        $("#pd_list", m).scrollTop = 0;
+        sum();
+      };
+      $("#pd_new", m).addEventListener("input", sum);
+      m.addEventListener("mousedown", (e) => { if (e.target === m) res(null); });
+      m.addEventListener("click", (e) => {
+        const p = e.target.closest("[data-pd]"); if (p) return go(p.dataset.pd);
+        const x = e.target.dataset.x; if (!x) return;
+        const n = $("#pd_new", m).value.trim();
+        m.remove(); res(x === "ok" ? { dir: target(), models: !n && !!cur.models } : null);
+      });
+      go(start);
+    });
+  },
   moveStore(k) {
     const x = this.store[k], docs = k === "docs";
     const m = modal(docs ? "Unde stau documentele" : "Unde stau modelele", `
       <div class="form-row"><label>Acum</label><span class="mono">${esc(x.dir)}</span></div>
-      <div class="form-row"><label>Dosar nou</label><input id="st_dir" class="mono" value="${esc(x.dir.toLowerCase() === x.suggest.toLowerCase() ? "" : x.suggest)}" placeholder="${esc(x.suggest)}"></div>
+      <div class="form-row"><label>Dosar nou</label><div style="display:flex;gap:6px"><input id="st_dir" class="mono" style="flex:1;min-width:0" value="${esc(x.dir.toLowerCase() === x.suggest.toLowerCase() ? "" : x.suggest)}" placeholder="scrie calea sau apasă Răsfoiește"><button data-x="browse" id="st_br">Răsfoiește…</button></div></div>
       ${docs ? (x.default ? "" : '<div class="form-row"><label>Implicit</label><label style="text-align:left"><input type="checkbox" id="st_def"> înapoi în dosarul Hub-ului</label></div>')
         : '<div class="form-row"><label>Altă opțiune</label><label style="text-align:left"><input type="checkbox" id="st_adopt"> în dosarul nou sunt deja modele Ollama; folosește-le pe acelea, fără mutare</label></div>'}
       <div class="notice info">Dosarul trebuie să fie gol sau să nu existe. ${docs ? "eSurvey AI Hub se oprește cât durează mutarea." : "Ollama se oprește cât durează mutarea, deci și răspunsurile AI din Hub."}
         Fișierele vechi se șterg abia după ce totul pornește din dosarul nou; la orice eroare se revine singur la cel vechi.</div>`,
       `<button data-x="no">Anulează</button><button class="primary" data-x="ok">Mută</button>`);
-    $("#st_def", m)?.addEventListener("change", (e) => { $("#st_dir", m).disabled = e.target.checked; });
+    $("#st_def", m)?.addEventListener("change", (e) => { $("#st_dir", m).disabled = $("#st_br", m).disabled = e.target.checked; });
     m.addEventListener("click", async (e) => {
       const b = e.target.dataset.x;
       if (b === "no") return m.remove();
+      if (b === "browse") {
+        const r = await this.pickDir($("#st_dir", m).value.trim() || (docs ? "" : x.dir), docs ? "Documente" : "modele");
+        if (r) { $("#st_dir", m).value = r.dir; if (!docs) $("#st_adopt", m).checked = r.models; }
+        return;
+      }
       if (b !== "ok") return;
       const def = $("#st_def", m)?.checked, dir = def ? "" : $("#st_dir", m).value.trim(), adopt = $("#st_adopt", m)?.checked || false;
       if (!dir && !def) return toast("Scrie dosarul nou.", true);

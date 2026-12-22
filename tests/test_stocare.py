@@ -229,3 +229,19 @@ def test_ruta(login, lume):
     assert r["docs"]["default"] is True and r["docs"]["size"] > 3000 and r["models"]["size"] == 5001
     assert login.post("/api/ai/storage", json={"what": "x"}).status_code == 400
     assert login.post("/api/ai/storage", json={"what": "docs", "dir": "relativ"}).status_code == 400
+
+
+def test_rasfoire(login, lume):
+    t = lume["tmp"]
+    (t / "gol").mkdir()
+    (t / "link").symlink_to(t / "c")
+    (t / "fisier.txt").write_text("x", encoding="utf-8")
+    r = login.get("/api/ai/storage/folders", params={"path": str(t)}).json()
+    assert {d["name"]: d["empty"] for d in r["dirs"]} == {"c": False, "gol": True}        # fără Hub, legături și fișiere
+    assert r["parent"] == str(t.parent) and r["empty"] is False
+    assert login.get("/api/ai/storage/folders", params={"path": str(t / "c")}).json()["dirs"][0]["models"] is True
+    # o cale care nu există încă deschide cel mai apropiat dosar existent
+    assert login.get("/api/ai/storage/folders", params={"path": str(t / "gol" / "x" / "y")}).json()["path"] == str(t / "gol")
+    assert login.get("/api/ai/storage/folders").json()["path"] == ""
+    for bad in ("relativ", str(t / ".." / "x"), str(lume["hub"]), str(lume["data"] / "documente"), str(storage.BASE_DIR / "data"), str(t / "link")):
+        assert login.get("/api/ai/storage/folders", params={"path": bad}).status_code == 400, bad
