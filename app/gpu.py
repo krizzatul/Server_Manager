@@ -70,7 +70,6 @@ def _num(v: str):
 
 
 def _query() -> list:
-    global _fields
     try:
         out = _run(["--query-gpu=" + ",".join(_fields), "--format=csv,noheader,nounits"])
     except RuntimeError as e:

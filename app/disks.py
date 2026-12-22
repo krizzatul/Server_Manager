@@ -140,6 +140,8 @@ def _supported_size(dn, pn) -> dict:
 def action(d: dict) -> str:
     a = d.get("action")
     env = {"D": int(d.get("disk", -1)), "P": int(d.get("part", 0) or 0)}
+    if a in ("format", "delete"):
+        _invalidate("disks")        # ireversibil: recitim discurile, nu ne bazăm pe lista de acum câteva secunde
     if a in ("letter", "label", "extend", "shrink", "format", "delete"):
         dk, p = _part(env["D"], env["P"])
         prot = p["protected"]
@@ -192,6 +194,8 @@ def action(d: dict) -> str:
         hit = _cache.get(f"disks:size:{env['D']}:{env['P']}")
         s = hit[1] if hit else {"min": 0}
         target = int(float(d.get("size_gb") or 0) * GB) // MB * MB
+        if target <= 0:
+            raise WinOpsError("Scrie mărimea nouă a partiției.")
         if target < int(s.get("min", 0)):
             raise WinOpsError(f"Partiția se poate micșora cel mult până la {int(s['min']) / GB:.1f} GB (sunt fișiere care nu se pot muta).")
         if target >= p["size"]:

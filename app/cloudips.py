@@ -103,7 +103,7 @@ def _build(data: dict):
 
 def refresh(force=False):
     """Descarcă listele (în fundal). Un furnizor care nu răspunde își păstrează lista veche."""
-    global _refreshing, _loaded
+    global _refreshing
     if not force and _data_time is not None and time.time() - _data_time < MAX_AGE:
         return
     with _lock:

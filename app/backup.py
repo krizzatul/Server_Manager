@@ -1,5 +1,6 @@
 """Backup programat: arhivează un dosar în .zip la o oră fixă și păstrează ultimele N copii."""
 import os
+import re
 import secrets
 import threading
 import time
@@ -9,7 +10,6 @@ from pathlib import Path
 
 from .config import IS_WINDOWS, BACKUP_HISTORY_FILE, BACKUP_JOBS_FILE, read_json, update_json
 
-DAYS = ["Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du"]
 
 
 class BackupError(Exception):
@@ -138,11 +138,11 @@ class BackupManager:
                             secret_rel.add(sd.relative_to(real_src))
                         except ValueError:
                             pass
-                    for root, dirs, files in os.walk(read_src):
+                    for root, dirs, names in os.walk(read_src):
                         rel_root = Path(root).relative_to(read_src)
                         dirs[:] = [x for x in dirs if rel_root / x not in secret_rel
                                    and Path(os.path.realpath(Path(root) / x)) not in secret_dirs]
-                        for fn in files:
+                        for fn in names:
                             fp = Path(root) / fn
                             try:
                                 z.write(fp, Path(src.name) / fp.relative_to(read_src))
@@ -181,8 +181,10 @@ class BackupManager:
 
     @staticmethod
     def _apply_retention(dest: Path, prefix: str, keep: int):
+        # numele exact + data: „Site” nu are voie să atingă arhivele lucrării „Site_vechi” din același dosar
+        mine = re.compile(re.escape(prefix) + r"_\d{4}-\d\d-\d\d_\d{6}\.zip")
         archives = sorted(
-            [p for p in dest.glob(f"{prefix}_*.zip") if p.is_file()],
+            [p for p in dest.iterdir() if mine.fullmatch(p.name) and p.is_file()],
             key=lambda p: p.stat().st_mtime, reverse=True,
         )
         for old in archives[keep:]:

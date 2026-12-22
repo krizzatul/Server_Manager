@@ -28,3 +28,15 @@ def test_backup_si_continut(tmp_path, monkeypatch):
     with zipfile.ZipFile(z) as zf:
         assert sorted(zf.namelist()) == ["src/a.txt", "src/sub/b.txt"]
         assert zf.read("src/sub/b.txt") == b"B"
+
+
+def test_curatarea_nu_atinge_arhivele_altei_lucrari(tmp_path):
+    """„Site” păstrează ultimele 2 arhive ale ei; arhivele lucrării „Site_vechi” din același dosar rămân toate."""
+    import os
+    from app.backup import backups
+    alte = ["Site_vechi_2026-11-01_010000.zip", "Site_2026-12-01.zip", "Site_2026-12-01_010000.zip.partial"]
+    for i, n in enumerate(alte + [f"Site_2026-12-0{d}_010000.zip" for d in range(1, 5)]):
+        (tmp_path / n).write_text("x")
+        os.utime(tmp_path / n, (1000 + i, 1000 + i))
+    backups._apply_retention(tmp_path, "Site", 2)
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(alte + ["Site_2026-12-03_010000.zip", "Site_2026-12-04_010000.zip"])

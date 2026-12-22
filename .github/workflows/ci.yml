@@ -25,16 +25,34 @@ jobs:
       - name: Pachete (versiuni fixe, verificate după hash)
         run: python -m pip install --require-hashes --only-binary ":all:" -r requirements.lock
       - name: Unelte de test
-        run: python -m pip install pytest httpx pip-audit bandit
+        run: python -m pip install pytest httpx pip-audit bandit pyflakes
+      - name: Nume nedefinite și importuri nefolosite
+        run: python -m pyflakes app tests tools configurare.py
       - name: Teste
         run: python -m pytest -q tests
       - name: Sintaxă JavaScript
         run: |
-          node --check static/app.js
-          node --check static/login.js
+          for f in static/js/*.js static/login.js; do node --check "$f" || exit 1; done
+        shell: bash
       - name: Vulnerabilități cunoscute în pachete
         if: matrix.os == 'ubuntu-latest'
         run: pip-audit --strict -r requirements.lock --require-hashes --disable-pip
       - name: Analiză statică (doar gravitate mare)
         if: matrix.os == 'ubuntu-latest'
         run: bandit -q -r app -lll -iii
+
+  interfata:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pachete
+        run: python -m pip install --require-hashes --only-binary ":all:" -r requirements.lock
+      - name: Browser de test
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium
+      - name: Toate ferestrele, fără erori JavaScript
+        run: python tools/test_interfata.py

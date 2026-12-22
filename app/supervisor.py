@@ -64,20 +64,21 @@ def _kill_with_me(proc):
 def main():
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     fast_crashes = deque(maxlen=5)
+    jobs = []
     while True:
         started = time.time()
         env = dict(os.environ, SM_SUPERVISED="1")
         p = subprocess.Popen([sys.executable, "-m", "app.main"], cwd=str(BASE), stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, creationflags=flags, env=env)
         try:
-            job = _kill_with_me(p)
+            jobs.append(_kill_with_me(p))     # referința rămâne cât trăiește procesul
         except Exception:
-            job = None
+            pass
         tail = deque(maxlen=60)
         for raw in p.stdout:
             tail.append(raw.decode("utf-8", "replace").rstrip())
         code = p.wait()
-        job = None
+        jobs.clear()
         if code == 0:
             return   # oprire normală
         if code == 3:

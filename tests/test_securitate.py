@@ -25,7 +25,22 @@ def _routes():
 
 
 def test_nicio_ruta_neprotejata():
-    assert main.route_audit()["unprotected"] == []
+    a = main.route_audit()
+    assert a["unprotected"] == []
+    # verificarea chiar vede rutele din app/routes (cu include_router, FastAPI nou le ascunde și ar raporta „OK” fals)
+    assert a["total"] >= 160 and a["total"] == len(list(_routes()))
+
+
+def test_auditul_semnaleaza_ce_nu_poate_verifica():
+    from fastapi import APIRouter
+    r = APIRouter()
+    r.get("/api/uitata")(lambda: {})
+    n = len(main.app.router.routes)
+    try:
+        main.app.include_router(r)
+        assert main.route_audit()["unprotected"] != []
+    finally:
+        del main.app.router.routes[n:]
 
 
 def test_rutele_raspund_401_fara_sesiune():

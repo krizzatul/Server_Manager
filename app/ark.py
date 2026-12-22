@@ -158,11 +158,3 @@ def _overview(proc_stats: dict[int, dict]) -> dict:
     }
 
 
-def panel_port() -> int | None:
-    d = find_dir()
-    if not d:
-        return None
-    try:
-        return int(json.loads((Path(d) / "data" / "config.json").read_text(encoding="utf-8-sig")).get("panel", {}).get("port", 8080))
-    except (OSError, ValueError, json.JSONDecodeError):
-        return 8080

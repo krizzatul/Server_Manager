@@ -1,5 +1,17 @@
 # Noutăți Server Manager
 
+## 1.43.0 — calitatea codului
+Reparat:
+- Backup: curățarea arhivelor vechi putea șterge arhivele altei lucrări din același dosar, dacă numele ei începea la fel (de ex. „Site” și „Site vechi”). Acum fiecare lucrare își atinge doar arhivele ei.
+- Discuri: micșorarea fără mărime completată e refuzată (înainte trimitea la Windows mărimea 0). Înainte de formatare sau ștergere, panoul recitește discurile.
+- Baze de date: bazele de sistem sunt protejate indiferent de majuscule („MySQL” = „mysql”) la drepturi și la restaurare.
+- Verificarea rutelor fără autentificare semnalează și ce nu poate verifica, ca să nu dea un „OK” fals.
+
+Intern (fără schimbări vizibile):
+- app/main.py împărțit în app/routes (un modul pe subiect); static/app.js împărțit în static/js (un fișier pe aplicație).
+- Teste noi pentru discuri, repornire, conturi Windows, sarcini, partajări, servicii, firewall și baze de date; test automat care deschide toate ferestrele într-un browser.
+- Scoase pachetele nefolosite de când documentele s-au mutat în Hub (numpy, pillow, pypdf, pypdfium2; pillow avea o vulnerabilitate publicată) și codul rămas de la chat.
+
 ## 1.42.2
 - Setările s-au mutat din desktop în bara de sus: butonul cu rotiță, lângă oră. Numărul roșu de pe el arată când e disponibilă o actualizare. Setările rămân și în meniul principal.
 

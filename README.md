@@ -94,6 +94,7 @@ După modificare: `Restart-ScheduledTask`, adică `Stop-ScheduledTask ServerMana
 
 ```
 app\main.py      rutele web (API)
+app\routes\      rutele API, câte un modul pe subiect (app\main.py doar pornește și leagă totul)
 app\auth.py      login, 2FA, sesiuni, audit
 app\monitor.py   colectare CPU/RAM/rețea/disc/procese
 app\winops.py    servicii, firewall, evenimente de logon (prin PowerShell)
@@ -102,6 +103,6 @@ app\backup.py    joburi de backup + planificator
 app\website.py   site web: Caddy, statistici, publicare, cereri de ofertă
 site\www\        fișierele site-ului
 caddy\           serverul web, configurația și jurnalele de acces (se creează la instalare)
-static\          interfața (HTML/CSS/JS)
+static\          interfața (HTML/CSS; codul e în static\js, câte un fișier pe aplicație)
 data\            configurare, utilizatori, jurnal, joburi (se creează la instalare)
 ```

@@ -1,0 +1,162 @@
+"use strict";
+// ============================================================ APLICAȚIE: ARK Server Manager
+apps.ark = {
+  title: "ARK Server Manager", icon: "ark", w: 1180, h: 760, tab: "srv", every: 5000,
+  // Panoul ARK nu se afișează în fereastră: are alt certificat pe aceeași adresă, iar Chrome ar retrage
+  // atunci acceptul dat certificatului acestui panou (toate cererile ar eșua cu „Failed to fetch”).
+  tabs: [["srv", "Servere"]],
+  tick() { if (this.tab === "srv") return this.refresh(); },
+  init() {
+    this.root.classList.add("split");
+    this.root.innerHTML = `<div class="side"><div class="sh">ARK</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}<div style="padding:12px 16px"><button id="ark_open" class="primary" style="width:100%">Deschide în tab nou ↗</button></div></div><div class="content" id="body"></div>`;
+    this.root.addEventListener("click", (e) => { const tb = e.target.closest("[data-tab]"); if (tb) this.switchTab(tb.dataset.tab); });
+    this.$("#ark_open").addEventListener("click", () => this.url() && window.open(this.url(), "_blank", "noopener"));
+    this.switchTab("srv");
+  },
+  url() {
+    const o = this.ov;
+    return o?.found ? `${o.panel.https ? "https" : "http"}://${location.hostname}:${o.panel.port}/` : null;
+  },
+  switchTab(k) {
+    this.tab = k;
+    this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
+    this.$("#body").innerHTML = "";
+    this.refresh();
+  },
+  async refresh() {
+    this.ov = await api("/api/ark/overview");
+    this.$("#ark_open").disabled = !this.ov.found;
+    if (!this.ov.found) return this.showSetup();
+    return this["refresh_" + this.tab]();
+  },
+  showSetup() {
+    if (this.$("#ark_dir")) return;
+    this.$("#body").style.padding = "";
+    this.$("#body").innerHTML = `<div class="sec-head"><div class="globe">${icon("ark")}</div><div style="flex:1"><b>Nu am găsit ARK Server Manager</b>
+      <div class="muted">L-am căutat după procesul care rulează, după sarcina Windows „ARK Ascended Manager” și în dosarele obișnuite.</div></div></div>
+      <div class="box" style="margin-top:12px"><h2>Unde e instalat?</h2>
+      <div class="form-row"><label>Dosarul managerului ARK</label><input id="ark_dir" placeholder="ex: C:\\ArkManager\\panel (dosarul cu start.bat)"></div>
+      <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="ark_save">Salvează</button></div></div>`;
+    this.$("#ark_save").addEventListener("click", async () => {
+      try { await act(() => post("/api/ark/dir", { dir: this.$("#ark_dir").value }), "Salvat."); this.$("#body").innerHTML = ""; this.refresh(); } catch {}
+    });
+  },
+  refresh_srv() {
+    const o = this.ov, m = o.manager;
+    const cards = o.servers.map((s) => `<div class="ark-card ${s.running ? "on" : ""}">
+        <div class="ac-top"><b>${esc(s.name)}</b><span class="pill ${s.running ? "ok" : "muted"}">${s.running ? "Pornit" : "Oprit"}</span></div>
+        <div class="muted">${esc(s.map || "")}${s.cluster ? ` · cluster <b>${esc(s.cluster)}</b>` : ""}</div>
+        <div class="kv" style="margin-top:8px"><span>Port joc</span><span class="mono">${esc(s.port)} UDP</span><span>Jucători max</span><span>${esc(s.max_players ?? "—")}</span>
+          <span>Mod-uri</span><span>${s.mods}</span>${s.running ? `<span>Pornit de</span><span>${duration(Date.now() / 1000 - s.started)}</span>` : ""}</div>
+        ${s.running ? `<div class="meter" style="margin-top:8px"><span>CPU</span>${pct(s.cpu)}<span class="v">${s.cpu.toFixed(0)}%</span></div>
+          <div class="meter"><span>RAM</span><div class="bar"><div style="width:${Math.min(100, s.mem / 2.5e8)}%"></div></div><span class="v" style="width:auto">${bytes(s.mem)}</span></div>` : ""}</div>`).join("");
+    this.$("#body").innerHTML = `<div class="site-head"><div class="globe">${icon("ark")}</div>
+        <div class="sh-main"><b style="font-size:16px">ARK Server Manager</b>${o.version ? ` <span class="muted">${esc(o.version)}</span>` : ""}
+          <div class="muted">Managerul: ${m ? `<span class="pill ok">rulează</span> ${m.service ? "în fundal (sarcină Windows)" : "în fereastră"} · de ${duration(Date.now() / 1000 - m.started)}` : '<span class="pill bad">nu rulează</span>'}
+          · ${o.running} din ${o.servers.length} servere pornite · panou pe portul ${o.panel.port}${o.panel.https ? " (HTTPS)" : ""}</div></div></div>
+      ${!m ? `<div class="notice" style="margin-top:10px">Managerul ARK nu rulează, deci restarturile programate, backup-urile automate și repornirea după crash nu funcționează. Pornește-l din dosarul <span class="mono">${esc(o.dir)}</span> sau din sarcina Windows „ARK Ascended Manager”.</div>` : ""}
+      <div class="ark-grid">${cards || '<div class="empty">Niciun server ARK configurat.</div>'}</div>
+      <p class="muted" style="margin-top:14px">Pornirea, oprirea și setările serverelor se fac din ARK Manager, care salvează lumea înainte de oprire. Aici vezi doar starea. Dosar: <span class="mono">${esc(o.dir)}</span></p>`;
+  },
+};
+
+apps.hub = {
+  title: "eSurvey AI Hub", icon: "hub", w: 760, h: 460, every: 10000,
+  tick() { return this.refresh(); },
+  init() {
+    this.root.innerHTML = `<div class="content" id="body"></div>`;
+    this.refresh();
+  },
+  url() { const o = this.ov; return o?.found ? o.url || `${o.https ? "https" : "http"}://${location.hostname}:${o.port}/` : null; },
+  async refresh() {
+    this.ov = await api("/api/hub/overview");
+    if (!this.ov.found) return this.showSetup();
+    const o = this.ov;
+    if (!o.running) return this.showSetup(o);
+    this.repair = false;
+    this.$("#body").innerHTML = `<div class="site-head"><div class="globe">${icon("hub")}</div>
+        <div class="sh-main"><b style="font-size:16px">eSurvey AI Hub</b>${o.version ? ` <span class="muted">${esc(o.version)}</span>` : ""}
+          <div class="muted">${o.running ? '<span class="pill ok">rulează</span>' : '<span class="pill bad">nu răspunde</span>'} · ${o.url ? `<span class="mono">${esc(o.url)}</span>` : `portul ${o.port}`} · doar din rețeaua biroului</div></div>
+        <button class="primary" id="hub_open" ${o.running ? "" : "disabled"}>Deschide în tab nou ↗</button></div>
+      ${o.running ? "" : `<div class="notice" style="margin-top:10px">Hub-ul nu răspunde pe portul ${o.port}. Verifică sarcina Windows „eSurveyAIHub” (Sistem → Taskuri) sau rulează din nou <span class="mono">instalare.ps1</span> din dosarul Hub-ului.</div>`}
+      <p class="muted" style="margin-top:14px">Conturile, conversațiile și setările AI ale firmei se administrează din Hub, cu conturi separate de cele ale acestui panou. Modelele le gestionezi în secțiunea Modele. Dosar: <span class="mono">${esc(o.dir)}</span>${o.auto_restart ? `<br>Panoul a repornit Hub-ul automat ultima dată la ${esc(o.auto_restart)} (se oprise).` : ""}</p>
+      <div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Actualizare<button class="small" id="hub_chk" style="margin-left:auto">Verifică acum</button></h2>
+        <div id="hub_av"><span class="muted">Verific versiunea de pe GitHub…</span></div><div id="hub_inst"></div></div>`;
+    this.$("#hub_open")?.addEventListener("click", () => this.url() && window.open(this.url(), "_blank", "noopener"));
+    this.$("#hub_chk").addEventListener("click", () => this.drawAv(true));
+    this.$("#hub_av").addEventListener("click", async (e) => {
+      if (!e.target.closest("#hub_upd")) return;
+      const v = this.av?.available || "ultima versiune";
+      const code = await askCode(`Actualizezi <b>eSurvey AI Hub</b> la <b>${esc(v)}</b>. Hub-ul repornește; conturile și datele rămân.`, { critical: true }); if (!code) return;
+      try { await post("/api/hub/install", { update: true, code }); this.drawInst(await api("/api/hub/install")); } catch (err) { toast(err.message, true); }
+    });
+    this.drawAv(false);
+    try { const st = await api("/api/hub/install"); if (st.update && (st.running || st.log)) this.drawInst(st); } catch {}
+  },
+  async drawAv(force) {
+    const el = this.$("#hub_av"); if (!el) return;
+    if (force) el.innerHTML = '<span class="muted">Verific versiunea de pe GitHub…</span>';
+    let d; try { d = await api("/api/hub/update" + (force ? "?force=1" : "")); } catch (e) { el.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
+    this.av = d;
+    const el2 = this.$("#hub_av"); if (!el2) return;
+    el2.innerHTML = d.error ? `<div class="notice">${esc(d.error)}</div>`
+      : d.update ? `<div class="notice info" style="margin:0 0 8px">Versiune nouă disponibilă: <b>${esc(d.available)}</b> (instalată: ${esc(d.current)}).</div>
+          ${d.changelog ? `<pre class="chlog">${esc(d.changelog)}</pre>` : ""}
+          <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="hub_upd">Actualizează la ${esc(d.available)}</button></div>`
+      : `<div class="toolbar" style="margin:0"><span class="pill ok">la zi</span><span class="muted">Instalată ${esc(d.current)} · pe GitHub ${esc(d.available || "—")}${d.checked ? ` · verificat la ${new Date(d.checked * 1000).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" })}` : ""}</span>
+          <button class="small" id="hub_upd" style="margin-left:auto" title="Reinstalează aceeași versiune (de exemplu după o problemă)">Reinstalează</button></div>`;
+  },
+  async showSetup(o) {
+    let st; try { st = await api("/api/hub/install"); } catch { st = {}; }
+    if (!!o !== !!this.repair) { this.repair = !!o; this.$("#body").innerHTML = ""; }
+    if (!this.$("#hub_dir")) {
+      this.$("#body").innerHTML = `<div class="sec-head"><div class="globe">${icon("hub")}</div><div style="flex:1"><b>${o ? "eSurvey AI Hub nu răspunde" : "eSurvey AI Hub nu e instalat"}</b>
+        <div class="muted">${o ? `Găsit în <span class="mono">${esc(o.dir)}</span>${o.version ? ` (${esc(o.version)})` : ""}, dar nu răspunde pe portul ${o.port}. Dacă instalarea s-a întrerupt, rul-o din nou mai jos: codul se rescrie, datele (conturi, conversații) rămân. Sau verifică sarcina „eSurveyAIHub” din Sistem → Taskuri.` : "Aplicația AI a firmei: chat și documente, cu conturi pentru angajați, doar în rețeaua locală (portul 8600)."}</div></div></div>
+        <div class="box" style="margin-top:12px"><h2>${o ? "Instalează din nou" : "Instalează"}</h2>
+        <div class="hint" style="margin-bottom:8px">Se descarcă ultima versiune din GitHub (${esc("krizzatul/ESRV-AI-HUB")}) în <span class="mono">C:\\eSurveyAIHub</span>, apoi se instalează: mediu Python propriu, pachete verificate, certificatul firmei, regulă de firewall doar pentru rețeaua locală și pornire automată sub contul Windows LOCAL SERVICE.</div>
+        <div id="hub_form">
+          <div class="form-row"><label>Administrator Hub</label><input id="hub_a" value="igm" autocomplete="off" style="width:200px"> <span class="muted" style="font-size:12px">cont al Hub-ului, separat de cel al panoului</span></div>
+          <div class="form-row"><label>Nume afișat</label><input id="hub_nm" placeholder="opțional" style="width:200px"></div>
+          <div class="form-row"><label>Parolă</label><input id="hub_p" type="password" autocomplete="new-password" style="width:200px"> <span class="muted" style="font-size:12px">minim 12 caractere</span></div>
+          <div class="form-row"><label>Repetă parola</label><input id="hub_p2" type="password" autocomplete="new-password" style="width:200px"></div>
+          <div class="form-row"><label>Token GitHub</label><input id="hub_t" type="password" autocomplete="off" placeholder="${st.has_token ? "gol = folosesc tokenul existent" : "token cu drept de citire pe repository"}" style="width:300px"></div>
+          <div class="hint">Parola nu se păstrează în panou.${o ? " Dacă administratorul există deja în Hub, contul lui rămâne neschimbat." : ""}</div>
+          ${st.python && !/^[A-Za-z]:\\/.test(st.python) ? `<div class="notice" style="margin-top:8px">${esc(st.python)}</div>` : ""}
+          <div class="toolbar" style="justify-content:flex-end;margin:8px 0 0"><button class="primary" id="hub_go">${o ? "Instalează din nou" : "Instalează AI Hub"}</button></div></div>
+        <div id="hub_inst"></div></div>
+        <div class="box" style="margin-top:12px"><h2>E deja instalat în alt dosar?</h2>
+        <div class="form-row"><label>Dosarul Hub-ului</label><input id="hub_dir" placeholder="ex: D:\\eSurveyAIHub (dosarul cu instalare.ps1)"></div>
+        <div class="toolbar" style="justify-content:flex-end;margin:0"><button id="hub_save">Salvează</button></div></div>`;
+      this.$("#hub_save").addEventListener("click", async () => {
+        try { await act(() => post("/api/hub/dir", { dir: this.$("#hub_dir").value }), "Salvat."); this.$("#body").innerHTML = ""; this.refresh(); } catch {}
+      });
+      this.$("#hub_go").addEventListener("click", () => this.install());
+    }
+    this.drawInst(st);
+  },
+  drawInst(st) {
+    const el = this.$("#hub_inst"); if (!el) return;
+    const f = this.$("#hub_form"); if (f) f.style.display = st.running ? "none" : "";
+    el.innerHTML = st.running || st.error || st.log ? `<div style="margin-top:10px">${st.error ? `<div class="notice">${esc(st.error)}</div>` : `<b>${esc(st.step || "")}</b>`}
+      ${st.log ? `<pre class="ai-code" style="max-height:240px;font-size:11.5px;white-space:pre-wrap;margin-top:6px">${esc(st.log)}</pre>` : ""}</div>` : "";
+    const pre = el.querySelector("pre"); if (pre) pre.scrollTop = pre.scrollHeight;
+    clearInterval(this.instTimer);
+    if (st.running) this.instTimer = setInterval(async () => {
+      if (!this.$("#hub_inst")) return clearInterval(this.instTimer);
+      let s2; try { s2 = await api("/api/hub/install"); } catch { return; }
+      if (!s2.running) { clearInterval(this.instTimer); if (s2.done) { toast(s2.update ? "eSurvey AI Hub a fost actualizat." : "eSurvey AI Hub a fost instalat."); this.$("#body").innerHTML = ""; return this.refresh(); } }
+      this.drawInst(s2);
+    }, 2000);
+  },
+  async install() {
+    const a = this.$("#hub_a").value.trim(), p = this.$("#hub_p").value;
+    if (p.length < 12) return toast("Parola trebuie să aibă minim 12 caractere.", true);
+    if (p !== this.$("#hub_p2").value) return toast("Parolele nu coincid.", true);
+    const code = await askCode(`Instalezi <b>eSurvey AI Hub</b> pe server, cu administratorul <b>${esc(a)}</b>.`, { critical: true }); if (!code) return;
+    try {
+      await post("/api/hub/install", { admin: a, password: p, name: this.$("#hub_nm").value.trim(), token: this.$("#hub_t").value.trim(), code });
+      this.$("#hub_p").value = this.$("#hub_p2").value = this.$("#hub_t").value = "";
+      this.drawInst(await api("/api/hub/install"));
+    } catch (e) { toast(e.message, true); }
+  },
+};

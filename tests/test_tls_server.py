@@ -3,7 +3,8 @@ import ssl
 
 
 def test_ssl_nu_e_modificat_global():
-    from app import main  # noqa: F401  (importul panoului nu trebuie să schimbe ssl.SSLContext)
+    from app import main
+    assert main.app          # importul panoului nu trebuie să schimbe ssl.SSLContext
     assert ssl.SSLContext.__module__ == "ssl"
     assert ssl.create_default_context().__class__.__module__ == "ssl"
 

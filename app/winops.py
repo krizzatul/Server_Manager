@@ -345,13 +345,6 @@ def logon_events(hours: int = 24):
     return _cached(f"logon{hours}", 30, load)
 
 
-def block_ip(ip: str) -> str:
-    if not re.match(r"^[0-9A-Fa-f.:/]+$", ip):
-        raise WinOpsError("IP invalid")
-    return firewall_rule_create({"display": f"Blocat din panou: {ip}", "direction": "Inbound", "action": "Block",
-                                 "protocol": "Any", "localPort": "Any", "remoteAddress": ip, "profile": "Any"})
-
-
 # =========================== ERORI SISTEM ===========================
 def system_errors(hours: int = 24):
     return _cached("syserr", 60, lambda: _as_list(ps(

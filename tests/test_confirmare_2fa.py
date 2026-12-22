@@ -3,7 +3,7 @@ Implicit (oprită) 2FA se cere doar la autentificare."""
 import pytest
 from conftest import next_code
 
-from app import auth, main
+from app import auth, web
 from app.config import CONFIG
 
 
@@ -28,7 +28,7 @@ def test_actiuni_critice_fara_cod_refuzate(login, step_up):
                       ("/api/update/rollback", {"name": "x"}), ("/api/update/github", {}),
                       ("/api/ai/keys", {"action": "create", "name": "x"}), ("/api/winusers", {"action": "create"}),
                       ("/api/settings/cert", {}), ("/api/account/password", {"current": "Parola-Test-12345", "new": "AltaParola-12345"})]:
-        main._code_misses.clear(); auth._code_fails.clear()
+        web._code_misses.clear(); auth._code_fails.clear()
         r = login.post(url, json=body)
         assert r.status_code in (400, 403), (url, r.status_code)
         assert r.status_code != 200

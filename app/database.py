@@ -242,7 +242,8 @@ def install(data_dir: str):
 
 
 def _install_run(data_dir: str):
-    import pymysql  # noqa: F401  (verifică devreme că biblioteca e instalată)
+    import importlib
+    importlib.import_module("pymysql")      # verifică devreme că biblioteca e instalată
     st = _install_state
     try:
         url, sha = _find_msi()
@@ -410,7 +411,7 @@ def grant(user: str, db: str, level: str, host: str = "localhost"):
         raise DBError("Drepturile acestui cont nu se schimbă de aici.")
     if level not in PRIVS:
         raise DBError("Nivel de acces necunoscut.")
-    if db in SYSTEM_DBS:
+    if db.lower() in SYSTEM_DBS:     # pe Windows numele bazelor nu țin cont de majuscule
         raise DBError("Nu se dau drepturi pe bazele de sistem.")
     target = "*.*" if db == "*" else f"{q(db)}.*"
     try:
@@ -650,7 +651,7 @@ def restore(file_name: str, target_db: str, create: bool):
     if not p.exists() or not p.name.endswith(".sql.gz"):
         raise DBError("Fișier de backup inexistent.")
     q(target_db)
-    if target_db in SYSTEM_DBS:
+    if target_db.lower() in SYSTEM_DBS:
         raise DBError("Nu se restaurează peste bazele de sistem.")
     if _backup_state["running"]:
         raise DBError("Un backup rulează acum; încearcă după ce se termină.")
