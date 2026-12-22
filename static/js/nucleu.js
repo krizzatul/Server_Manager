@@ -72,6 +72,69 @@ function confirmBox(text, okLabel = "Confirmă") {
     m.addEventListener("click", (e) => { const x = e.target.dataset.x; if (x) { m.remove(); res(x === "yes"); } });
   });
 }
+// Alegerea unui dosar de pe server. Întoarce {dir, models} sau null.
+// mode: "exist" = un dosar care există (sursă); "dest" = orice dosar sau unul nou; "empty" = gol sau nou.
+// scope: "roots" = doar locurile permise în Fișiere; altfel discurile interne.
+function pickDir({ start = "", mode = "dest", scope = "disks", name = "" } = {}) {
+  return new Promise((res) => {
+    const m = modal("Alege dosarul", `<div id="pd_path" class="mono pd-path"></div><div id="pd_list" class="pd-list"></div>
+      ${mode === "exist" ? "" : `<div class="form-row" style="margin-top:12px"><label for="pd_new">Dosar nou aici</label><input id="pd_new" class="mono" placeholder="opțional${name ? `, ex. ${esc(name)}` : ""}"></div>`}
+      <div id="pd_sum" class="notice info" style="margin-top:12px"></div>
+      ${scope === "roots" ? '<div class="hint">Lipsește un disc sau un dosar din rețea? Adaugă-l în Setări → Dosare în Fișiere.</div>' : ""}`,
+      `<button data-x="no">Anulează</button><button class="primary" data-x="ok">Alege</button>`);
+    let cur = null;
+    const fresh = () => $("#pd_new", m)?.value.trim() || "";
+    const sep = () => (cur.path.includes("\\") || /^[A-Za-z]:/.test(cur.path) ? "\\" : "/");
+    const target = () => (fresh() ? cur.path.replace(/[\\/]+$/, "") + sep() + fresh() : cur.path);
+    const sum = () => {
+      const el = $("#pd_sum", m), n = fresh();
+      let txt = `Se va folosi <b class="mono">${esc(cur.path && target())}</b>`, bad = false;
+      if (!cur.path) { txt = "Alege un loc din listă."; bad = true; }
+      else if (/[\\/:*?"<>|]/.test(n)) { txt = "Numele dosarului nou conține caractere nepermise."; bad = true; }
+      else if (mode === "empty" && !n) {
+        if (cur.root) { txt = "Intră într-un dosar sau scrie un nume pentru unul nou."; bad = true; }
+        else if (cur.models) txt = `<b class="mono">${esc(cur.path)}</b> conține deja modele Ollama; le poți folosi pe acelea.`;
+        else if (cur.empty) txt += " (gol)";
+        else { txt = "Dosarul nu este gol. Scrie un nume pentru un dosar nou aici sau alege unul gol."; bad = true; }
+      }
+      el.innerHTML = txt; el.classList.toggle("info", !bad); $("[data-x=ok]", m).disabled = bad;
+    };
+    const go = async (p, first = false) => {
+      let d;
+      try { d = await api("/api/folders?" + new URLSearchParams({ path: p, scope, write: mode === "exist" ? 0 : 1 })); }
+      catch (e) { if (first && p) return go(""); return toast(e.message, true); }     // calea din câmp nu se poate deschide: pornim de sus
+      cur = d;
+      $("#pd_path", m).textContent = d.path || (scope === "roots" ? "Locuri permise" : "Discurile serverului");
+      if ($("#pd_new", m)) $("#pd_new", m).disabled = !d.path;
+      $("#pd_list", m).innerHTML = (d.path ? `<button data-pd="${esc(d.parent)}">↑ Înapoi</button>` : "") + d.dirs.map((x) => `<button data-pd="${esc(x.path)}" ${x.denied ? "disabled" : ""}><span>${esc(x.name)}</span><small>${x.total ? `${bytes(x.free)} liberi din ${bytes(x.total)}` : x.denied ? "fără acces" : x.models ? "modele Ollama" : x.empty ? "gol" : ""}</small></button>`).join("")
+        + (d.path && !d.dirs.length ? '<div class="empty" style="padding:14px">Niciun subdosar.</div>' : "") + (d.more ? `<div class="empty" style="padding:14px">… încă ${d.more} dosare; scrie calea în câmp.</div>` : "");
+      $("#pd_list", m).scrollTop = 0;
+      sum();
+    };
+    $("#pd_new", m)?.addEventListener("input", sum);
+    m.addEventListener("mousedown", (e) => { if (e.target === m) res(null); });
+    m.addEventListener("click", (e) => {
+      const p = e.target.closest("[data-pd]"); if (p) return go(p.dataset.pd);
+      const x = e.target.dataset.x; if (!x || (x === "ok" && !cur)) return;
+      const r = x === "ok" ? { dir: target(), models: !fresh() && !!cur.models } : null;
+      m.remove(); res(r);
+    });
+    go(start, true);
+  });
+}
+// Un câmp de dosar cu butonul „Răsfoiește…” lângă el; butonul lucrează cu câmpul din stânga lui.
+function dirField(input, { mode = "dest", scope = "disks", name = "" } = {}) {
+  return `<div class="dirf">${input}<button type="button" data-pick="${mode}" data-scope="${scope}" data-name="${esc(name)}">Răsfoiește…</button></div>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-pick]"); if (!b) return;
+  const f = b.previousElementSibling, list = f.tagName === "TEXTAREA";      // în liste (un dosar pe rând) se adaugă la sfârșit
+  const r = await pickDir({ start: list ? "" : f.value.trim(), mode: b.dataset.pick, scope: b.dataset.scope, name: b.dataset.name });
+  if (!r) return;
+  if (!list) f.value = r.dir;
+  else if (!f.value.split("\n").some((x) => x.trim().toLowerCase() === r.dir.toLowerCase())) f.value = [f.value.trimEnd(), r.dir].filter(Boolean).join("\n");
+  f.dispatchEvent(new Event("change", { bubbles: true }));
+});
 function promptBox(title, label, value = "") {
   return new Promise((res) => {
     const m = modal(title, `<div class="form-row"><label>${esc(label)}</label><input id="pv" value="${esc(value)}"></div>`,

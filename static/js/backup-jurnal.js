@@ -63,8 +63,8 @@ apps.backup = {
     const days = j.days || [0, 1, 2, 3, 4, 5, 6];
     const m = modal(j.id ? "Editează job" : "Job nou de backup", `
       <div class="form-row"><label>Nume</label><input id="b_name" value="${esc(j.name || "")}" placeholder="ex: Lucrari"></div>
-      <div class="form-row"><label>Dosar sursă</label><input id="b_source" value="${esc(j.source || "")}" placeholder="D:\\Lucrari"></div>
-      <div class="form-row"><label>Destinație</label><input id="b_dest" value="${esc(j.dest || "")}" placeholder="E:\\Backup sau \\\\NAS\\backup"></div>
+      <div class="form-row"><label>Dosar sursă</label>${dirField(`<input id="b_source" value="${esc(j.source || "")}" placeholder="D:\\Lucrari">`, { mode: "exist", scope: "roots" })}</div>
+      <div class="form-row"><label>Destinație</label>${dirField(`<input id="b_dest" value="${esc(j.dest || "")}" placeholder="E:\\Backup sau \\\\NAS\\backup">`, { scope: "roots", name: "Backup" })}</div>
       <div class="form-row"><label>Ora</label><input id="b_time" type="time" value="${esc(j.time || "02:00")}"></div>
       <div class="form-row"><label>Zile</label><div class="days">${["Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du"].map((d, i) => `<label><input type="checkbox" value="${i}" ${days.includes(i) ? "checked" : ""}>${d}</label>`).join("")}</div></div>
       <div class="form-row"><label>Păstrează ultimele</label><input id="b_keep" type="number" min="1" max="365" value="${j.keep || 7}"></div>
@@ -124,7 +124,7 @@ apps.backup = {
   safeEdit() {
     const d = this.safe, c = d.config;
     const m = modal("Copia setărilor și a datelor AI Hub", `
-      <div class="form-row"><label>Dosar</label><input id="s_dest" value="${esc(c.dest)}" placeholder="D:\\Backup\\Setari sau \\\\NAS\\backup"></div>
+      <div class="form-row"><label>Dosar</label>${dirField(`<input id="s_dest" value="${esc(c.dest)}" placeholder="D:\\Backup\\Setari sau \\\\NAS\\backup">`, { scope: "roots", name: "Setari" })}</div>
       <div class="form-row"><label>Ora</label><input id="s_time" type="time" value="${esc(c.time)}"></div>
       <div class="form-row"><label>Zile</label><div class="days">${["Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du"].map((x, i) => `<label><input type="checkbox" value="${i}" ${c.days.includes(i) ? "checked" : ""}>${x}</label>`).join("")}</div></div>
       <div class="form-row"><label>Păstrează ultimele</label><input id="s_keep" type="number" min="1" max="365" value="${c.keep}"></div>

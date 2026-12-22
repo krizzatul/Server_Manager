@@ -47,7 +47,7 @@ apps.bd = {
             <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="ad_go">Conectează</button></div></div>`
           : `<div class="box" style="margin-top:12px"><h2>Instalează MariaDB pe server</h2>
             <p class="muted" style="margin:0 0 10px">Panoul descarcă ultima versiune stabilă (LTS) de pe mariadb.org, verifică semnătura, o instalează ca serviciu Windows care pornește la boot și o configurează să accepte conexiuni <b>doar de pe server</b>. Parola de administrator (root) e generată automat și ți-o arăt o singură dată.</p>
-            <div class="form-row"><label>Dosarul datelor</label><input id="in_dir" placeholder="lasă gol pentru dosarul implicit (pe C:)"></div>
+            <div class="form-row"><label>Dosarul datelor</label>${dirField(`<input id="in_dir" placeholder="lasă gol pentru dosarul implicit (pe C:)">`, { mode: "empty", name: "MariaDB" })}</div>
             <div class="form-row"><span></span><div class="hint">Recomandat pe un disc de date, ex: <span class="mono">D:\\MariaDB\\data</span>. Trebuie să fie gol sau să nu existe.</div></div>
             <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="in_go">Instalează MariaDB</button></div></div>`)
           : `<div class="notice info" style="margin-top:12px">Instalarea automată e disponibilă doar pe Windows.</div>`}`;
@@ -258,7 +258,7 @@ apps.bd = {
         <div class="form-row"><label>Activ</label><label class="sw"><input type="checkbox" id="bk_en"> salvează automat bazele de date</label></div>
         <div class="form-row"><label>Ora</label><input id="bk_t" type="time" style="width:120px"></div>
         <div class="form-row"><label>Zile</label><div class="days" id="bk_days">${["Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du"].map((d, i) => `<label><input type="checkbox" value="${i}">${d}</label>`).join("")}</div></div>
-        <div class="form-row"><label>Destinație</label><input id="bk_dest" placeholder="ex: E:\\Backup\\BazeDate (gol = în dosarul panoului)"></div>
+        <div class="form-row"><label>Destinație</label>${dirField(`<input id="bk_dest" placeholder="ex: E:\\Backup\\BazeDate (gol = în dosarul panoului)">`, { name: "BazeDate" })}</div>
         <div class="form-row"><label>Păstrează</label><div><input id="bk_keep" type="number" min="1" style="width:80px"> copii pentru fiecare bază</div></div>
         <div class="form-row"><label>Baze de date</label><div id="bk_dbs" class="days"></div></div>
         <div class="form-row"><span></span><div class="hint">Nicio bifă = toate bazele (și cele create pe viitor).</div></div>

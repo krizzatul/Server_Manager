@@ -88,7 +88,7 @@ apps.partajari = {
     let acc = s ? s.access.filter((a) => a.type === "Allow").map((a) => ({ k: a.sid && this.d.groups[a.sid] ? `sid:${a.sid}` : `user:${a.account.split("\\").pop()}`, right: a.right }))
       : [{ k: "sid:S-1-5-32-544", right: "Full" }];
     const m = modal(s ? `Modifică partajarea ${s.name}` : "Partajare nouă", `
-      <div class="form-row"><label>Dosar</label>${s ? `<div class="mono">${esc(s.path)}</div>` : `<input id="se_p" class="mono" value="${esc(path || "")}" placeholder="ex: D:\\Proiecte">`}</div>
+      <div class="form-row"><label>Dosar</label>${s ? `<div class="mono">${esc(s.path)}</div>` : dirField(`<input id="se_p" class="mono" value="${esc(path || "")}" placeholder="ex: D:\\Proiecte">`, { mode: "exist", scope: "roots" })}</div>
       <div class="form-row"><label>Nume în rețea</label>${s ? `<div><b>${esc(s.name)}</b></div>` : `<input id="se_n" maxlength="80" placeholder="ex: Proiecte">`}</div>
       <div class="form-row"><label>Descriere</label><input id="se_d" value="${esc(s?.desc || "")}" maxlength="200"></div>
       <div class="form-row"><label>Cine are acces</label><div id="se_acc"></div></div>
@@ -98,7 +98,9 @@ apps.partajari = {
         <label><input type="checkbox" id="se_enc" ${s?.encrypt ? "checked" : ""}> criptează traficul (calculatoarele cu Windows 8 și mai noi)</label></div></div>`,
       `<button data-x="no">Anulează</button><button class="primary" data-x="yes">${s ? "Salvează" : "Partajează"}</button>`, "share-ed");
     if (!s && !path) $("#se_p", m).focus();
-    if (!s && path) { $("#se_n", m).value = path.split(/[\\/]/).filter(Boolean).pop().replace(/[^A-Za-z0-9 ._-]/g, "").slice(0, 80); }
+    const nameOf = (p) => (p.split(/[\\/]/).filter(Boolean).pop() || "").replace(/[^A-Za-z0-9 ._-]/g, "").slice(0, 80);
+    if (!s && path) $("#se_n", m).value = nameOf(path);
+    $("#se_p", m)?.addEventListener("change", (e) => { if (!$("#se_n", m).value) $("#se_n", m).value = nameOf(e.target.value); });
     const draw = () => {
       $("#se_acc", m).innerHTML = acc.map((a, i) => `<div style="display:flex;gap:6px;margin-bottom:4px"><select data-ak="${i}" style="flex:1">${opts.map(([k, l]) => `<option value="${esc(k)}" ${k === a.k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
         <select data-ar="${i}">${rights.map(([k, l]) => `<option value="${k}" ${k === a.right ? "selected" : ""}>${esc(l)}</option>`).join("")}</select><button class="small" data-adel="${i}" title="Elimină">✕</button></div>`).join("") +

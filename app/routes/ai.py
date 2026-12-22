@@ -69,14 +69,6 @@ def api_storage(brief: int = 0, s=Depends(require_user)):
     return {"state": dict(storage._state)} if brief else storage.status()
 
 
-@router.get("/api/ai/storage/folders")
-def api_storage_folders(path: str = "", s=Depends(require_user)):
-    try:
-        return storage.browse(path)
-    except storage.StorageError as e:
-        _err(e)
-
-
 @router.post("/api/ai/storage")
 async def api_storage_move(request: Request, s=Depends(require_user)):
     d = await _body(request)

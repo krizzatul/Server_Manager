@@ -4,7 +4,7 @@ import shutil
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse
 
-from .. import files
+from .. import files, folders
 from ..auth import audit, require_user
 from ..web import _body, _err
 
@@ -101,4 +101,13 @@ async def api_write_text(request: Request, s=Depends(require_user)):
         audit(s["user"], "fișier editat", str(d["path"]), s["ip_now"])
         return {"ok": True, "modified": mtime}
     except (files.FileError, OSError) as e:
+        _err(e)
+
+
+@router.get("/api/folders")
+def api_folders(path: str = "", scope: str = "disks", write: int = 0, s=Depends(require_user)):
+    """Pentru butoanele „Răsfoiește…”: subdosarele unui dosar de pe server."""
+    try:
+        return folders.browse(path, scope, bool(write))
+    except folders.FolderError as e:
         _err(e)

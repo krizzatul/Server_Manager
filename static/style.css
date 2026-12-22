@@ -451,6 +451,9 @@ a.btn{display:inline-flex;align-items:center;padding:3px 10px;border-radius:6px;
 .ok-t{color:#18864b}
 
 /* alegerea unui dosar de pe server */
+.dirf { display: flex; gap: 6px; align-items: flex-start; width: 100%; }
+.dirf > :first-child { flex: 1; min-width: 0; }
+.dirf button { flex: none; }
 .pd-path { padding: 7px 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; margin-bottom: 8px; overflow-wrap: anywhere; }
 .pd-list { height: 240px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
 .pd-list button { display: flex; justify-content: space-between; gap: 12px; width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; text-align: left; padding: 8px 12px; }

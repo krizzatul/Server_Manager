@@ -243,7 +243,7 @@ apps.setari = {
   init_roots() {
     this.$("#body").innerHTML = `<p class="muted" style="margin-top:0">Alege ce apare în aplicația Fișiere. Dosarul site-ului web apare oricum.</p>
       <h2>Discuri</h2><div class="drive-list" id="r_dr"></div>
-      <h2>Alte dosare</h2><textarea id="r_cu" class="editor" style="height:110px" placeholder="câte unul pe rând, ex: D:\\Lucrari"></textarea>
+      <h2>Alte dosare</h2>${dirField(`<textarea id="r_cu" class="editor" style="height:110px" placeholder="câte unul pe rând, ex: D:\\Lucrari"></textarea>`, { mode: "exist" })}
       <div class="toolbar" style="justify-content:flex-end;margin-top:10px"><button class="primary" id="r_save">Salvează</button></div>`;
     this.$("#r_save").addEventListener("click", async () => {
       const roots = [...this.root.querySelectorAll("#r_dr input:checked")].map((c) => c.value)

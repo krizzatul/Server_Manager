@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.45.2
+- Butonul „Răsfoiește…” apare acum peste tot unde se alege un dosar: Backup (sursă, destinație, copia setărilor), Baze de date (dosarul datelor, destinația backup-ului), Partajări, Setări → Dosare în Fișiere, dosarele ARK și eSurvey AI Hub.
+- La o partajare nouă, numele din rețea se completează singur după dosarul ales.
+
 ## 1.45.1
 - AI → Stocare: buton „Răsfoiește…” pentru alegerea dosarului. Arată discurile interne și dosarele de pe ele, care sunt goale, și poate propune un dosar nou.
 

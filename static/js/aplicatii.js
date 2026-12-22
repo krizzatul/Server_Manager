@@ -35,7 +35,7 @@ apps.ark = {
     this.$("#body").innerHTML = `<div class="sec-head"><div class="globe">${icon("ark")}</div><div style="flex:1"><b>Nu am găsit ARK Server Manager</b>
       <div class="muted">L-am căutat după procesul care rulează, după sarcina Windows „ARK Ascended Manager” și în dosarele obișnuite.</div></div></div>
       <div class="box" style="margin-top:12px"><h2>Unde e instalat?</h2>
-      <div class="form-row"><label>Dosarul managerului ARK</label><input id="ark_dir" placeholder="ex: C:\\ArkManager\\panel (dosarul cu start.bat)"></div>
+      <div class="form-row"><label>Dosarul managerului ARK</label>${dirField(`<input id="ark_dir" placeholder="ex: C:\\ArkManager\\panel (dosarul cu start.bat)">`, { mode: "exist" })}</div>
       <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="ark_save">Salvează</button></div></div>`;
     this.$("#ark_save").addEventListener("click", async () => {
       try { await act(() => post("/api/ark/dir", { dir: this.$("#ark_dir").value }), "Salvat."); this.$("#body").innerHTML = ""; this.refresh(); } catch {}
@@ -125,7 +125,7 @@ apps.hub = {
           <div class="toolbar" style="justify-content:flex-end;margin:8px 0 0"><button class="primary" id="hub_go">${o ? "Instalează din nou" : "Instalează AI Hub"}</button></div></div>
         <div id="hub_inst"></div></div>
         <div class="box" style="margin-top:12px"><h2>E deja instalat în alt dosar?</h2>
-        <div class="form-row"><label>Dosarul Hub-ului</label><input id="hub_dir" placeholder="ex: D:\\eSurveyAIHub (dosarul cu instalare.ps1)"></div>
+        <div class="form-row"><label>Dosarul Hub-ului</label>${dirField(`<input id="hub_dir" placeholder="ex: D:\\eSurveyAIHub (dosarul cu instalare.ps1)">`, { mode: "exist" })}</div>
         <div class="toolbar" style="justify-content:flex-end;margin:0"><button id="hub_save">Salvează</button></div></div>`;
       this.$("#hub_save").addEventListener("click", async () => {
         try { await act(() => post("/api/hub/dir", { dir: this.$("#hub_dir").value }), "Salvat."); this.$("#body").innerHTML = ""; this.refresh(); } catch {}

@@ -12,10 +12,9 @@ import threading
 import time
 from pathlib import Path
 
-import psutil
-
 from . import ai, files, hub, safecopy
 from .config import BASE_DIR, IS_WINDOWS
+from .folders import fixed_drives, has_models
 
 MARKER = ".mutare_server_manager"
 RESERVE = 2 * 1024 ** 3            # cât trebuie să rămână liber pe discul nou
@@ -57,19 +56,6 @@ def _free(p: Path):
         return None
 
 
-def fixed_drives() -> list[dict]:
-    out = []
-    for p in psutil.disk_partitions(all=False):
-        if IS_WINDOWS and "fixed" not in p.opts:
-            continue
-        try:
-            u = psutil.disk_usage(p.mountpoint)
-        except OSError:
-            continue
-        out.append({"path": p.mountpoint, "free": u.free, "total": u.total})
-    return out
-
-
 def _hub_version(d: str) -> str:
     try:
         return (Path(d) / "VERSION").read_text(encoding="utf-8").strip()
@@ -88,51 +74,6 @@ def status() -> dict:
         out["docs"] = {"dir": str(r), "default": r == Path(d) / "data", "size": _size(r, ("documente", "documente.db")), "free": _free(r),
                        "suggest": SUGGEST["docs"], "why": f"Actualizează întâi eSurvey AI Hub la {MIN_HUB} sau mai nou." if newer(MIN_HUB, v) else ""}
     return out
-
-
-# ============================================================ alegerea dosarului (doar nume de dosare, doar discuri interne)
-def _info(p: Path) -> dict:
-    try:
-        with os.scandir(p) as it:
-            empty = next(it, None) is None
-    except OSError:
-        return {"empty": False, "denied": True}
-    return {"empty": empty, "models": _has_models(p)}
-
-
-def browse(path: str = "") -> dict:
-    """Subdosarele unui dosar. Fără cale: discurile interne. Dosarele de sistem, ale panoului și ale Hub-ului nu apar."""
-    drives = fixed_drives()
-    if not str(path or "").strip():
-        return {"path": "", "parent": None, "dirs": [{"name": d["path"], "path": d["path"], "free": d["free"], "total": d["total"]} for d in drives]}
-    p = Path(str(path).strip())
-    if not p.is_absolute() or ".." in p.parts or (IS_WINDOWS and p.anchor.upper() not in [d["path"].upper() for d in drives]):
-        raise StorageError("Alege un dosar de pe un disc intern al serverului.")
-    hidden = [Path(os.path.realpath(x)) for x in (BASE_DIR, *hub.known_dirs(), *(hub.docs_root(h) for h in hub.known_dirs()))]
-
-    def shown(x: Path) -> bool:
-        real = Path(os.path.realpath(x))
-        if real != x or any(real == h or files._inside(real, h) for h in hidden):      # și legăturile spre alte locuri
-            return False
-        return not (len(x.parts) == 2 and (x.name.lower() in files.SYSTEM_ROOT_NAMES or x.name.startswith("$")))
-    while not p.is_dir() and p.parent != p:                    # calea propusă poate să nu existe încă: urcăm până există
-        p = p.parent
-    if p.parent != p and not shown(p):
-        raise StorageError("Acest dosar nu poate fi ales.")
-    dirs = []
-    try:
-        with os.scandir(p) as it:
-            for e in it:
-                try:
-                    if e.is_dir(follow_symlinks=False) and not files._attrs(e.stat(follow_symlinks=False)) & (files._HIDDEN | files._SYSTEM) \
-                            and shown(p / e.name):
-                        dirs.append({"name": e.name, "path": str(p / e.name), **_info(p / e.name)})
-                except OSError:
-                    continue
-    except OSError:
-        raise StorageError("Acces interzis la acest dosar.") from None
-    dirs.sort(key=lambda d: d["name"].lower())
-    return {"path": str(p), "parent": "" if p.parent == p else str(p.parent), "root": p.parent == p, **_info(p), "dirs": dirs[:1000]}
 
 
 # ============================================================ verificarea dosarului ales
@@ -249,19 +190,15 @@ def _start(what: str, fn, *a):
 
 
 # ============================================================ modelele Ollama
-def _has_models(p: Path) -> bool:
-    return (p / "manifests").is_dir() and (p / "blobs").is_dir()
-
-
 def move_models(target: str, adopt: bool = False):
     src = Path(ai.cfg()["models_dir"])
     p = check_target(target, src)
     if ai._install["running"] or any(not x["done"] for x in ai._pulls.values()):
         raise StorageError("Se instalează Ollama sau se descarcă un model; încearcă după ce termină.")
     if adopt:
-        if not _has_models(p):
+        if not has_models(p):
             raise StorageError("În acest dosar nu sunt modele Ollama (lipsesc blobs și manifests).")
-    elif _has_models(p) and not (p / MARKER).exists():
+    elif has_models(p) and not (p / MARKER).exists():
         raise StorageError("În acest dosar sunt deja modele Ollama. Bifează „folosește modelele de acolo”, ca să nu fie nimic suprascris.")
     elif not _empty(p) and not (p / MARKER).is_file():
         raise StorageError(f"Dosarul {p} nu este gol. Alege unul gol sau unul care nu există încă.")
@@ -325,7 +262,7 @@ def _do_models(src: Path, dst: Path, adopt: bool, need: int, same_disk: bool) ->
             _rm(src / n)
         _rmdir_if_empty(src)
         _rm(dst / MARKER)
-    return f"Modelele sunt acum în {dst}." + (f" Cele din {src} au rămas pe disc." if adopt and _has_models(src) else "")
+    return f"Modelele sunt acum în {dst}." + (f" Cele din {src} au rămas pe disc." if adopt and has_models(src) else "")
 
 
 # ============================================================ documentele AI Hub
