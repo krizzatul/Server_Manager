@@ -192,6 +192,8 @@ def set_extra(text: str, user: str):
             continue
         if not DOMAIN_RE.match(d):
             raise PublicError(f"Domeniu invalid: {d}")
+        if d == (pub.get("hub") or {}).get("domain"):
+            raise PublicError(f"{d} e folosit de eSurvey AI Hub.")
         new.append(d)
     if len(new) > 10:
         raise PublicError("Cel mult 10 domenii suplimentare.")
@@ -287,6 +289,9 @@ def _enable_prepare(domain: str, user: str):
 
 def resume():
     """Rulează la fiecare pornire a panoului."""
+    from . import hubpublic
+    if IS_WINDOWS:
+        threading.Thread(target=hubpublic.resume, daemon=True).start()
     global _resuming
     pub = CONFIG.get("public", {})
     if not pub.get("active") or not IS_WINDOWS:
@@ -357,6 +362,8 @@ def revert_config(reason: str | None):
     CONFIG.pop("public", None)
     CONFIG.update(host=prev["host"], port=int(prev["port"]), tls=prev["tls"])
     save_config(CONFIG)
+    from . import hubpublic
+    hubpublic.sync()                 # fără adresa publică, nici Hub-ul nu mai răspunde din internet
     try:
         website.write_caddyfile()
         if website.is_running():

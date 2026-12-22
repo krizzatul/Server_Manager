@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.46.0 — eSurvey AI Hub din internet
+- AI → eSurvey AI Hub → „Acces din internet”: Hub-ul primește un nume al lui (ex. ai.esurvey.ro), pe portul public al panoului, cu certificat Let's Encrypt. Nu se deschide niciun port nou în router.
+- Din internet, Hub-ul cere mereu parolă și cod 2FA. Adresa din birou rămâne neschimbată.
+- Înainte de activare se verifică DNS-ul și versiunea Hub-ului care rulează (minim 0.6.0). Hub-ul răspunde din internet abia după ce certificatul e valid; dacă nu vine, accesul rămâne oprit.
+
 ## 1.45.2
 - Butonul „Răsfoiește…” apare acum peste tot unde se alege un dosar: Backup (sursă, destinație, copia setărilor), Baze de date (dosarul datelor, destinația backup-ului), Partajări, Setări → Dosare în Fișiere, dosarele ARK și eSurvey AI Hub.
 - La o partajare nouă, numele din rețea se completează singur după dosarul ales.

@@ -69,6 +69,7 @@ apps.hub = {
   },
   url() { const o = this.ov; return o?.found ? o.url || `${o.https ? "https" : "http"}://${location.hostname}:${o.port}/` : null; },
   async refresh() {
+    if (document.activeElement?.id === "hub_dom") return;      // scrie adresa publică: nu redesenăm peste
     this.ov = await api("/api/hub/overview");
     if (!this.ov.found) return this.showSetup();
     const o = this.ov;
@@ -76,10 +77,11 @@ apps.hub = {
     this.repair = false;
     this.$("#body").innerHTML = `<div class="site-head"><div class="globe">${icon("hub")}</div>
         <div class="sh-main"><b style="font-size:16px">eSurvey AI Hub</b>${o.version ? ` <span class="muted">${esc(o.version)}</span>` : ""}
-          <div class="muted">${o.running ? '<span class="pill ok">rulează</span>' : '<span class="pill bad">nu răspunde</span>'} · ${o.url ? `<span class="mono">${esc(o.url)}</span>` : `portul ${o.port}`} · doar din rețeaua biroului</div></div>
+          <div class="muted">${o.running ? '<span class="pill ok">rulează</span>' : '<span class="pill bad">nu răspunde</span>'} · ${o.url ? `<span class="mono">${esc(o.url)}</span>` : `portul ${o.port}`} · adresa din birou</div></div>
         <button class="primary" id="hub_open" ${o.running ? "" : "disabled"}>Deschide în tab nou ↗</button></div>
       ${o.running ? "" : `<div class="notice" style="margin-top:10px">Hub-ul nu răspunde pe portul ${o.port}. Verifică sarcina Windows „eSurveyAIHub” (Sistem → Taskuri) sau rulează din nou <span class="mono">instalare.ps1</span> din dosarul Hub-ului.</div>`}
       <p class="muted" style="margin-top:14px">Conturile, conversațiile și setările AI ale firmei se administrează din Hub, cu conturi separate de cele ale acestui panou. Modelele le gestionezi în secțiunea Modele. Dosar: <span class="mono">${esc(o.dir)}</span>${o.auto_restart ? `<br>Panoul a repornit Hub-ul automat ultima dată la ${esc(o.auto_restart)} (se oprise).` : ""}</p>
+      <div class="box" style="margin-top:12px"><h2>Acces din internet</h2><div id="hub_pub"><span class="muted">Se încarcă…</span></div></div>
       <div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Actualizare<button class="small" id="hub_chk" style="margin-left:auto">Verifică acum</button></h2>
         <div id="hub_av"><span class="muted">Verific versiunea de pe GitHub…</span></div><div id="hub_inst"></div></div>`;
     this.$("#hub_open")?.addEventListener("click", () => this.url() && window.open(this.url(), "_blank", "noopener"));
@@ -91,7 +93,42 @@ apps.hub = {
       try { await post("/api/hub/install", { update: true, code }); this.drawInst(await api("/api/hub/install")); } catch (err) { toast(err.message, true); }
     });
     this.drawAv(false);
+    this.drawPub();
     try { const st = await api("/api/hub/install"); if (st.update && (st.running || st.log)) this.drawInst(st); } catch {}
+  },
+  async drawPub() {
+    let d; try { d = await api("/api/hub/public"); } catch (e) { const x = this.$("#hub_pub"); if (x) x.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
+    const el = this.$("#hub_pub"); if (!el) return;
+    const err = d.error ? `<div class="notice" style="margin:0 0 10px">${esc(d.error)}</div>` : "";
+    if (d.running) {
+      el.innerHTML = `<div class="notice info" style="margin:0">${esc(d.step)}</div>`;
+      clearTimeout(this.pubTimer); this.pubTimer = setTimeout(() => this.$("#hub_pub") && this.drawPub(), 3000);
+      return;
+    }
+    if (!d.panel) { el.innerHTML = `${err}<p class="muted" style="margin:0">Activează întâi adresa publică a panoului din Setări: Hub-ul folosește același server web și același port.</p>`; return; }
+    if (d.domain) {
+      const c = d.cert || {};
+      el.innerHTML = `${err}<div class="kv2"><span>Adresă</span><span><a href="${esc(d.url)}" target="_blank" rel="noopener"><b>${esc(d.url)}</b></a></span>
+          <span>Certificat</span><span>${c.real ? `<span class="pill ok">valid</span> expiră ${esc(c.expires)} (se reînnoiește singur)` : `<span class="pill warn">${esc(c.error || "indisponibil")}</span>`}</span>
+          <span>Autentificare</span><span>parolă și cod 2FA, obligatoriu</span></div>
+        <p class="muted" style="margin:10px 0 0">Fiecare persoană își activează 2FA din birou: în Hub, la Cont → Activează 2FA. Un cont fără 2FA nu poate intra din internet.</p>
+        <div class="toolbar" style="justify-content:flex-end;margin:10px 0 0"><button class="danger" id="hub_poff">Oprește accesul din internet</button></div>`;
+      this.$("#hub_poff").addEventListener("click", async () => {
+        const code = await askCode("Opresc accesul din internet la <b>eSurvey AI Hub</b>. În birou rămâne la fel.", { critical: true }); if (!code) return;
+        try { await act(() => post("/api/hub/public", { enable: false, code }), "Oprit."); this.drawPub(); } catch {}
+      });
+      return;
+    }
+    el.innerHTML = `${err}<p class="muted" style="margin:0 0 10px">Oprit: Hub-ul merge doar din birou. După activare e disponibil și de acasă, pe portul ${d.port}, cu certificat Let's Encrypt și cu <b>parolă + cod 2FA</b>. Nu se deschide niciun port nou în router.</p>
+      <div class="form-row"><label>Adresa publică</label><input id="hub_dom" value="${esc(this.pubDom ?? d.suggest)}" placeholder="ex: ai.esurvey.ro"></div>
+      <p class="muted" style="margin:6px 0 0;font-size:12.5px">Înainte: în ClouDNS fă o înregistrare A pentru acest nume spre <b>${esc(d.public_ip || "IP-ul public al serverului")}</b>. Adresa din birou rămâne neschimbată.</p>
+      <div class="toolbar" style="justify-content:flex-end;margin:10px 0 0"><button class="primary" id="hub_pon">Activează</button></div>`;
+    this.$("#hub_dom").addEventListener("input", (e) => { this.pubDom = e.target.value; });
+    this.$("#hub_pon").addEventListener("click", async () => {
+      const domain = this.$("#hub_dom").value.trim();
+      const code = await askCode(`<b>eSurvey AI Hub</b> va fi accesibil din internet la <b>${esc(domain)}:${d.port}</b>, cu parolă și cod 2FA.`, { critical: true }); if (!code) return;
+      try { await act(() => post("/api/hub/public", { enable: true, domain, code }), "Se cere certificatul…"); this.drawPub(); } catch {}
+    });
   },
   async drawAv(force) {
     const el = this.$("#hub_av"); if (!el) return;

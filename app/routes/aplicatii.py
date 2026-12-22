@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
-from .. import ark, hub
+from .. import ark, hub, hubpublic
 from ..auth import audit, require_user
 from ..monitor import monitor
 from ..web import _body, _err, _need_code
@@ -42,6 +42,26 @@ async def api_hub_dir(request: Request, s=Depends(require_user)):
     except hub.HubError as e:
         _err(e)
     audit(s["user"], "AI Hub: dosarul aplicației", str(d.get("dir")), s["ip_now"])
+    return {"ok": True}
+
+
+@router.get("/api/hub/public")
+async def api_hub_public(s=Depends(require_user)):
+    return await run_in_threadpool(hubpublic.status)
+
+
+@router.post("/api/hub/public")
+async def api_hub_public_set(request: Request, s=Depends(require_user)):
+    d = await _body(request)
+    _need_code(s, d, critical=True)
+    try:
+        if d.get("enable"):
+            await run_in_threadpool(hubpublic.enable, str(d.get("domain", "")), s["user"])
+        else:
+            await run_in_threadpool(hubpublic.disable, s["user"])
+    except hub.HubError as e:
+        _err(e)
+    audit(s["user"], "AI Hub: acces din internet", f"pornire {d.get('domain')}" if d.get("enable") else "oprire", s["ip_now"])
     return {"ok": True}
 
 
