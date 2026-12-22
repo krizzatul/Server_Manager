@@ -53,8 +53,9 @@ EVENTS = {
     "gpu_lost": ("Placa video nu mai răspunde", True, "nvidia-smi nu mai poate citi placa (driver căzut sau placa a dispărut de pe magistrală)."),
     "backup_fail": ("Backup eșuat sau ratat", True, "O copie de siguranță (dosare, baze de date sau setările panoului) a eșuat ori nu a rulat la ora ei."),
     "hub_down": ("eSurvey AI Hub oprit", True, "Hub-ul nu răspunde de peste 5 minute, deși panoul încearcă să-l repornească."),
+    "dosare_down": ("eSurvey Dosare oprit", True, "Tracker-ul dosarelor nu răspunde de peste 5 minute, deși panoul încearcă să-l repornească."),
     "ollama": ("Ollama oprit sau pe procesor", True, "Modelele AI nu rulează ori rulează pe procesor în loc de placa video."),
-    "cert_expiry": ("Certificat aproape expirat", True, "Certificatul HTTPS al panoului, al site-ului sau al Hub-ului expiră în mai puțin de 14 zile."),
+    "cert_expiry": ("Certificat aproape expirat", True, "Certificatul HTTPS al panoului, al site-ului, al Hub-ului sau al eSurvey Dosare expiră în mai puțin de 14 zile."),
     "ip_changed": ("IP-ul public s-a schimbat", True, "Furnizorul de internet ți-a dat altă adresă; domeniile trebuie actualizate în DNS."),
     "idrac_down": ("iDRAC nu răspunde", False, "Panoul nu se mai poate conecta la iDRAC de peste 10 minute."),
 }

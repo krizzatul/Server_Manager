@@ -197,3 +197,149 @@ apps.hub = {
     } catch (e) { toast(e.message, true); }
   },
 };
+
+// ============================================================ APLICAȚIE: eSurvey Dosare
+// Aceeași fereastră ca la AI Hub (stare, deschidere, acces din internet, actualizare, instalare), pentru aplicațiile
+// făcute pe app/companion.py. Rutele sunt /api/<key>/…
+function companionApp(o) {
+  const k = o.key, id = (s) => `${k}_${s}`;
+  return {
+    title: o.title, icon: o.icon, w: 760, h: 480, every: 10000,
+    tick() { return this.refresh(); },
+    init() { this.root.innerHTML = `<div class="content" id="body"></div>`; this.refresh(); },
+    url() { const v = this.ov; return v?.found ? v.url || `${v.https ? "https" : "http"}://${location.hostname}:${v.port}/` : null; },
+    async refresh() {
+      if (document.activeElement?.id === id("dom")) return;      // scrie adresa publică: nu redesenăm peste
+      this.ov = await api(`/api/${k}/overview`);
+      const v = this.ov;
+      if (!v.found || !v.running) return this.showSetup(v.found ? v : null);
+      this.repair = false;
+      this.$("#body").innerHTML = `<div class="site-head"><div class="globe">${icon(o.icon)}</div>
+          <div class="sh-main"><b style="font-size:16px">${esc(o.title)}</b>${v.version ? ` <span class="muted">${esc(v.version)}</span>` : ""}
+            <div class="muted"><span class="pill ok">rulează</span> · ${v.url ? `<span class="mono">${esc(v.url)}</span>` : `portul ${v.port}`} · adresa din birou${v.public_url ? ` · din internet <span class="mono">${esc(v.public_url)}</span>` : ""}</div></div>
+          <button class="primary" id="${id("open")}">Deschide în tab nou ↗</button></div>
+        <p class="muted" style="margin-top:14px">${o.about} Conturile se administrează din aplicație (Administrare), separat de cele ale acestui panou. Datele intră în copia setărilor (Backup). Dosar: <span class="mono">${esc(v.dir)}</span>${v.auto_restart ? `<br>Panoul a repornit aplicația automat ultima dată la ${esc(v.auto_restart)} (se oprise).` : ""}</p>
+        <div class="box" style="margin-top:12px"><h2>Acces din internet</h2><div id="${id("pub")}"><span class="muted">Se încarcă…</span></div></div>
+        <div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Actualizare<button class="small" id="${id("chk")}" style="margin-left:auto">Verifică acum</button></h2>
+          <div id="${id("av")}"><span class="muted">Verific versiunea de pe GitHub…</span></div><div id="${id("inst")}"></div></div>`;
+      this.$("#" + id("open")).addEventListener("click", () => this.url() && window.open(this.url(), "_blank", "noopener"));
+      this.$("#" + id("chk")).addEventListener("click", () => this.drawAv(true));
+      this.$("#" + id("av")).addEventListener("click", async (e) => {
+        if (!e.target.closest("#" + id("upd"))) return;
+        const ver = this.av?.available || "ultima versiune";
+        const code = await askCode(`Actualizezi <b>${esc(o.title)}</b> la <b>${esc(ver)}</b>. Aplicația repornește; conturile și datele rămân.`, { critical: true }); if (!code) return;
+        try { await post(`/api/${k}/install`, { update: true, code }); this.drawInst(await api(`/api/${k}/install`)); } catch (err) { toast(err.message, true); }
+      });
+      this.drawAv(false);
+      this.drawPub();
+      try { const st = await api(`/api/${k}/install`); if (st.update && (st.running || st.log)) this.drawInst(st); } catch {}
+    },
+    async drawPub() {
+      let d; try { d = await api(`/api/${k}/public`); } catch (e) { const x = this.$("#" + id("pub")); if (x) x.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
+      const el = this.$("#" + id("pub")); if (!el) return;
+      const err = d.error ? `<div class="notice" style="margin:0 0 10px">${esc(d.error)}</div>` : "";
+      if (d.running) {
+        el.innerHTML = `<div class="notice info" style="margin:0">${esc(d.step)}</div>`;
+        clearTimeout(this.pubTimer); this.pubTimer = setTimeout(() => this.$("#" + id("pub")) && this.drawPub(), 3000);
+        return;
+      }
+      if (!d.panel) { el.innerHTML = `${err}<p class="muted" style="margin:0">Activează întâi adresa publică a panoului din Setări: aplicația folosește același server web și același port.</p>`; return; }
+      if (d.domain) {
+        const c = d.cert || {};
+        el.innerHTML = `${err}<div class="kv2"><span>Adresă</span><span><a href="${esc(d.url)}" target="_blank" rel="noopener"><b>${esc(d.url)}</b></a></span>
+            <span>Certificat</span><span>${c.real ? `<span class="pill ok">valid</span> expiră ${esc(c.expires)} (se reînnoiește singur)` : `<span class="pill warn">${esc(c.error || "indisponibil")}</span>`}</span>
+            <span>Autentificare</span><span>parolă și cod 2FA, obligatoriu</span></div>
+          <p class="muted" style="margin:10px 0 0">Fiecare persoană își activează 2FA din birou: în aplicație, la Cont → Activează 2FA. Un cont fără 2FA nu poate intra din internet.</p>
+          <div class="toolbar" style="justify-content:flex-end;margin:10px 0 0"><button class="danger" id="${id("poff")}">Oprește accesul din internet</button></div>`;
+        this.$("#" + id("poff")).addEventListener("click", async () => {
+          const code = await askCode(`Opresc accesul din internet la <b>${esc(o.title)}</b>. În birou rămâne la fel.`, { critical: true }); if (!code) return;
+          try { await act(() => post(`/api/${k}/public`, { enable: false, code }), "Oprit."); this.drawPub(); } catch {}
+        });
+        return;
+      }
+      el.innerHTML = `${err}<p class="muted" style="margin:0 0 10px">Oprit: aplicația merge doar din birou. După activare e disponibilă și de acasă sau de pe telefon, pe portul ${d.port}, cu certificat Let's Encrypt și cu <b>parolă + cod 2FA</b>. Nu se deschide niciun port nou în router.</p>
+        <div class="form-row"><label>Adresa publică</label><input id="${id("dom")}" value="${esc(this.pubDom ?? d.suggest)}" placeholder="ex: ${esc(d.suggest)}"></div>
+        <p class="muted" style="margin:6px 0 0;font-size:12.5px">Înainte: în ClouDNS fă o înregistrare A pentru acest nume spre <b>${esc(d.public_ip || "IP-ul public al serverului")}</b>. Adresa din birou rămâne neschimbată.</p>
+        <div class="toolbar" style="justify-content:flex-end;margin:10px 0 0"><button class="primary" id="${id("pon")}">Activează</button></div>`;
+      this.$("#" + id("dom")).addEventListener("input", (e) => { this.pubDom = e.target.value; });
+      this.$("#" + id("pon")).addEventListener("click", async () => {
+        const domain = this.$("#" + id("dom")).value.trim();
+        const code = await askCode(`<b>${esc(o.title)}</b> va fi accesibil din internet la <b>${esc(domain)}:${d.port}</b>, cu parolă și cod 2FA.`, { critical: true }); if (!code) return;
+        try { await act(() => post(`/api/${k}/public`, { enable: true, domain, code }), "Se cere certificatul…"); this.drawPub(); } catch {}
+      });
+    },
+    async drawAv(force) {
+      const el = this.$("#" + id("av")); if (!el) return;
+      if (force) el.innerHTML = '<span class="muted">Verific versiunea de pe GitHub…</span>';
+      let d; try { d = await api(`/api/${k}/update` + (force ? "?force=1" : "")); } catch (e) { el.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
+      this.av = d;
+      const el2 = this.$("#" + id("av")); if (!el2) return;
+      el2.innerHTML = d.error ? `<div class="notice">${esc(d.error)}</div>`
+        : d.update ? `<div class="notice info" style="margin:0 0 8px">Versiune nouă disponibilă: <b>${esc(d.available)}</b> (instalată: ${esc(d.current)}).</div>
+            ${d.changelog ? `<pre class="chlog">${esc(d.changelog)}</pre>` : ""}
+            <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="${id("upd")}">Actualizează la ${esc(d.available)}</button></div>`
+        : `<div class="toolbar" style="margin:0"><span class="pill ok">la zi</span><span class="muted">Instalată ${esc(d.current)} · pe GitHub ${esc(d.available || "—")}${d.checked ? ` · verificat la ${new Date(d.checked * 1000).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" })}` : ""}</span>
+            <button class="small" id="${id("upd")}" style="margin-left:auto" title="Reinstalează aceeași versiune (de exemplu după o problemă)">Reinstalează</button></div>`;
+    },
+    async showSetup(v) {
+      let st; try { st = await api(`/api/${k}/install`); } catch { st = {}; }
+      if (!!v !== !!this.repair) { this.repair = !!v; this.$("#body").innerHTML = ""; }
+      if (!this.$("#" + id("dir"))) {
+        const ov = this.ov || {};
+        this.$("#body").innerHTML = `<div class="sec-head"><div class="globe">${icon(o.icon)}</div><div style="flex:1"><b>${esc(o.title)} ${v ? "nu răspunde" : "nu e instalat"}</b>
+          <div class="muted">${v ? `Găsit în <span class="mono">${esc(v.dir)}</span>${v.version ? ` (${esc(v.version)})` : ""}, dar nu răspunde pe portul ${v.port}. Dacă instalarea s-a întrerupt, rul-o din nou mai jos: codul se rescrie, datele și conturile rămân. Sau verifică sarcina „${esc(o.task)}” din Sistem → Taskuri.` : `${o.about} Cu conturi pentru angajați, în rețeaua locală (portul ${ov.port || ""}) și, dacă vrei, din internet.`}</div></div></div>
+          <div class="box" style="margin-top:12px"><h2>${v ? "Instalează din nou" : "Instalează"}</h2>
+          <div class="hint" style="margin-bottom:8px">Se descarcă ultima versiune din GitHub (${esc(ov.repo || "")}) în <span class="mono">${esc(ov.install_dir || "")}</span>, apoi se instalează: mediu Python propriu, pachete verificate, certificatul firmei (același ca la AI Hub, dacă e instalat), regulă de firewall doar pentru rețeaua locală și pornire automată sub contul Windows LOCAL SERVICE.</div>
+          <div id="${id("form")}">
+            <div class="form-row"><label>Administrator</label><input id="${id("a")}" value="igm" autocomplete="off" style="width:200px"> <span class="muted" style="font-size:12px">cont al aplicației, separat de cel al panoului</span></div>
+            <div class="form-row"><label>Nume afișat</label><input id="${id("nm")}" placeholder="opțional" style="width:200px"></div>
+            <div class="form-row"><label>Parolă</label><input id="${id("p")}" type="password" autocomplete="new-password" style="width:200px"> <span class="muted" style="font-size:12px">minim 12 caractere</span></div>
+            <div class="form-row"><label>Repetă parola</label><input id="${id("p2")}" type="password" autocomplete="new-password" style="width:200px"></div>
+            <div class="form-row"><label>Token GitHub</label><input id="${id("t")}" type="password" autocomplete="off" placeholder="${st.has_token ? "gol = folosesc tokenul existent" : "token cu drept de citire pe repository"}" style="width:300px"></div>
+            <div class="hint">Parola nu se păstrează în panou.${v ? " Dacă administratorul există deja, contul lui rămâne neschimbat." : ""} ${esc(o.after || "")}</div>
+            ${st.python && !/^[A-Za-z]:\\/.test(st.python) ? `<div class="notice" style="margin-top:8px">${esc(st.python)}</div>` : ""}
+            <div class="toolbar" style="justify-content:flex-end;margin:8px 0 0"><button class="primary" id="${id("go")}">${v ? "Instalează din nou" : "Instalează " + esc(o.title)}</button></div></div>
+          <div id="${id("inst")}"></div></div>
+          <div class="box" style="margin-top:12px"><h2>E deja instalat în alt dosar?</h2>
+          <div class="form-row"><label>Dosarul aplicației</label>${dirField(`<input id="${id("dir")}" placeholder="dosarul cu instalare.ps1">`, { mode: "exist" })}</div>
+          <div class="toolbar" style="justify-content:flex-end;margin:0"><button id="${id("save")}">Salvează</button></div></div>`;
+        this.$("#" + id("save")).addEventListener("click", async () => {
+          try { await act(() => post(`/api/${k}/dir`, { dir: this.$("#" + id("dir")).value }), "Salvat."); this.$("#body").innerHTML = ""; this.refresh(); } catch {}
+        });
+        this.$("#" + id("go")).addEventListener("click", () => this.install());
+      }
+      this.drawInst(st);
+    },
+    drawInst(st) {
+      const el = this.$("#" + id("inst")); if (!el) return;
+      const f = this.$("#" + id("form")); if (f) f.style.display = st.running ? "none" : "";
+      el.innerHTML = st.running || st.error || st.log ? `<div style="margin-top:10px">${st.error ? `<div class="notice">${esc(st.error)}</div>` : `<b>${esc(st.step || "")}</b>`}
+        ${st.log ? `<pre class="ai-code" style="max-height:240px;font-size:11.5px;white-space:pre-wrap;margin-top:6px">${esc(st.log)}</pre>` : ""}</div>` : "";
+      const pre = el.querySelector("pre"); if (pre) pre.scrollTop = pre.scrollHeight;
+      clearInterval(this.instTimer);
+      if (st.running) this.instTimer = setInterval(async () => {
+        if (!this.$("#" + id("inst"))) return clearInterval(this.instTimer);
+        let s2; try { s2 = await api(`/api/${k}/install`); } catch { return; }
+        if (!s2.running) { clearInterval(this.instTimer); if (s2.done) { toast(`${o.title} a fost ${s2.update ? "actualizat" : "instalat"}.`); this.$("#body").innerHTML = ""; return this.refresh(); } }
+        this.drawInst(s2);
+      }, 2000);
+    },
+    async install() {
+      const a = this.$("#" + id("a")).value.trim(), p = this.$("#" + id("p")).value;
+      if (p.length < 12) return toast("Parola trebuie să aibă minim 12 caractere.", true);
+      if (p !== this.$("#" + id("p2")).value) return toast("Parolele nu coincid.", true);
+      const code = await askCode(`Instalezi <b>${esc(o.title)}</b> pe server, cu administratorul <b>${esc(a)}</b>.`, { critical: true }); if (!code) return;
+      try {
+        await post(`/api/${k}/install`, { admin: a, password: p, name: this.$("#" + id("nm")).value.trim(), token: this.$("#" + id("t")).value.trim(), code });
+        this.$("#" + id("p")).value = this.$("#" + id("p2")).value = this.$("#" + id("t")).value = "";
+        this.drawInst(await api(`/api/${k}/install`));
+      } catch (e) { toast(e.message, true); }
+    },
+  };
+}
+
+apps.dosare = companionApp({
+  key: "dosare", title: "eSurvey Dosare", icon: "dosare", task: "eSurveyDosare",
+  about: "Tracker-ul firmei: dosare OCPI, programarea lucrărilor, evidența lucrărilor și numerele CP, registrul RGI.",
+  after: "După instalare: în aplicație, Administrare → Import date, cu pagina Dosare OCPI salvată din Claude.",
+});

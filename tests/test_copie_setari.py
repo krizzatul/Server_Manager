@@ -103,7 +103,7 @@ def test_restaurare_pe_alt_windows(lume):
     (lume["hub"] / "config.json").write_text('{"port": 8700}', encoding="utf-8")
     (lume["hub"] / "chats" / "ana" / "1.json").unlink()
     (lume["hub"] / "chats" / "ana" / "2.json").write_text("nouă", encoding="utf-8")
-    assert safecopy.restore(f.name, PW, True, True) == {"panel": True, "hub": True}
+    assert safecopy.restore(f.name, PW, True, True) == {"panel": True, "hub": True, "dosare": False}
     assert CONFIG["port"] == 9443 and CONFIG["idrac"]["password"] == "secret-idrac" and "nou" not in CONFIG
     disk = json.loads((lume["data"] / "config.json").read_text(encoding="utf-8"))
     assert disk["idrac"]["password"].startswith("dpapi:") and disk["safecopy"]["passphrase"].startswith("dpapi:")

@@ -144,7 +144,7 @@ def _panel_block() -> str:
     pub = CONFIG.get("public", {})
     if not pub.get("active"):
         return ""
-    from . import hubpublic
+    from . import companion, hubpublic
     panel, tls_skip = _panel_upstream()
     port = int(pub["port"])
     proxy = f"""\t@intern path /public/*
@@ -164,7 +164,7 @@ def _panel_block() -> str:
     return f"""
 {", ".join(f"{d}:{port}" for d in names)} {{
 {proxy}}}
-{lan_block}{hubpublic.caddy_block()}"""
+{lan_block}{hubpublic.caddy_block()}{companion.caddy_blocks()}"""
 
 
 def caddyfile() -> str:

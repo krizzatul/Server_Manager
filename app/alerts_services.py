@@ -1,4 +1,4 @@
-"""Verificări periodice pentru alerte: copii de siguranță, eSurvey AI Hub, Ollama, certificate și IP-ul public.
+"""Verificări periodice pentru alerte: copii de siguranță, eSurvey AI Hub, eSurvey Dosare, Ollama, certificate și IP-ul public.
 
 alerts.py le rulează la fiecare minut. Fiecare problemă trece prin alerts._cond: anunț la apariție, reamintire la 12 ore,
 anunț la rezolvare. O verificare care dă eroare nu le oprește pe celelalte.
@@ -106,6 +106,18 @@ def ai_hub(st: dict, cond):
          f"jurnalului {o.get('dir')}\\data\\hub.log.", resolved="eSurvey AI Hub răspunde din nou.")
 
 
+def dosare_app(st: dict, cond):
+    from .dosare import APP
+    if APP.busy():
+        return
+    o = APP.overview()
+    if not o.get("found"):
+        return
+    cond(st, "dosare", _count(st, "dosare_down", not o.get("running"), 6), "dosare_down", "eSurvey Dosare nu răspunde",
+         "Tracker-ul dosarelor nu răspunde de peste 5 minute, deși panoul încearcă să-l repornească. Motivul e de obicei la "
+         f"finalul jurnalului {o.get('dir')}\\data\\dosare.log.", resolved="eSurvey Dosare răspunde din nou.")
+
+
 def ollama(st: dict, cond):
     from . import ai, storage
     if not IS_WINDOWS or not ai._exe().exists() or ai._install.get("running") or storage.busy():
@@ -152,6 +164,11 @@ def _cert_list() -> list[tuple]:
     if d:
         out.append(("hub", "eSurvey AI Hub", _pem_days(Path(d) / "data" / "cert.pem"),
                     "Hub-ul îl reînnoiește singur la pornire: repornește sarcina „eSurveyAIHub” din Sarcini programate."))
+    from .dosare import APP
+    dd = APP.find_dir()
+    if dd:
+        out.append(("dosare", "eSurvey Dosare", _pem_days(Path(dd) / "data" / "cert.pem"),
+                    "Aplicația îl reînnoiește singură la pornire: repornește sarcina „eSurveyDosare” din Sarcini programate."))
     return [x for x in out if x[2] is not None]
 
 
@@ -185,7 +202,7 @@ def public_ip(st: dict, notify):
 
 def check(st: dict):
     from .alerts import _cond, notify
-    for fn, how in ((backups, _cond), (ai_hub, _cond), (ollama, _cond), (certificates, _cond), (public_ip, notify)):
+    for fn, how in ((backups, _cond), (ai_hub, _cond), (dosare_app, _cond), (ollama, _cond), (certificates, _cond), (public_ip, notify)):
         try:
             fn(st, how)
         except Exception as e:  # noqa: BLE001

@@ -1,4 +1,5 @@
-"""Copia de siguranță a setărilor panoului și a datelor eSurvey AI Hub, criptată cu o parolă aleasă de utilizator.
+"""Copia de siguranță a setărilor panoului și a datelor eSurvey AI Hub și eSurvey Dosare, criptată cu o parolă aleasă
+de utilizator.
 
 De ce e separată de backup-urile obișnuite: pe disc, secretele (parole, 2FA, tokenuri) sunt criptate cu cheia acestui
 Windows (DPAPI), deci o simplă copiere a dosarelor nu ar mai putea fi folosită după o reinstalare. Aici secretele sunt
@@ -38,6 +39,10 @@ PANEL_RE = re.compile(r"wallpaper\.[a-z0-9]{2,5}")
 # ce rămâne de pe serverul actual la restaurare: altfel panoul ar putea porni la o adresă la care nu mai ajungi
 KEEP_PANEL = ["host", "port", "tls", "cert_file", "key_file", "secure_cookies", "public", "acl_version"]
 KEEP_HUB = ["host", "port", "tls", "cert_file", "key_file", "docs_dir"]
+# eSurvey Dosare: dosarele OCPI, programările, evidența lucrărilor, RGI (data\\dosare.db, cu toate versiunile)
+DOSARE_ENTROPY = b"eSurveyDosare/secrets/v1"
+DOSARE_SECRETS = [("update", "token")]
+KEEP_DOSARE = ["host", "port", "tls", "cert_file", "key_file"]
 
 _lock = threading.Lock()
 _state = {"running": False, "what": ""}
@@ -49,7 +54,7 @@ class SafeError(Exception):
 
 # ============================================================ setări
 def cfg() -> dict:
-    c = {"enabled": False, "dest": "", "time": "03:30", "days": list(range(7)), "keep": 30, "hub": True, "passphrase": ""}
+    c = {"enabled": False, "dest": "", "time": "03:30", "days": list(range(7)), "keep": 30, "hub": True, "dosare": True, "passphrase": ""}
     c.update(CONFIG.get("safecopy", {}))
     return c
 
@@ -81,7 +86,7 @@ def save_cfg(d: dict) -> None:
     if not pw:
         raise SafeError("Alege o parolă pentru copii: fără ea, copiile nu pot fi criptate.")
     c.update(enabled=bool(d.get("enabled", c["enabled"])), dest=str(_dest(str(d.get("dest", c["dest"])))), time=at, days=days,
-             keep=max(1, min(int(d.get("keep", c["keep"])), 365)), hub=bool(d.get("hub", c["hub"])), passphrase=pw,
+             keep=max(1, min(int(d.get("keep", c["keep"])), 365)), hub=bool(d.get("hub", c["hub"])), dosare=bool(d.get("dosare", c["dosare"])), passphrase=pw,
              changed=datetime.now().isoformat(timespec="seconds"))
     CONFIG["safecopy"] = c
     save_config(CONFIG)
@@ -195,7 +200,34 @@ def _read_db(p: Path) -> bytes:
         tmp.unlink(missing_ok=True)
 
 
-def collect(with_hub: bool) -> tuple[dict, dict]:
+def _dosare_skip(rel: Path) -> bool:
+    # copiile zilnice din data\\copii sunt deja în baza de date (toate versiunile); public.json îl rescrie panoul
+    return _hub_skip(rel) or rel.parts[0] == "copii" or rel.name in ("public.json", "crash.log")
+
+
+def _collect_dosare(out: dict, man: dict) -> int:
+    from .dosare import APP
+    d = APP.find_dir()
+    if not d:
+        return 0
+    data, total = Path(d) / "data", 0
+    conf, users = _load(data / "config.json"), _load(data / "users.json")
+    _open_secrets(conf, users, DOSARE_SECRETS, "eSurvey Dosare", DOSARE_ENTROPY)
+    for p in sorted(data.rglob("*")):
+        rel = p.relative_to(data)
+        if not p.is_file() or p.is_symlink() or _dosare_skip(rel) or rel.name in ("config.json", "users.json"):
+            continue
+        try:
+            out[f"dosare/{rel.as_posix()}"] = b = _read_db(p) if rel.suffix == ".db" else p.read_bytes()
+        except FileNotFoundError:
+            continue
+        total += len(b)
+    out["dosare/config.json"], out["dosare/users.json"] = _dump(conf), _dump(users)
+    man.update(dosare_version=APP.version_on_disk(d), dosare_accounts=sorted(users))
+    return total
+
+
+def collect(with_hub: bool, with_dosare: bool = False) -> tuple[dict, dict]:
     """(manifest, {cale în arhivă: conținut}) — secretele sunt în clar, deci rezultatul rămâne doar în memorie."""
     from . import hub, updater
     out, total = {}, 0
@@ -208,7 +240,8 @@ def collect(with_hub: bool) -> tuple[dict, dict]:
         if p.is_file() and (p.name in PANEL_FILES or PANEL_RE.fullmatch(p.name)):
             out[f"panou/{p.name}"] = p.read_bytes()
     man = {"format": 1, "created": datetime.now().isoformat(timespec="seconds"), "panel_version": updater.current_version(),
-           "accounts": sorted(users), "hub_version": "", "hub_accounts": [], "hub_chats": 0, "hub_docs": 0, "note": ""}
+           "accounts": sorted(users), "hub_version": "", "hub_accounts": [], "hub_chats": 0, "hub_docs": 0, "note": "",
+           "dosare_version": "", "dosare_accounts": []}
     d = hub.find_dir() if with_hub else None
     if d:
         data = Path(d) / "data"
@@ -247,6 +280,10 @@ def collect(with_hub: bool) -> tuple[dict, dict]:
         out["hub/config.json"], out["hub/users.json"] = _dump(hconf), _dump(husers)
         man.update(hub_version=(Path(d) / "VERSION").read_text(encoding="utf-8").strip(), hub_accounts=sorted(husers),
                    hub_chats=sum(1 for k in out if k.startswith("hub/chats/") and k.endswith(".json")))
+    if with_dosare:
+        total += _collect_dosare(out, man)
+        if total > MAX_BYTES:
+            raise SafeError("Datele depășesc 2 GB; copia setărilor nu e potrivită pentru atât.")
     return man, out
 
 
@@ -293,7 +330,7 @@ def _create(trigger: str) -> dict:
             raise SafeError("Nu este setată parola copiilor (sau nu mai poate fi decriptată). Scrie-o din nou.")
         dest = _dest(c["dest"])
         dest.mkdir(parents=True, exist_ok=True)
-        man, items = collect(c["hub"])
+        man, items = collect(c["hub"], c["dosare"])
         target = dest / f"setari_{datetime.now():%Y-%m-%d_%H%M%S}.smsafe"
         tmp = target.with_suffix(".partial")
         with open(tmp, "wb") as f:
@@ -307,7 +344,8 @@ def _create(trigger: str) -> dict:
         os.replace(tmp, target)
         for old in archives()[c["keep"]:]:
             (dest / old["name"]).unlink(missing_ok=True)
-        entry.update(status="ok", file=target.name, size=target.stat().st_size, files=len(items), hub=bool(man["hub_version"]), note=man["note"])
+        entry.update(status="ok", file=target.name, size=target.stat().st_size, files=len(items), hub=bool(man["hub_version"]),
+                     dosare=bool(man["dosare_version"]), note=man["note"])
     except Exception as e:  # noqa: BLE001 — orice motiv trebuie să ajungă în istoric și în alertă
         entry["error"] = str(e) or type(e).__name__
         if tmp:
@@ -347,8 +385,10 @@ def _read_archive(name: str, passphrase: str) -> tuple[dict, dict]:
 
 def inspect(name: str, passphrase: str = "") -> dict:
     from . import hub
+    from .dosare import APP
     man, items = _read_archive(name, passphrase)
-    return {**man, "files": len(items), "hub_installed": bool(hub.find_dir()), "has_hub": bool(man.get("hub_version"))}
+    return {**man, "files": len(items), "hub_installed": bool(hub.find_dir()), "has_hub": bool(man.get("hub_version")),
+            "dosare_installed": bool(APP.find_dir()), "has_dosare": bool(man.get("dosare_version"))}
 
 
 def _safe_rel(name: str) -> bool:
@@ -455,11 +495,52 @@ def _restore_hub(items: dict, d: str):
         hub._watch["paused"] = False
 
 
-def restore(name: str, passphrase: str, panel: bool, with_hub: bool) -> dict:
-    """Restaurează ce s-a cerut. Întoarce {panel, hub}; după panou, ruta repornește procesul."""
+def _restore_dosare(items: dict, d: str):
+    from .dosare import APP
+    data = Path(d) / "data"
+    new = {n[7:]: b for n, b in items.items() if n.startswith("dosare/")}
+    if not all(_safe_rel(n) for n in new) or "config.json" not in new or "users.json" not in new or "dosare.db" not in new:
+        raise SafeError("Datele eSurvey Dosare din copie nu sunt valide.")
+    APP._watch["paused"] = True           # supraveghetorul nu trebuie să o repornească între timp
+    try:
+        if IS_WINDOWS:
+            APP.run_task("Stop")
+        try:
+            try:
+                APP.wait_stopped()
+            except Exception as e:  # noqa: BLE001
+                raise SafeError(str(e))
+            _set_aside([data / n for n in new], data)
+            conf = _merge(json.loads(new.pop("config.json")), _load(data / "config.json"), KEEP_DOSARE)
+            users = json.loads(new.pop("users.json"))
+            for p in DOSARE_SECRETS:
+                secretbox._walk(conf, p, lambda v: secretbox.protect(v, DOSARE_ENTROPY))
+            for u in users.values():
+                if isinstance(u, dict) and u.get("totp"):
+                    u["totp"] = secretbox.protect(u["totp"], DOSARE_ENTROPY)
+            if "audit.log" in new:
+                new["audit_din_copie.log"] = new.pop("audit.log")
+            for n, b in new.items():
+                if n.endswith(".db"):
+                    for s in _DB_SIDE:
+                        (data / (n + s)).unlink(missing_ok=True)
+                _write(data / n, b)
+            _write(data / "users.json", _dump(users))
+            _write(data / "config.json", _dump(conf))
+        finally:
+            if IS_WINDOWS:
+                APP.run_task("Start")
+            APP.sync()                    # accesul din internet rămâne cel de acum, nu cel din copie
+    finally:
+        APP._watch["paused"] = False
+
+
+def restore(name: str, passphrase: str, panel: bool, with_hub: bool, with_dosare: bool = False) -> dict:
+    """Restaurează ce s-a cerut. Întoarce {panel, hub, dosare}; după panou, ruta repornește procesul."""
     from . import hub
-    if not panel and not with_hub:
-        raise SafeError("Alege ce restaurezi: setările panoului, datele Hub-ului sau ambele.")
+    from .dosare import APP
+    if not panel and not with_hub and not with_dosare:
+        raise SafeError("Alege ce restaurezi: setările panoului, datele Hub-ului, ale eSurvey Dosare sau mai multe.")
     _begin("restaurare")
     try:
         man, items = _read_archive(name, passphrase)
@@ -472,10 +553,22 @@ def restore(name: str, passphrase: str, panel: bool, with_hub: bool) -> dict:
                 raise SafeError("eSurvey AI Hub nu e instalat. Instalează-l din AI → eSurvey AI Hub, apoi restaurează-i datele.")
             if hub.busy():
                 raise SafeError("eSurvey AI Hub se instalează sau se actualizează acum; încearcă după ce termină.")
+        dd = None
+        if with_dosare:
+            if not man.get("dosare_version"):
+                raise SafeError("Copia nu conține datele eSurvey Dosare.")
+            dd = APP.find_dir()
+            if not dd:
+                raise SafeError("eSurvey Dosare nu e instalat. Instalează-l din Aplicații → eSurvey Dosare, apoi restaurează-i datele.")
+            if APP.busy():
+                raise SafeError("eSurvey Dosare se instalează sau se actualizează acum; încearcă după ce termină.")
+        if with_hub:
             _restore_hub(items, d)
+        if with_dosare:
+            _restore_dosare(items, dd)
         if panel:
             _restore_panel(items)
-        return {"panel": panel, "hub": with_hub}
+        return {"panel": panel, "hub": with_hub, "dosare": with_dosare}
     finally:
         _end()
 

@@ -1,5 +1,12 @@
 # Noutăți Server Manager
 
+## 1.47.0 — eSurvey Dosare
+- Aplicații → **eSurvey Dosare**: tracker-ul dosarelor OCPI (cu programările, evidența lucrărilor, numerele CP și RGI-ul) devine aplicație pe server, pe portul 8700, cu conturi proprii. Se instalează și se actualizează dintr-un buton, din repository-ul krizzatul/ESRV-DOSARE.
+- Accesul din internet se pornește din fereastra aplicației, ca la AI Hub: un nume al ei (ex. ocpi.esurvey.ro) pe portul public al panoului, cu certificat Let's Encrypt, parolă și cod 2FA. Nu se deschide niciun port nou în router.
+- Panoul o repornește dacă se oprește și trimite alertă dacă nu răspunde de peste 5 minute (Setări → Notificări). Certificatul ei intră în alerta de expirare.
+- Copia setărilor include datele eSurvey Dosare (toate versiunile dosarelor), cu restaurare separată. Dosarul aplicației e protejat în Fișiere și nu intră în backup-urile de dosare.
+- Pentru numele publice se verifică acum și ce folosesc celelalte aplicații: panoul, AI Hub-ul și eSurvey Dosare nu pot avea același nume.
+
 ## 1.46.0 — eSurvey AI Hub din internet
 - AI → eSurvey AI Hub → „Acces din internet”: Hub-ul primește un nume al lui (ex. ai.esurvey.ro), pe portul public al panoului, cu certificat Let's Encrypt. Nu se deschide niciun port nou în router.
 - Din internet, Hub-ul cere mereu parolă și cod 2FA. Adresa din birou rămâne neschimbată.
