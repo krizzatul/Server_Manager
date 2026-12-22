@@ -162,3 +162,44 @@ def test_dpapi_real_cu_entropia_hubului():
     v = secretbox.protect("TOKENHUB", safecopy.HUB_ENTROPY)
     assert v.startswith("dpapi:") and secretbox.reveal(v, safecopy.HUB_ENTROPY) == "TOKENHUB"
     assert secretbox.reveal(v) == ""
+
+
+def _baza(lume, n):
+    import sqlite3
+    con = sqlite3.connect(lume["hub"] / "documente.db")
+    con.execute("CREATE TABLE IF NOT EXISTS t (x)")
+    con.execute("DELETE FROM t")
+    con.execute("INSERT INTO t VALUES (?)", (n,))
+    con.commit()
+    return con
+
+
+def test_documentele_hubului(lume):
+    con = _baza(lume, 1)
+    (lume["hub"] / "documente" / "_primire").mkdir(parents=True)
+    (lume["hub"] / "documente" / "_primire" / "x").write_text("pe jumătate", encoding="utf-8")
+    (lume["hub"] / "documente" / "a.pdf").write_text("pdf", encoding="utf-8")
+    con.execute("INSERT INTO t VALUES (99)")            # scriere neterminată în timpul copiei: nu intră
+    f = _one(lume)
+    con.rollback()
+    con.close()
+    items = safecopy._unpack(f.read_bytes(), PW)[1]
+    assert "hub/documente/a.pdf" in items and not any("_primire" in n or "-journal" in n for n in items)
+    _baza(lume, 2).close()
+    (lume["hub"] / "documente.db-journal").write_text("vechi", encoding="utf-8")
+    safecopy.restore(f.name, PW, False, True)
+    assert not (lume["hub"] / "documente.db-journal").exists()
+    import sqlite3
+    con = sqlite3.connect(lume["hub"] / "documente.db")
+    assert con.execute("SELECT x FROM t").fetchall() == [(1,)]
+    con.close()
+    assert not list(lume["data"].glob("copie_*"))
+
+
+def test_documente_prea_mari(lume, monkeypatch):
+    _baza(lume, 1).close()
+    monkeypatch.setattr(safecopy, "MAX_DOCS", 10)
+    r = safecopy.run()
+    assert r["status"] == "ok" and "fără documentele" in r["note"]
+    items = safecopy._unpack((lume["dest"] / r["file"]).read_bytes(), PW)[1]
+    assert "hub/documente.db" not in items and "hub/chats/ana/1.json" in items

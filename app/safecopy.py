@@ -26,7 +26,8 @@ HISTORY_FILE = DATA_DIR / "safecopy_history.json"
 MAGIC = b"SMSAFE1\n"
 NAME_RE = re.compile(r"setari_\d{4}-\d\d-\d\d_\d{6}\.smsafe")
 MIN_PASS = 12
-MAX_BYTES = 1024 ** 3                     # datele sunt ținute în memorie; peste 1 GB refuzăm clar, nu blocăm serverul
+MAX_BYTES = 2 * 1024 ** 3 - 2 ** 20       # datele sunt ținute în memorie, iar AES-GCM primește cel mult 2 GB deodată
+MAX_DOCS = 1024 ** 3                      # documentele AI Hub peste 1 GB rămân în afara copiei (cu mențiune)
 HUB_ENTROPY = b"eSurveyAIHub/secrets/v1"
 HUB_SECRETS = [("update", "token")]
 # fișierele panoului care intră în copie, pe lângă config.json și users.json (restul se refac singure)
@@ -163,8 +164,35 @@ def _dump(d) -> bytes:
     return json.dumps(d, ensure_ascii=False, indent=2).encode()
 
 
+# fișierele de lucru ale bazei SQLite: într-o copie ar strica baza la restaurare
+_DB_SIDE = ("-journal", "-wal", "-shm")
+
+
 def _hub_skip(rel: Path) -> bool:
-    return (rel.suffix in (".log", ".tmp") and rel.name != "audit.log") or rel.parts[0] == "inainte_de_restaurare"
+    return (rel.suffix in (".log", ".tmp") and rel.name != "audit.log") or rel.parts[0] == "inainte_de_restaurare" \
+        or rel.name.endswith(_DB_SIDE) or rel.parts[:2] == ("documente", "_primire")
+
+
+def _is_docs(rel: Path) -> bool:
+    return rel.parts[0] == "documente" or rel.name == "documente.db"
+
+
+def _read_db(p: Path) -> bytes:
+    """Copie coerentă a unei baze SQLite folosite chiar acum de Hub (o citire simplă ar putea prinde o scriere la jumătate)."""
+    import sqlite3
+    tmp = DATA_DIR / f"copie_{secrets.token_hex(4)}.tmp"
+    try:
+        src, dst = sqlite3.connect(p, timeout=60), sqlite3.connect(tmp)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+            src.close()
+        return tmp.read_bytes()
+    except sqlite3.Error as e:
+        raise SafeError(f"Nu pot copia baza {p.name} a Hub-ului: {e}")
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def collect(with_hub: bool) -> tuple[dict, dict]:
@@ -180,23 +208,36 @@ def collect(with_hub: bool) -> tuple[dict, dict]:
         if p.is_file() and (p.name in PANEL_FILES or PANEL_RE.fullmatch(p.name)):
             out[f"panou/{p.name}"] = p.read_bytes()
     man = {"format": 1, "created": datetime.now().isoformat(timespec="seconds"), "panel_version": updater.current_version(),
-           "accounts": sorted(users), "hub_version": "", "hub_accounts": [], "hub_chats": 0}
+           "accounts": sorted(users), "hub_version": "", "hub_accounts": [], "hub_chats": 0, "hub_docs": 0, "note": ""}
     d = hub.find_dir() if with_hub else None
     if d:
         data = Path(d) / "data"
         hconf, husers = _load(data / "config.json"), _load(data / "users.json")
         _open_secrets(hconf, husers, HUB_SECRETS, "AI Hub", HUB_ENTROPY)
-        for p in sorted(data.rglob("*")):
-            rel = p.relative_to(data)
-            if not p.is_file() or p.is_symlink() or _hub_skip(rel):
-                continue
-            total += p.stat().st_size
-            if total > MAX_BYTES:
-                raise SafeError("Datele eSurvey AI Hub depășesc 1 GB; copia setărilor nu e potrivită pentru atât.")
+        found = [(p, p.relative_to(data)) for p in sorted(data.rglob("*")) if p.is_file() and not p.is_symlink()]
+        found = [(p, rel) for p, rel in found if not _hub_skip(rel)]
+        size = 0
+        for p, rel in found:
             try:
-                out[f"hub/{rel.as_posix()}"] = p.read_bytes()
+                size += p.stat().st_size if _is_docs(rel) else 0
             except FileNotFoundError:
-                continue                  # conversație ștearsă chiar acum
+                pass
+        # documentele prea mari nu opresc copia conturilor și a conversațiilor; lipsa lor apare lângă copie
+        with_docs = size <= MAX_DOCS
+        man["hub_docs"] = size if with_docs else 0
+        if not with_docs:
+            man["note"] = f"fără documentele din AI Hub ({size / 1024 ** 3:.1f} GB, peste limita de {MAX_DOCS // 1024 ** 3} GB)"
+        # baza înaintea fișierelor: un document încărcat între timp e cel mult un fișier în plus, nu unul lipsă
+        for p, rel in sorted(found, key=lambda x: x[1].suffix != ".db"):
+            if _is_docs(rel) and not with_docs:
+                continue
+            try:
+                out[f"hub/{rel.as_posix()}"] = b = _read_db(p) if rel.suffix == ".db" else p.read_bytes()
+            except FileNotFoundError:
+                continue                  # șters chiar acum
+            total += len(b)
+            if total > MAX_BYTES:
+                raise SafeError("Datele eSurvey AI Hub depășesc 2 GB; copia setărilor nu e potrivită pentru atât.")
         out["hub/config.json"], out["hub/users.json"] = _dump(hconf), _dump(husers)
         man.update(hub_version=(Path(d) / "VERSION").read_text(encoding="utf-8").strip(), hub_accounts=sorted(husers),
                    hub_chats=sum(1 for k in out if k.startswith("hub/chats/") and k.endswith(".json")))
@@ -260,7 +301,7 @@ def _create(trigger: str) -> dict:
         os.replace(tmp, target)
         for old in archives()[c["keep"]:]:
             (dest / old["name"]).unlink(missing_ok=True)
-        entry.update(status="ok", file=target.name, size=target.stat().st_size, files=len(items), hub=bool(man["hub_version"]))
+        entry.update(status="ok", file=target.name, size=target.stat().st_size, files=len(items), hub=bool(man["hub_version"]), note=man["note"])
     except Exception as e:  # noqa: BLE001 — orice motiv trebuie să ajungă în istoric și în alertă
         entry["error"] = str(e) or type(e).__name__
         if tmp:
@@ -390,6 +431,9 @@ def _restore_hub(items: dict, d: str):
             if "audit.log" in new:
                 new["audit_din_copie.log"] = new.pop("audit.log")
             for n, b in new.items():
+                if n.endswith(".db"):          # un jurnal rămas de la baza veche ar strica-o pe cea restaurată
+                    for s in _DB_SIDE:
+                        (data / (n + s)).unlink(missing_ok=True)
                 _write(data / n, b)
             _write(data / "users.json", _dump(users))
             _write(data / "config.json", _dump(conf))

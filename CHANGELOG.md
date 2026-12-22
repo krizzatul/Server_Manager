@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.44.2
+- Copia setărilor include și documentele din eSurvey AI Hub 0.3.0 (până la 1 GB). Baza lor e copiată corect chiar dacă Hub-ul lucrează. Peste 1 GB, copia se face fără documente și arată asta în istoric.
+
 ## 1.44.1
 - AI → Ollama: buton „Verifică actualizarea”. Arată dacă există o versiune mai nouă pe GitHub, din ce dată e, cât se descarcă și un link spre noutăți. Butonul de actualizare spune acum exact la ce versiune treci.
 
