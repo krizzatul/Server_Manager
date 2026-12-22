@@ -42,19 +42,19 @@ def test_backup_esuat_apoi_reusit(tmp_path, monkeypatch, trimise):
     monkeypatch.setattr(safecopy, "HISTORY_FILE", tmp_path / "s.json")
     acum = datetime.now().isoformat(timespec="seconds")
     st = {"active": {}}
-    hist.write_text(json.dumps([{"job": "j1", "error": "disc plin"}]))
+    hist.write_text(json.dumps([{"job": "j1", "error": "disc plin"}]), encoding="utf-8")
     for status in ("error", "error", "ok"):
-        jobs.write_text(json.dumps([_job(last_run=acum, last_status=status)]))
+        jobs.write_text(json.dumps([_job(last_run=acum, last_status=status)]), encoding="utf-8")
         A.backups(st, alerts._cond)
     assert [t for _, t in trimise][0] == "Backup-ul „Lucrari” a eșuat" and len(trimise) == 2
-    (tmp_path / "s.json").write_text(json.dumps([{"time": acum, "status": "error", "error": "x"}]))
-    (tmp_path / "d.json").write_text(json.dumps([{"time": acum, "status": "error", "results": []}]))
+    (tmp_path / "s.json").write_text(json.dumps([{"time": acum, "status": "error", "error": "x"}]), encoding="utf-8")
+    (tmp_path / "d.json").write_text(json.dumps([{"time": acum, "status": "error", "results": []}]), encoding="utf-8")
     A.backups(st, alerts._cond)
     assert [t for _, t in trimise][2:] == ["Backup-ul bazelor de date a eșuat", "Backup-ul setărilor a eșuat"]
     # lucrarea ștearsă nu lasă o alertă agățată
-    jobs.write_text(json.dumps([_job(last_run=acum, last_status="error")]))
+    jobs.write_text(json.dumps([_job(last_run=acum, last_status="error")]), encoding="utf-8")
     A.backups(st, alerts._cond)
-    jobs.write_text("[]")
+    jobs.write_text("[]", encoding="utf-8")
     A.backups(st, alerts._cond)
     assert "backup:j1" not in st["active"]
 
@@ -77,7 +77,7 @@ def test_hub_oprit(monkeypatch, trimise):
 
 
 def test_ollama_pe_procesor(monkeypatch, trimise, tmp_path):
-    (tmp_path / "o.exe").write_text("")
+    (tmp_path / "o.exe").write_text("", encoding="utf-8")
     monkeypatch.setattr(A, "IS_WINDOWS", True)
     monkeypatch.setattr(ai, "_exe", lambda: tmp_path / "o.exe")
     monkeypatch.setattr(ai, "running", lambda: True)
@@ -140,9 +140,9 @@ def test_ip_nou_nu_se_pierde(tmp_path, monkeypatch, trimise):
     """Bucla de alerte își salvează starea fără să șteargă IP-urile adăugate între timp la autentificare."""
     monkeypatch.setattr(alerts, "STATE_FILE", tmp_path / "s.json")
     st = {"active": {}, "seen_ips": {"igm": ["1.1.1.1"]}}
-    (tmp_path / "s.json").write_text(json.dumps(st))
+    (tmp_path / "s.json").write_text(json.dumps(st), encoding="utf-8")
     alerts.on_login("igm", "2.2.2.2")
     alerts._save_state(st)
     alerts.on_login("igm", "2.2.2.2")
     assert [e for e, _ in trimise] == ["login_new_ip", "login"]
-    assert json.loads((tmp_path / "s.json").read_text())["seen_ips"]["igm"] == ["1.1.1.1", "2.2.2.2"]
+    assert json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["seen_ips"]["igm"] == ["1.1.1.1", "2.2.2.2"]
