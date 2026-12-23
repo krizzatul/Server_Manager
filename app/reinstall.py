@@ -150,12 +150,11 @@ def write_kit(dest: Path, inv: dict) -> Path:
 
 
 # ============================================================ după restaurare
-def restored(old: dict, conf: dict, created: str):
+def restored(old: dict, conf: dict, created: str, fresh: bool = False):
     """Chemată după ce setările panoului au fost puse la loc: reține ce era pe Windows-ul vechi și nu se reface singur."""
-    here = machine_id()
-    if old and old.get("machine") and old["machine"] == here:
+    if not fresh and old.get("machine") and old["machine"] == machine_id():
         return                                                  # același Windows: o simplă revenire la o copie
-    if not old.get("machine") and CONFIG.get("public", {}).get("active"):
+    if not fresh and not old.get("machine") and CONFIG.get("public", {}).get("active"):
         return
     pub = conf.get("public") if isinstance(conf.get("public"), dict) else {}
     CONFIG["reinstall"] = {"time": datetime.now().isoformat(timespec="seconds"), "from": created,

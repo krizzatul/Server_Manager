@@ -393,7 +393,7 @@ def _merge(new: dict, current: dict, keep: list) -> dict:
     return out
 
 
-def _restore_panel(items: dict, created: str = ""):
+def _restore_panel(items: dict, created: str = "", fresh: bool = False):
     conf, users = json.loads(items["panou/config.json"]), json.loads(items["panou/users.json"])
     if not isinstance(conf, dict) or not isinstance(users, dict) or not users:
         raise SafeError("Copia nu conține niciun cont al panoului.")
@@ -413,7 +413,7 @@ def _restore_panel(items: dict, created: str = ""):
     CONFIG.pop("reinstall", None)         # lista de pași a unei reinstalări mai vechi, prinsă în copie
     save_config(CONFIG)
     from . import reinstall
-    reinstall.restored(json.loads(items.get("windows.json", b"{}")), conf, created)
+    reinstall.restored(json.loads(items.get("windows.json", b"{}")), conf, created, fresh)
     _restore_site(items)
 
 
@@ -618,7 +618,7 @@ def restore_file(path: Path, passphrase: str) -> dict:
         man, items = _unpack(path.read_bytes(), passphrase)
     except OSError as e:
         raise SafeError(f"Nu pot citi copia: {e}") from None
-    _restore_panel(items, str(man.get("created") or ""))
+    _restore_panel(items, str(man.get("created") or ""), fresh=True)
     return man
 
 
