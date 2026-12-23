@@ -424,7 +424,7 @@ def _run(d: Path, user: str, games: bool):
             step("Protejez dosarele… poate dura câteva minute", protect, d, cfg)
             say("✔ Dosarele managerului și ale serverelor: scriere doar pentru administratori")
         step("Reguli de firewall…", firewall, cfg, games, c["panel_rule"])
-        say(f"✔ Firewall: portul {c['panel_port']} al panoului ARK" + ("" if c["panel_rule"] else ", doar din rețeaua locală") + (f"; porturile de joc ale celor {len(servers(cfg))} servere" if games else ""))
+        say(f"✔ Firewall: portul {c['panel_port']} al panoului ARK" + ("" if c["panel_rule"] else ", doar din rețeaua locală") + (f"; porturile de joc ({len(servers(cfg))})" if games else ""))
         ndir, nver = node()
         if not ndir:
             raise SetupError("Node.js nu răspunde după instalare.")
