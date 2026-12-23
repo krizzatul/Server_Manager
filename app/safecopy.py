@@ -1,4 +1,5 @@
-"""Copia de siguranță a setărilor panoului, criptată cu o parolă aleasă de utilizator.
+"""Copia de siguranță a panoului, criptată cu o parolă aleasă de utilizator: setări, conturi, site-ul firmei, un inventar
+al Windows-ului și ARK Manager (programul și setările; lumile au backup-ul lor). Lângă ea se scrie kitul de reinstalare.
 
 eSurvey AI Hub (de la 0.11.0) și eSurvey Dosare (de la 1.3.0) își fac singure copiile; starea lor: appbackup.py. Datele lor din
 copiile vechi ale panoului se pot restaura în continuare de aici.
@@ -36,6 +37,10 @@ HUB_SECRETS = [("update", "token")]
 PANEL_FILES = ["backup_jobs.json", "backup_history.json", "db_backup_history.json", "oferte.json", "autoblock.json",
                "attacks.json", "traffic_daily.json", "audit.log", "alerts_history.json", "memtest_history.json",
                "speedtest.json"]
+# ARK Manager nu are copie proprie pentru conturi și setări; din dosarul lui se iau doar acestea (nu serverele de joc)
+ARK_DIRS, ARK_FILES = ("src", "public", "data"), ("package.json", "package-lock.json", "README.md", "version.txt", "service.bat", "start.bat", "start-as-admin.bat")
+ARK_SKIP = ("logs", "updates", "root", "inainte_de_restaurare")            # din data\\: jurnale, versiuni descărcate, jocul
+MAX_PART = 200 * 1024 ** 2                                                # site-ul, respectiv ARK Manager
 PANEL_RE = re.compile(r"wallpaper\.[a-z0-9]{2,5}")
 # ce rămâne de pe serverul actual la restaurare: altfel panoul ar putea porni la o adresă la care nu mai ajungi
 KEEP_PANEL = ["host", "port", "tls", "cert_file", "key_file", "secure_cookies", "public", "acl_version"]
@@ -181,6 +186,57 @@ def _is_docs(rel: Path) -> bool:
     return rel.parts[0] == "documente" or rel.parts[0].startswith("documente.db")
 
 
+def _collect_dir(out: dict, key: str, files: list, base: Path) -> str:
+    """Adaugă fișierele sub key/. Întoarce o observație dacă sunt prea mari; un fișier șters între timp se sare."""
+    got, total = {}, 0
+    for p in files:
+        try:
+            total += p.stat().st_size
+            if total > MAX_PART:
+                return f"{base} depășește {MAX_PART // 1024 ** 2} MB și nu a fost inclus"
+            got[f"{key}/{p.relative_to(base).as_posix()}"] = p.read_bytes()
+        except FileNotFoundError:
+            continue
+    out.update(got)
+    return ""
+
+
+def _ark_files(d: Path) -> list:
+    out = [d / f for f in ARK_FILES if (d / f).is_file()]
+    for top in ARK_DIRS:
+        for p in sorted((d / top).rglob("*")):
+            rel = p.relative_to(d / top)
+            if p.is_file() and not p.is_symlink() and p.suffix != ".tmp" and not (top == "data" and rel.parts[0] in ARK_SKIP):
+                out.append(p)
+    return out
+
+
+def _collect_rest(out: dict, man: dict):
+    """Site-ul, ARK Manager și inventarul Windows. O problemă aici se vede ca observație, nu oprește copia panoului."""
+    from . import ark, reinstall, website
+    notes = []
+    root = website.root_dir()
+    if (root / "index.html").is_file():
+        notes.append(_collect_dir(out, "site", [p for p in sorted(root.rglob("*")) if p.is_file() and not p.is_symlink()], root))
+        man["site"] = "site/index.html" in out
+    try:
+        d = ark.find_dir()
+        if d and (Path(d) / "data" / "config.json").is_file():
+            conf = _load(Path(d) / "data" / "config.json")          # stricat? atunci nu se salvează peste cele bune, în tăcere
+            notes.append(_collect_dir(out, "ark", _ark_files(Path(d)), Path(d)))
+            man.update(ark="ark/data/config.json" in out, ark_dir=d, ark_servers=len(conf.get("servers") or []))
+    except (SafeError, OSError) as e:
+        notes.append(f"ARK Manager nu a fost inclus: {e}")
+    try:
+        inv = reinstall.inventory()
+    except Exception as e:  # noqa: BLE001
+        inv = {}
+        notes.append(f"fără inventarul Windows: {str(e)[:150]}")
+    if inv:
+        out["windows.json"] = _dump(inv)
+    man["note"] = "; ".join(n for n in notes if n)
+
+
 def collect() -> tuple[dict, dict]:
     """(manifest, {cale în arhivă: conținut}) — secretele sunt în clar, deci rezultatul rămâne doar în memorie."""
     from . import updater
@@ -194,7 +250,8 @@ def collect() -> tuple[dict, dict]:
         if p.is_file() and (p.name in PANEL_FILES or PANEL_RE.fullmatch(p.name)):
             out[f"panou/{p.name}"] = p.read_bytes()
     man = {"format": 1, "created": datetime.now().isoformat(timespec="seconds"), "panel_version": updater.current_version(),
-           "accounts": sorted(users)}
+           "accounts": sorted(users), "note": "", "site": False, "ark": False, "ark_dir": "", "ark_servers": 0}
+    _collect_rest(out, man)
     return man, out
 
 
@@ -255,7 +312,12 @@ def _create(trigger: str) -> dict:
         os.replace(tmp, target)
         for old in archives()[c["keep"]:]:
             (dest / old["name"]).unlink(missing_ok=True)
-        entry.update(status="ok", file=target.name, size=target.stat().st_size, files=len(items))
+        entry.update(status="ok", file=target.name, size=target.stat().st_size, files=len(items), note=man["note"], site=man["site"], ark=man["ark"])
+        try:
+            from . import reinstall
+            reinstall.write_kit(dest, json.loads(items.get("windows.json", b"{}")))
+        except Exception as e:  # noqa: BLE001 — copia e bună și fără kit
+            entry["note"] = "; ".join(x for x in (entry["note"], f"kitul de reinstalare nu a fost scris: {str(e)[:200]}") if x)
     except Exception as e:  # noqa: BLE001 — orice motiv trebuie să ajungă în istoric și în alertă
         entry["error"] = str(e) or type(e).__name__
         if tmp:
@@ -298,7 +360,8 @@ def inspect(name: str, passphrase: str = "") -> dict:
     from .dosare import APP
     man, items = _read_archive(name, passphrase)
     return {**man, "files": len(items), "hub_installed": bool(hub.find_dir()), "has_hub": bool(man.get("hub_version")),
-            "dosare_installed": bool(APP.find_dir()), "has_dosare": bool(man.get("dosare_version"))}
+            "dosare_installed": bool(APP.find_dir()), "has_dosare": bool(man.get("dosare_version")), "has_site": bool(man.get("site")), "has_ark": bool(man.get("ark")),
+            "windows": json.loads(items.get("windows.json", b"{}"))}
 
 
 def _safe_rel(name: str) -> bool:
@@ -330,7 +393,7 @@ def _merge(new: dict, current: dict, keep: list) -> dict:
     return out
 
 
-def _restore_panel(items: dict):
+def _restore_panel(items: dict, created: str = ""):
     conf, users = json.loads(items["panou/config.json"]), json.loads(items["panou/users.json"])
     if not isinstance(conf, dict) or not isinstance(users, dict) or not users:
         raise SafeError("Copia nu conține niciun cont al panoului.")
@@ -347,7 +410,60 @@ def _restore_panel(items: dict):
     for k in [k for k in CONFIG if k not in new]:
         CONFIG.pop(k, None)
     CONFIG.update(new)
+    CONFIG.pop("reinstall", None)         # lista de pași a unei reinstalări mai vechi, prinsă în copie
     save_config(CONFIG)
+    from . import reinstall
+    reinstall.restored(json.loads(items.get("windows.json", b"{}")), conf, created)
+    _restore_site(items)
+
+
+def _restore_site(items: dict):
+    from . import website
+    new = {n[5:]: b for n, b in items.items() if n.startswith("site/")}
+    if "index.html" not in new or not all(_safe_rel(n) for n in new):
+        return
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for n, b in new.items():
+            z.writestr(n, b)
+    root = website.root_dir()
+    root.parent.mkdir(parents=True, exist_ok=True)
+    website._snapshot("inainte-de-restaurare")
+    website._extract_to_root(buf.getvalue())
+
+
+def ark_running() -> bool:
+    from . import ark, arksetup
+    d = ark.find_dir()
+    try:
+        port = json.loads((Path(d) / "data" / "config.json").read_text(encoding="utf-8-sig"))["panel"]["port"] if d else 0
+    except (OSError, ValueError, KeyError, TypeError):
+        port = 0
+    return bool(port) and arksetup.listening(arksetup._port(port, 8080))
+
+
+def _restore_ark(items: dict, d: Path):
+    """Pune la loc managerul ARK în dosarul în care era. Programul se scrie doar dacă lipsește; datele, întotdeauna."""
+    from . import ark
+    new = {n[4:]: b for n, b in items.items() if n.startswith("ark/")}
+    if "data/config.json" not in new or not all(_safe_rel(n) for n in new):
+        raise SafeError("Datele ARK Manager din copie nu sunt valide.")
+    data = d / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    if IS_WINDOWS:                        # înainte de a scrie: configurația are parole și chei necriptate
+        from .hardening import ADMINS, SYSTEM, _icacls
+        _icacls(str(data), "/inheritance:r", "/grant:r", f"{SYSTEM}:(OI)(CI)F", f"{ADMINS}:(OI)(CI)F", "/Q")
+    mine = {n[5:]: b for n, b in new.items() if n.startswith("data/")}
+    _set_aside([data / n for n in mine], data)
+    if not ark._valid(d):
+        for n, b in new.items():
+            if not n.startswith("data/"):
+                _write(d / n, b)
+    for n, b in mine.items():
+        _write(data / n, b)
+    CONFIG["ark"] = {**CONFIG.get("ark", {}), "dir": str(d)}
+    save_config(CONFIG)
+    ark.forget()
 
 
 def _hub_task(verb: str):
@@ -445,11 +561,11 @@ def _restore_dosare(items: dict, d: str):
         APP._watch["paused"] = False
 
 
-def restore(name: str, passphrase: str, panel: bool, with_hub: bool, with_dosare: bool = False) -> dict:
-    """Restaurează ce s-a cerut. Întoarce {panel, hub, dosare}; după panou, ruta repornește procesul."""
+def restore(name: str, passphrase: str, panel: bool, with_hub: bool, with_dosare: bool = False, with_ark: bool = False) -> dict:
+    """Restaurează ce s-a cerut. Întoarce {panel, hub, dosare, ark}; după panou, ruta repornește procesul."""
     from . import appbackup, hub
     from .dosare import APP
-    if not panel and not with_hub and not with_dosare:
+    if not (panel or with_hub or with_dosare or with_ark):
         raise SafeError("Alege ce restaurezi: setările panoului, datele Hub-ului, ale eSurvey Dosare sau mai multe.")
     _begin("restaurare")
     try:
@@ -476,15 +592,34 @@ def restore(name: str, passphrase: str, panel: bool, with_hub: bool, with_dosare
                 raise SafeError("eSurvey Dosare se instalează sau se actualizează acum; încearcă după ce termină.")
             if appbackup.DOSARE.copying():
                 raise SafeError("eSurvey Dosare își face acum copia de siguranță; încearcă după ce termină.")
+        if with_ark:
+            if not man.get("ark") or not re.match(r"([A-Za-z]:\\|/)", str(man.get("ark_dir") or "")):
+                raise SafeError("Copia nu conține ARK Manager.")
+            if ark_running():
+                raise SafeError("ARK Manager rulează. Oprește-l din panoul lui (Stop manager), apoi restaurează.")
+            if not Path(Path(man["ark_dir"]).anchor).exists():
+                raise SafeError(f"Discul lui {man['ark_dir']} nu există pe acest server. Dă discului litera de dinainte.")
         if with_hub:
             _restore_hub(items, d)
         if with_dosare:
             _restore_dosare(items, dd)
         if panel:
-            _restore_panel(items)
-        return {"panel": panel, "hub": with_hub, "dosare": with_dosare}
+            _restore_panel(items, str(man.get("created") or ""))
+        if with_ark:                      # după panou: setările lui le-ar înlocui pe cele scrise aici
+            _restore_ark(items, Path(man["ark_dir"]))
+        return {"panel": panel, "hub": with_hub, "dosare": with_dosare, "ark": with_ark}
     finally:
         _end()
+
+
+def restore_file(path: Path, passphrase: str) -> dict:
+    """Din instalare.ps1, pe un Windows nou: panoul nu rulează încă și nu are setări. Întoarce manifestul copiei."""
+    try:
+        man, items = _unpack(path.read_bytes(), passphrase)
+    except OSError as e:
+        raise SafeError(f"Nu pot citi copia: {e}") from None
+    _restore_panel(items, str(man.get("created") or ""))
+    return man
 
 
 # ============================================================ planificator

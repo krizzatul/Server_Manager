@@ -175,6 +175,8 @@ def verify_code(username: str, code: str) -> bool:
     u = get_users().get(username)
     if not u:
         return False
+    if not u.get("totp"):                 # secret necitibil (ex. Windows reinstalat): se reface cu configurare.py pe server
+        return False
     totp = pyotp.TOTP(u["totp"])
     code = (code or "").strip().replace(" ", "")
     now = time.time()

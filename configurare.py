@@ -2,17 +2,21 @@
 
 Rulează:  python configurare.py            (prima dată sau pentru a adăuga / reseta un utilizator)
           python configurare.py --cert     (doar regenerează certificatul)
+          python configurare.py --la-instalare        (din instalare.ps1: nu cere cont nou dacă există deja unul folosibil)
+          python configurare.py --din-copie FIȘIER    (Windows reinstalat: conturile și setările dintr-o copie .smsafe)
+          python configurare.py --port N              (schimbă portul, 0 = îl păstrează; scrie portul folosit)
 """
 import datetime
 import getpass
 import ipaddress
+import os
 import socket
 import sys
 
 import pyotp
 
 from app.auth import get_users, set_user
-from app.config import CONFIG, CONFIG_FILE, resolve_path, save_config
+from app.config import CONFIG, CONFIG_FILE, USERS_FILE, read_json, resolve_path, save_config
 
 
 def make_cert():
@@ -73,7 +77,58 @@ def make_user():
     print(f"✔ Utilizatorul '{username}' a fost salvat.")
 
 
+def from_backup(path: str) -> int:
+    """Întrebăm parola până e bună: pe un Windows nou, fără ea nu se poate face nimic."""
+    from pathlib import Path
+    from app import safecopy
+    env = os.environ.pop("SM_PAROLA_COPIEI", "")
+    print(f"Copia: {path}")
+    while True:
+        pw = env or getpass.getpass("Parola copiilor panoului: ")
+        try:
+            man = safecopy.restore_file(Path(path), pw)
+            break
+        except safecopy.SafeError as e:
+            print(f"  {e}")
+            if env or "Parolă greșită" not in str(e):
+                return 1
+    print(f"✔ Readuse din copia din {man['created'].replace('T', ' ')}: conturile ({', '.join(man['accounts'])}), setările"
+          + (" și site-ul firmei" if man.get("site") else "") + ".")
+    print("  Te conectezi cu parola și codul 2FA de dinainte.")
+    return 0
+
+
+def set_port(port: int) -> int:
+    """Cu adresa publică activă, panoul ascultă pe un port intern, iar cel public e al serverului web: nu îl schimbăm de aici."""
+    if port and not CONFIG.get("public", {}).get("active"):
+        if not 1 <= port <= 65535:
+            raise SystemExit("Port invalid.")
+        CONFIG["port"] = port
+        save_config(CONFIG)
+    return int(CONFIG["port"])
+
+
+def usable_users() -> bool:
+    users = get_users()
+    if not users:
+        return False
+    if any(u.get("totp") for u in users.values()):
+        print(f"✔ Conturile existente au fost păstrate: {', '.join(users)}")
+        return True
+    print("Conturile găsite sunt criptate cu cheia altui Windows, deci codurile lor 2FA nu mai pot fi citite.")
+    print("Dacă ai o copie a panoului, oprește aici (Ctrl+C) și rulează REINSTALARE.cmd din dosarul copiilor.")
+    print("Altfel, scrie mai jos același nume de utilizator, cu o parolă nouă.")
+    return False
+
+
 def main():
+    if "--port" in sys.argv:
+        print(set_port(int(sys.argv[sys.argv.index("--port") + 1])))
+        return
+    if "--adresa" in sys.argv:                           # adresa publică, dacă e activă
+        pub = CONFIG.get("public", {})
+        print(f"https://{pub['domain']}:{pub['port']}" if pub.get("active") and pub.get("domain") else "")
+        return
     if not CONFIG_FILE.exists():
         save_config(CONFIG)
         print(f"✔ Configurare creată: {CONFIG_FILE}")
@@ -82,6 +137,13 @@ def main():
         return
     if CONFIG["tls"] and not resolve_path(CONFIG["cert_file"]).exists():
         make_cert()
+    if "--din-copie" in sys.argv:
+        if read_json(USERS_FILE, {}) and usable_users():
+            print("Panoul are deja conturi folosibile; copia se restaurează din Backup → Panou și aplicații.")
+            return
+        sys.exit(from_backup(sys.argv[sys.argv.index("--din-copie") + 1]))
+    if "--la-instalare" in sys.argv and usable_users():
+        return
     make_user()
     print("\nGata. Pornește panoul cu:  python -m app.main")
 

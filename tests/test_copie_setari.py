@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from app import hub, safecopy, secretbox
+from app import ark, hub, reinstall, safecopy, secretbox, website
 from app.config import CONFIG
 
 PW = "o parola lunga de test"
@@ -44,7 +44,14 @@ def lume(tmp_path, monkeypatch):
     monkeypatch.setattr(hub, "known_dirs", lambda: [str(h)])
     monkeypatch.setattr(hub, "overview", lambda: {"found": True, "running": False})
     monkeypatch.setattr(safecopy, "_hub_task", lambda verb: tasks.append(verb))
-    CONFIG.update(file_roots=[str(tmp_path)], port=8443, idrac={"password": "secret-idrac"}, alerts={"discord": {"webhook": "https://w"}})
+    www = tmp_path / "www"
+    www.mkdir()
+    (www / "index.html").write_text("<h1>eSurvey</h1>", encoding="utf-8")
+    monkeypatch.setattr(website, "VERSIONS_DIR", tmp_path / "versiuni")
+    monkeypatch.setattr(ark, "find_dir", lambda: None)
+    monkeypatch.setattr(reinstall, "OLD_FILE", data / "windows_vechi.json")
+    CONFIG.pop("reinstall", None)
+    CONFIG.update(site={"root": str(www)}, file_roots=[str(tmp_path)], port=8443, idrac={"password": "secret-idrac"}, alerts={"discord": {"webhook": "https://w"}})
     safecopy.save_cfg({"dest": str(dest), "passphrase": PW, "enabled": True, "keep": 2})
     (data / "users.json").write_text(json.dumps(secretbox.users_for_disk({"igm": {"hash": "H", "totp": "TOTPPANOU"}})), encoding="utf-8")
     (data / "backup_jobs.json").write_text('[{"id": "a"}]', encoding="utf-8")
@@ -55,7 +62,7 @@ def lume(tmp_path, monkeypatch):
     (hd / "users.json").write_text(json.dumps({"ana": {"totp": secretbox.protect("TOTPHUB", safecopy.HUB_ENTROPY)}, "dan": {}}), encoding="utf-8")
     (hd / "chats" / "ana" / "1.json").write_text('{"t": "conversație"}', encoding="utf-8")
     (hd / "hub.log").write_text("nu intră", encoding="utf-8")
-    yield {"data": data, "hub": hd, "dest": dest, "machine": machine, "tasks": tasks}
+    yield {"www": www, "data": data, "hub": hd, "dest": dest, "machine": machine, "tasks": tasks}
     CONFIG.clear()
     CONFIG.update(old)
 
@@ -100,7 +107,8 @@ def test_criptata_si_completa(lume):
     man, items = safecopy._unpack(raw, PW)
     assert man["accounts"] == ["igm"]
     assert {"panou/config.json", "panou/users.json", "panou/backup_jobs.json"} <= set(items)
-    assert all(n.startswith("panou/") for n in items) and not any(n.endswith("crash.log") for n in items)
+    assert all(n.startswith(("panou/", "site/")) for n in items) and not any(n.endswith("crash.log") for n in items)
+    assert man["site"] and items["site/index.html"] == b"<h1>eSurvey</h1>"
     assert json.loads(items["panou/config.json"])["idrac"]["password"] == "secret-idrac"
     assert b"dpapi:" not in b"".join(items.values())
 
@@ -122,7 +130,7 @@ def test_parola_gresita_si_fisier_modificat(lume):
 def test_optiunile_vechi_sunt_ignorate(lume):
     CONFIG["safecopy"].update(hub=True, dosare=True)
     assert not {"hub", "dosare"} & set(safecopy.cfg())
-    assert all(n.startswith("panou/") for n in safecopy._unpack(_one(lume).read_bytes(), PW)[1])
+    assert not any(n.startswith(("hub/", "dosare/")) for n in safecopy._unpack(_one(lume).read_bytes(), PW)[1])
     safecopy.save_cfg({"hub": True, "dosare": True})
     assert not {"hub", "dosare"} & set(CONFIG["safecopy"])
 
@@ -138,7 +146,7 @@ def test_restaurare_pe_alt_windows(lume):
     (lume["hub"] / "config.json").write_text('{"port": 8700, "backup": {"enabled": true, "time": "02:30"}}', encoding="utf-8")
     (lume["hub"] / "chats" / "ana" / "1.json").unlink()
     (lume["hub"] / "chats" / "ana" / "2.json").write_text("nouă", encoding="utf-8")
-    assert safecopy.restore(f.name, PW, True, True) == {"panel": True, "hub": True, "dosare": False}
+    assert safecopy.restore(f.name, PW, True, True) == {"panel": True, "hub": True, "dosare": False, "ark": False}
     assert CONFIG["port"] == 9443 and CONFIG["idrac"]["password"] == "secret-idrac" and "nou" not in CONFIG
     disk = json.loads((lume["data"] / "config.json").read_text(encoding="utf-8"))
     assert disk["idrac"]["password"].startswith("dpapi:") and disk["safecopy"]["passphrase"].startswith("dpapi:")
@@ -182,7 +190,7 @@ def test_pastreaza_ultimele(lume):
         (lume["dest"] / f"setari_2026-01-{d}_000000.smsafe").write_text("x", encoding="utf-8")
     (lume["dest"] / "altceva.smsafe").write_text("x", encoding="utf-8")
     f = _one(lume)
-    assert sorted(p.name for p in lume["dest"].iterdir()) == ["altceva.smsafe", "setari_2026-01-03_000000.smsafe", f.name]
+    assert sorted(p.name for p in lume["dest"].iterdir() if p.is_file()) == ["altceva.smsafe", "setari_2026-01-03_000000.smsafe", f.name]
 
 
 def test_parola_nu_ajunge_in_browser(lume, login):

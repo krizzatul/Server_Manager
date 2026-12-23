@@ -1,0 +1,48 @@
+name: Reinstalare pe Windows nou
+# Două calculatoare Windows diferite: pe primul panoul își face copia și kitul, pe al doilea REINSTALARE.cmd îl pune la loc. Date inventate.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [app/reinstall.py, app/safecopy.py, app/secretbox.py, configurare.py, instalare.ps1, "tools/kit/**", tools/restart.ps1, tools/proba_reinstalare.py, .github/workflows/reinstalare-windows.yml]
+
+permissions:
+  contents: read
+
+env:
+  SM_PAROLA_COPIEI: parola copiilor de proba
+
+jobs:
+  vechi:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Panoul, instalat cu instalare.ps1
+        shell: cmd
+        run: powershell -ExecutionPolicy Bypass -File tools\proba_reinstalare.ps1 vechi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: copii
+          path: C:\proba
+          retention-days: 1
+      - name: Jurnale, la eroare
+        if: failure()
+        shell: cmd
+        run: type C:\ServerManager\data\restart.log & type C:\ServerManager\data\crash.log
+  nou:
+    needs: vechi
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: copii
+          path: C:\Backup Server Manager
+      - name: REINSTALARE.cmd, fără Python instalat dinainte
+        shell: cmd
+        run: powershell -ExecutionPolicy Bypass -File tools\proba_reinstalare.ps1 nou
+      - name: Jurnale, la eroare
+        if: failure()
+        shell: cmd
+        run: type C:\ServerManager\data\restart.log & type C:\ServerManager\data\crash.log

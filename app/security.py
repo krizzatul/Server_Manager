@@ -617,14 +617,16 @@ def can_block(ip: str) -> tuple[bool, str]:
     return True, ""
 
 
+_BLOCK = ("$p=@{Name=$env:SM_N; DisplayName=$env:SM_D; Direction='Inbound'; Action='Block'; Group='ServerManager-AutoBlock'; RemoteAddress=$env:SM_IP; Profile='Any'};"
+          "Remove-NetFirewallRule -Name $env:SM_N -ErrorAction SilentlyContinue; New-NetFirewallRule @p | Out-Null")
+
+
 def block(ip: str, reason: str, count: int = 0, hours: int | None = None, by: str = "automat"):
     ok, why = can_block(ip) if by == "automat" else (True, "")
     if not ok:
         return False
     hours = ab_cfg()["block_hours"] if hours is None else hours
-    ps("$p=@{Name=$env:SM_N; DisplayName=$env:SM_D; Direction='Inbound'; Action='Block'; Group='ServerManager-AutoBlock'; RemoteAddress=$env:SM_IP; Profile='Any'};"
-       "Remove-NetFirewallRule -Name $env:SM_N -ErrorAction SilentlyContinue; New-NetFirewallRule @p | Out-Null",
-       {"N": _rule_name(ip), "D": f"Blocat automat: {ip}", "IP": ip})
+    ps(_BLOCK, {"N": _rule_name(ip), "D": f"Blocat automat: {ip}", "IP": ip})
     now = datetime.now()
     with _ab_lock:
         st = _state()
@@ -641,6 +643,14 @@ def block(ip: str, reason: str, count: int = 0, hours: int | None = None, by: st
         except Exception:
             pass
     return True
+
+
+def reblock():
+    """După restaurarea pe alt Windows: IP-urile blocate sunt în lista panoului, dar regulile lor de firewall nu mai există."""
+    now = datetime.now()
+    for ip, v in list(_state()["blocked"].items()):
+        if not v.get("expires") or datetime.fromisoformat(v["expires"]) > now:
+            ps(_BLOCK, {"N": _rule_name(ip), "D": f"Blocat automat: {ip}", "IP": ip})
 
 
 def unblock(ip: str, by: str = "automat", why: str = "expirat"):

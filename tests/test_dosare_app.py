@@ -181,7 +181,7 @@ def test_copia_pastreaza_doar_setarile_despre_aplicatie(cu_dosare):
     r = safecopy.run()
     assert r["status"] == "ok", r
     items = safecopy._unpack((cu_dosare["dest"] / r["file"]).read_bytes(), PW)[1]
-    assert all(n.startswith("panou/") for n in items)
+    assert not any(n.startswith("dosare/") for n in items)
     assert json.loads(items["panou/config.json"])["dosare"] == CONFIG["dosare"]
 
 
@@ -203,7 +203,7 @@ def test_restaurare_dosare(cu_dosare):
     c.commit()
     c.close()
     assert safecopy.inspect(f.name, PW)["has_dosare"]
-    assert safecopy.restore(f.name, PW, False, False, True) == {"panel": False, "hub": False, "dosare": True}
+    assert safecopy.restore(f.name, PW, False, False, True) == {"panel": False, "hub": False, "dosare": True, "ark": False}
     c = sqlite3.connect(dd / "dosare.db")
     assert c.execute("SELECT data FROM revizii").fetchone()[0] == "Popescu Ion"
     c.close()

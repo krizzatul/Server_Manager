@@ -2,7 +2,7 @@
 // ============================================================ APLICAȚIE: Backup
 apps.backup = {
   title: "Backup", icon: "backup", w: 1160, h: 680, every: 4000, tab: "setari",
-  tabs: [["setari", "Panou și aplicații"], ["dosare", "Foldere"]],
+  tabs: [["setari", "Panou și aplicații"], ["dosare", "Foldere"], ["reinst", "Reinstalare"]],
   init() {
     this.root.classList.add("split");
     this.root.innerHTML = `<div class="side"><div class="sh">Backup</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}</div><div class="content" id="body"></div>`;
@@ -112,7 +112,7 @@ apps.backup = {
     const c = d.config, ready = c.dest && d.has_passphrase;
     this.$("#s_run").disabled = !ready || d.state.running;
     this.$("#s_cfg").disabled = false;
-    this.$("#s_info").innerHTML = `<div class="notice info">Copia cuprinde setările, conturile și jurnalul panoului.
+    this.$("#s_info").innerHTML = `<div class="notice info">Copia cuprinde setările, conturile și jurnalul panoului, site-ul firmei și ARK Manager (programul și setările lui). Lângă ea, în „Reinstalare”, stă kitul care pune panoul la loc pe un Windows nou.
         E criptată cu parola ta și se poate restaura și după reinstalarea Windows-ului. eSurvey AI Hub și eSurvey Dosare își fac singure copiile; datele lor din copiile vechi se restaurează tot de aici.</div>
       ${!ready ? '<div class="notice"><b>Nu este configurată.</b> Apasă „Program și parolă” și alege dosarul, ora și parola.</div>'
         : `<div class="notice ${c.enabled ? "ok" : ""}">${c.enabled ? `Rulează la <b>${esc(c.time)}</b>, ${c.days.length === 7 ? "zilnic" : "în " + c.days.length + " zile pe săptămână"}` : "<b>Programul este oprit</b>; copiile se fac doar manual"} · dosar <span class="mono">${esc(c.dest)}</span> · păstrează ultimele ${c.keep}</div>`}
@@ -159,6 +159,45 @@ apps.backup = {
       try { await act(() => post("/api/safecopy", body), "Salvat."); m.remove(); this.refresh(); } catch {}
     });
   },
+  // ---------- reinstalarea Windows-ului: ce e pregătit și ce a rămas de făcut după
+  init_reinst() {
+    this.$("#body").innerHTML = `<div class="toolbar"><button id="ri_rf">Verifică din nou</button></div><div id="ri"><div class="empty">Se verifică…</div></div>`;
+    this.$("#ri_rf").addEventListener("click", () => { this.riT = 0; this.refresh(); });
+    this.riT = 0;
+  },
+  riRows(rows) {
+    const pill = { ok: '<span class="pill ok">în regulă</span>', info: '<span class="pill muted">de știut</span>', warn: '<span class="pill warn">atenție</span>', bad: '<span class="pill bad">lipsește</span>' };
+    return `<div class="table-wrap"><table><tbody>${rows.map((r) => `<tr><td style="width:96px">${pill[r.level]}</td><td style="width:210px"><b>${esc(r.name)}</b></td><td style="white-space:normal">${esc(r.text)}</td>
+      <td class="actions" style="width:110px">${r.act ? `<button class="small${r.act.public ? " primary" : ""}" data-ri='${esc(JSON.stringify(r.act))}'>${esc(r.act.label)}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+  },
+  async refresh_reinst() {
+    if (Date.now() - (this.riT || 0) < 30000) return;
+    this.riT = Date.now();
+    let d; try { d = await api("/api/reinstall"); } catch (e) { const el = this.$("#ri"); if (el) el.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
+    if (this.tab !== "reinst") return;
+    const a = d.after, sum = { ok: "Totul e pregătit pentru o reinstalare a Windows-ului.", warn: "Se poate reinstala, dar rezolvă întâi punctele galbene.", bad: "Nu reinstala încă: punctele roșii s-ar pierde." };
+    const missing = a?.missing?.length ? `<h2>Era pe Windows-ul vechi și lipsește aici</h2><p class="muted">Nu se refac singure. Pune la loc doar ce îți trebuie.</p>
+      ${a.missing.map((g) => `<details class="box" style="margin-top:8px"><summary><b>${esc(g.title)}</b> (${g.items.length})</summary><div style="margin-top:8px">${g.items.map((x) => `<div><span>${esc(x.name)}</span> <span class="muted mono">${esc(x.info)}</span></div>`).join("")}</div></details>`).join("")}` : "";
+    this.$("#ri").innerHTML = (a ? `<div class="notice ${a.left ? "" : "ok"}"><b>Panou restaurat pe un Windows nou.</b> ${a.left ? `Au rămas ${a.left === 1 ? "un pas" : a.left + " pași"}.` : "Toți pașii sunt gata."}
+        <button class="small" id="ri_done" style="margin-left:8px">Închide lista</button></div><h2>După reinstalare</h2>${this.riRows(a.rows)}${missing}<h2>Pregătirea pentru următoarea</h2>` : "")
+      + `<div class="notice ${d.level === "ok" ? "ok" : ""}">${sum[d.level]}</div>${this.riRows(d.rows)}
+      <p class="muted" style="margin-top:10px">Pașii pentru ziua reinstalării sunt în fișierul CITESTE-MA.txt din kit. La instalarea Windows-ului șterge doar partiția sistemului.</p>`;
+    this.$("#ri_done")?.addEventListener("click", async () => {
+      if (!(await confirmBox("Închizi lista pașilor de după reinstalare?", "Închide lista"))) return;
+      try { await act(() => post("/api/reinstall/done"), "Lista a fost închisă."); } catch {}
+      this.riT = 0; this.refresh();
+    });
+  },
+  async click_reinst(e) {
+    const b = e.target.closest("[data-ri]"); if (!b) return;
+    const a = JSON.parse(b.dataset.ri);
+    if (a.tab) return this.switchTab(a.tab);
+    if (a.app) return openApp(a.app);
+    const code = await askCode(`Pornești accesul din internet pe <b>${esc(a.domain)}</b>.`, { critical: true }); if (!code) return;
+    const [url, body] = a.public === "panou" ? ["/api/settings/public", { enable: true, domain: a.domain }] : a.public === "extra" ? ["/api/settings/public", { extra: a.domain }] : [`/api/${a.public}/public`, { enable: true, domain: a.domain }];
+    try { await act(() => post(url, { ...body, code }), a.public === "panou" ? "Se cere certificatul; panoul repornește. Reîncarcă pagina peste 2 minute." : "Se cere certificatul (până la 2 minute)."); } catch {}
+    this.riT = Date.now() - 20000;
+  },
   safeRestore(name) {
     const m = modal("Restaurează din copie", `<p class="mono" style="margin:0 0 12px">${esc(name)}</p>
       <div class="form-row"><label>Parola copiei</label><input id="r_pw" type="password" autocomplete="off" placeholder="${this.safe.has_passphrase ? "gol = parola salvată în panou" : ""}"></div>
@@ -176,18 +215,20 @@ apps.backup = {
           $("#r_pw", m).disabled = true;
           const hub = info.has_hub && info.hub_installed, dos = info.has_dosare && info.dosare_installed;
           $("#r_info", m).innerHTML = `<div class="notice ok">Copia e bună: făcută ${fmtTime(info.created)} cu versiunea ${esc(info.panel_version)}, ${info.files} fișiere.</div>
-            <div class="form-row"><label>Setările panoului</label><label style="text-align:left"><input type="checkbox" id="r_panel"> conturi: ${esc(info.accounts.join(", "))}</label></div>
-            <div class="form-row"><label>Datele AI Hub</label><label style="text-align:left"><input type="checkbox" id="r_hub" ${hub ? "" : "disabled"}> ${!info.has_hub ? "nu sunt în această copie" : !info.hub_installed ? "Hub-ul nu e instalat; instalează-l întâi din AI" : `${info.hub_chats === 1 ? "o conversație" : info.hub_chats + " conversații"}${info.hub_docs ? `, documente ${bytes(info.hub_docs)}` : ""}, conturi: ${esc(info.hub_accounts.join(", "))}${info.note ? ` (${esc(info.note)})` : ""}`}</label></div>
-            <div class="form-row"><label>Datele eSurvey Dosare</label><label style="text-align:left"><input type="checkbox" id="r_dos" ${dos ? "" : "disabled"}> ${!info.has_dosare ? "nu sunt în această copie" : !info.dosare_installed ? "aplicația nu e instalată; instaleaz-o întâi din Aplicații" : `versiunea ${esc(info.dosare_version)}, conturi: ${esc((info.dosare_accounts || []).join(", "))}`}</label></div>
-            <div class="notice">Conturile și setările actuale sunt înlocuite cu cele din copie; după aceea te conectezi cu parola și codul 2FA de atunci. Rămân neschimbate adresa și portul panoului și conversațiile mai noi decât copia.${hub || dos ? " Copiile făcute de AI Hub și Dosare rămân setate ca acum; pe un Windows reinstalat, alege din nou parola lor în aplicație." : ""}</div>`;
+            <div class="form-row"><label>Setările panoului</label><label style="text-align:left"><input type="checkbox" id="r_panel"> conturi: ${esc(info.accounts.join(", "))}${info.has_site ? "; cu site-ul firmei" : ""}</label></div>
+            ${info.has_ark ? `<div class="form-row"><label>ARK Manager</label><label style="text-align:left"><input type="checkbox" id="r_ark"> ${info.ark_servers} servere, în ${esc(info.ark_dir)}. Oprește-l înainte, dacă rulează.</label></div>` : ""}
+            ${info.has_hub ? `<div class="form-row"><label>Datele AI Hub</label><label style="text-align:left"><input type="checkbox" id="r_hub" ${hub ? "" : "disabled"}> ${!info.hub_installed ? "Hub-ul nu e instalat; instalează-l întâi din AI" : `${info.hub_chats === 1 ? "o conversație" : info.hub_chats + " conversații"}${info.hub_docs ? `, documente ${bytes(info.hub_docs)}` : ""}, conturi: ${esc(info.hub_accounts.join(", "))}`}</label></div>` : ""}
+            ${info.has_dosare ? `<div class="form-row"><label>Datele eSurvey Dosare</label><label style="text-align:left"><input type="checkbox" id="r_dos" ${dos ? "" : "disabled"}> ${!info.dosare_installed ? "aplicația nu e instalată; instaleaz-o întâi din Aplicații" : `versiunea ${esc(info.dosare_version)}, conturi: ${esc((info.dosare_accounts || []).join(", "))}`}</label></div>` : ""}
+            ${info.note ? `<div class="notice">${esc(info.note)}</div>` : ""}
+            <div class="notice">Conturile și setările actuale${info.has_site ? " și site-ul firmei" : ""} sunt înlocuite cu cele din copie; după aceea te conectezi cu parola și codul 2FA de atunci. Rămân neschimbate adresa și portul panoului și conversațiile mai noi decât copia.${hub || dos ? " Copiile făcute de AI Hub și Dosare rămân setate ca acum; pe un Windows reinstalat, alege din nou parola lor în aplicație." : ""}</div>`;
           btn.textContent = "Restaurează";
           return;
         }
-        const panel = $("#r_panel", m).checked, hub = $("#r_hub", m).checked, dosare = $("#r_dos", m).checked;
-        if (!panel && !hub && !dosare) return toast("Bifează ce vrei să restaurezi.", true);
-        const code = await askCode(`Înlocuiesc ${[panel && "setările și conturile panoului", hub && "datele eSurvey AI Hub", dosare && "datele eSurvey Dosare"].filter(Boolean).join(" și ")} cu cele din copie.${dosare ? " Datele de acum ale eSurvey Dosare rămân în data\\inainte_de_restaurare." : ""}`);
+        const panel = $("#r_panel", m).checked, hub = !!$("#r_hub", m)?.checked, dosare = !!$("#r_dos", m)?.checked, ark = !!$("#r_ark", m)?.checked;
+        if (!panel && !hub && !dosare && !ark) return toast("Bifează ce vrei să restaurezi.", true);
+        const code = await askCode(`Înlocuiesc ${[panel && "setările și conturile panoului", hub && "datele eSurvey AI Hub", dosare && "datele eSurvey Dosare", ark && "setările ARK Manager"].filter(Boolean).join(" și ")} cu cele din copie.${dosare ? " Datele de acum ale eSurvey Dosare rămân în data\\inainte_de_restaurare." : ""}`);
         if (!code) return;
-        await act(() => post("/api/safecopy/restore", { name, passphrase: pw, panel, hub, dosare, code }), panel ? "Restaurat. Panoul repornește…" : "Datele au fost restaurate.");
+        await act(() => post("/api/safecopy/restore", { name, passphrase: pw, panel, hub, dosare, ark, code }), panel ? "Restaurat. Panoul repornește…" : "Datele au fost restaurate.");
         m.remove();
         if (panel) setTimeout(() => location.reload(), 12000); else this.refresh();
       } catch {} finally { btn.disabled = false; }

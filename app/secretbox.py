@@ -76,6 +76,24 @@ def reveal(value, entropy: bytes | None = None):
         return ""
 
 
+# secretele care nu s-au putut decripta la citire (Windows reinstalat sau DPAPI indisponibil o clipă): la salvare se scrie
+# la loc valoarea criptată, nu golul din memorie, altfel s-ar pierde definitiv
+_unread: dict = {}
+
+
+def _open(key: tuple, value):
+    out = reveal(value)
+    if value and not out:
+        _unread[key] = value
+    else:
+        _unread.pop(key, None)
+    return out
+
+
+def _close(key: tuple, value):
+    return _unread[key] if value == "" and key in _unread else protect(value)
+
+
 def _walk(d: dict, path: tuple, fn):
     cur = d
     for k in path[:-1]:
@@ -90,22 +108,22 @@ def config_for_disk(cfg: dict) -> dict:
     import copy
     out = copy.deepcopy(cfg)
     for p in CONFIG_SECRETS:
-        _walk(out, p, protect)
+        _walk(out, p, lambda v, p=p: _close(p, v))
     return out
 
 
 def config_from_disk(cfg: dict) -> dict:
     for p in CONFIG_SECRETS:
-        _walk(cfg, p, reveal)
+        _walk(cfg, p, lambda v, p=p: _open(p, v))
     return cfg
 
 
 def users_for_disk(users: dict) -> dict:
-    return {u: {**v, "totp": protect(v.get("totp"))} if isinstance(v, dict) else v for u, v in users.items()}
+    return {u: {**v, "totp": _close(("user", u), v.get("totp"))} if isinstance(v, dict) else v for u, v in users.items()}
 
 
 def users_from_disk(users: dict) -> dict:
-    return {u: {**v, "totp": reveal(v.get("totp"))} if isinstance(v, dict) else v for u, v in users.items()}
+    return {u: {**v, "totp": _open(("user", u), v.get("totp"))} if isinstance(v, dict) else v for u, v in users.items()}
 
 
 def migrate():
