@@ -36,6 +36,7 @@ if ($Pas -eq "vechi") {
     & $vpy -X utf8 tools\proba_reinstalare.py iar
     if ($LASTEXITCODE) { throw "iar" }
 } else {
+  try {
     # ca pe un Windows gol: niciun Python cunoscut de sistem
     Get-ChildItem "HKLM:\SOFTWARE\Python" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
     $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
@@ -58,5 +59,9 @@ if ($Pas -eq "vechi") {
     $t = Get-ScheduledTask ServerManager
     if ($t.Principal.UserId -ne "SYSTEM" -or $t.Actions[0].Arguments -ne "-m app.supervisor") { throw "sarcina" }
     icacls "$sm\data\config.json"
+  } finally {
+    Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match "REINSTALARE.ps1" } | ForEach-Object { Write-Host $_.CommandLine; Stop-Process -Id $_.ProcessId -Force }
+    Get-Content "C:\Backup Server Manager\Reinstalare\jurnal-reinstalare.txt" -Encoding UTF8 -ErrorAction SilentlyContinue
+  }
 }
 Write-Host "OK $Pas"

@@ -31,7 +31,8 @@ _FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SYSTEM_DRIVE = (os.environ.get("SystemDrive") or "C:")[:1].upper()
 
 _INVENTORY = r"""
-function Part($f) { try { & $f } catch { $null } }
+$ms = [ordered]@{}
+function Part($f) { $t = [Diagnostics.Stopwatch]::StartNew(); try { & $f } catch { $null } finally { $ms["$($ms.Count) " + ("$f".Trim() -replace "\s+", " ").Substring(0, 24)] = $t.ElapsedMilliseconds } }
 $o = [ordered]@{}
 $o.computer = $env:COMPUTERNAME
 $o.os = Part { $w = Get-CimInstance Win32_OperatingSystem; "$($w.Caption) ($($w.BuildNumber))" }
@@ -44,10 +45,8 @@ $o.shares = @(Part { Get-SmbShare -Special $false | ForEach-Object { $s = $_
   @{ name = $s.Name; path = $s.Path; access = @(Get-SmbShareAccess -Name $s.Name | ForEach-Object { "$($_.AccountName): $($_.AccessRight)" }) } } })
 $adm = @(Part { Get-LocalGroupMember -SID S-1-5-32-544 | ForEach-Object { [string]$_.SID } })
 $o.users = @(Part { Get-LocalUser | Where-Object Enabled | ForEach-Object { @{ name = $_.Name; admin = ($adm -contains [string]$_.SID) } } })
-$ports = @{}
-Part { Get-NetFirewallPortFilter -PolicyStore PersistentStore | ForEach-Object { $ports[$_.InstanceID] = "$($_.Protocol) $(@($_.LocalPort) -join ',')" } } | Out-Null
 $o.rules = @(Part { Get-NetFirewallRule -PolicyStore PersistentStore -Direction Inbound -Enabled True | Where-Object { -not $_.Group -and $_.Name -notlike 'SM-Geo-*' } | Select-Object -First 300 |
-  ForEach-Object { @{ name = $_.DisplayName; action = [string]$_.Action; port = [string]$ports[$_.InstanceID] } } })
+  ForEach-Object { $f = $_ | Get-NetFirewallPortFilter; @{ name = $_.DisplayName; action = [string]$_.Action; port = "$($f.Protocol) $(@($f.LocalPort) -join ',')" } } })
 $o.tasks = @(Part { Get-ScheduledTask -TaskPath '\' | ForEach-Object { @{ name = $_.TaskName; run = ("$($_.Actions[0].Execute) $($_.Actions[0].Arguments)").Trim() } } })
 $o.programs = @(Part { Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
   Where-Object { $_.DisplayName -and -not $_.SystemComponent -and -not $_.ParentKeyName } | ForEach-Object { @{ name = [string]$_.DisplayName; version = [string]$_.DisplayVersion } } })
@@ -55,6 +54,7 @@ $o.features = @(Part { if (Get-Command Get-WindowsFeature -ErrorAction SilentlyC
 $o.video = @(Part { Get-CimInstance Win32_VideoController | ForEach-Object { @{ name = $_.Name; version = $_.DriverVersion } } })
 $o.volumes = @(Part { Get-Volume | Where-Object DriveLetter | ForEach-Object { @{ letter = [string]$_.DriveLetter; label = [string]$_.FileSystemLabel; size = [string]$_.Size } } })
 $o.mariadb = [bool](Part { Get-Service MariaDB -ErrorAction Stop })
+$o.ms = $ms
 $o | ConvertTo-Json -Depth 5 -Compress
 """
 

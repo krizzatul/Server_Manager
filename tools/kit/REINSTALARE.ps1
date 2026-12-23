@@ -10,6 +10,9 @@ $kit = Split-Path -Parent $MyInvocation.MyCommand.Path
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { Write-Host "Rulează REINSTALARE.cmd sau deschide PowerShell ca Administrator." -ForegroundColor Red; exit 1 }
 
+try { Start-Transcript (Join-Path $kit "jurnal-reinstalare.txt") -Force | Out-Null } catch {}
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+
 if (-not $Copie) {
     $c = Get-ChildItem (Split-Path -Parent $kit) -Filter "setari_*.smsafe" | Sort-Object Name -Descending | Select-Object -First 1
     if (-not $c) { Write-Host "Nu găsesc nicio copie setari_*.smsafe lângă dosarul $kit. Pune-o acolo sau folosește -Copie." -ForegroundColor Red; exit 1 }
