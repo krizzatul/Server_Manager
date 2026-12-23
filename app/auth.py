@@ -158,14 +158,12 @@ def recent_ip_failures(window_s: int) -> dict[str, int]:
         return {ip: n for ip, ts in _failures.items() if (n := sum(1 for t in ts if now - t < window_s))}
 
 
-def check_login(username: str, password: str, code: str) -> bool:
+def check_password(username: str, password: str) -> bool:
     users = get_users()
     u = users.get(username)
     # calculăm hash-ul și pentru utilizatori inexistenți, ca timpul de răspuns să nu-i trădeze
     stored = u["password"] if u else hash_password("x")
-    if not verify_password(password, stored) or not u:
-        return False
-    return verify_code(username, code)
+    return bool(verify_password(password, stored) and u)
 
 
 _code_fails: dict = {}

@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.58.0 — autentificare nouă, în doi pași
+- Pagina de autentificare are stilul pictogramelor și va fi aceeași în toate cele patru aplicații: doar pictograma, numele și câmpurile.
+- Codul 2FA se cere pe un al doilea ecran, după ce utilizatorul și parola sunt bune. Rămâne obligatoriu.
+- Jurnalul de audit arată separat când cineva a scris parola corectă, dar nu și codul 2FA.
+- Pagina nu mai folosește fundalul ales pentru desktop; numele ales pentru panou rămâne.
+
 ## 1.57.1 — pictograma eSurvey AI Hub
 - eSurvey AI Hub are ca pictogramă un creier electronic, în stilul celorlalte aplicații.
 

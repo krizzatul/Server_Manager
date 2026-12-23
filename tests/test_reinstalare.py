@@ -181,7 +181,7 @@ def test_secretul_necitibil_nu_se_pierde(lume):
 
 def test_cont_fara_2fa_nu_intra(monkeypatch):
     monkeypatch.setattr(auth, "get_users", lambda: {"igm": {"password": auth.hash_password("o-parola-lunga"), "totp": ""}})
-    assert auth.check_login("igm", "o-parola-lunga", "000000") is False
+    assert auth.verify_code("igm", "000000") is False
 
 
 def _conf(tmp_path, *args, **env):

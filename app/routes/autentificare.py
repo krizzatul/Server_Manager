@@ -5,7 +5,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import alerts, auth
 from ..auth import (
-    SESSION_COOKIE, audit, check_login, clear_failures, client_ip, create_session, destroy_session, get_users,
+    SESSION_COOKIE, audit, check_password, clear_failures, client_ip, create_session, destroy_session, get_users,
     is_locked, register_failure, require_user)
 from ..config import CONFIG, IS_WINDOWS, save_config
 from ..web import _body, _err, step_up_on
@@ -15,6 +15,7 @@ router = APIRouter()
 
 @router.post("/api/login")
 async def api_login(request: Request):
+    """Pasul 1: utilizator și parolă; dacă sunt bune, răspunde „need_code”. Pasul 2: aceleași date, plus codul 2FA."""
     ip = client_ip(request)
     if is_locked(ip):
         audit("-", "login", "blocat temporar", ip, ok=False)
@@ -27,13 +28,18 @@ async def api_login(request: Request):
         register_failure(ip)
         audit(user, "login", "cont blocat temporar", ip, ok=False)
         raise HTTPException(429, f"Contul este blocat temporar din cauza prea multor încercări greșite. Încearcă peste {CONFIG.get('account_lock_minutes', 30)} de minute.")
-    if not await run_in_threadpool(check_login, user, str(d.get("password", "")), str(d.get("code", ""))):
+    code = str(d.get("code") or "").strip()
+    known = await run_in_threadpool(check_password, user, str(d.get("password", "")))
+    if known and not code:                  # greșelile adunate rămân; în jurnal se vede că cineva știe parola
+        audit(user, "login", "parolă corectă, se așteaptă codul 2FA", ip)
+        return {"need_code": True}
+    if not known or not await run_in_threadpool(auth.verify_code, user, code):
         register_failure(ip)
         auth.register_user_failure(user)
-        audit(user, "login", "date greșite", ip, ok=False)
+        audit(user, "login", "cod 2FA greșit, după o parolă corectă" if known else "date greșite", ip, ok=False)
         if auth.account_locked(user):
             audit(user, "cont blocat", f"{CONFIG.get('account_max_failures', 10)} încercări greșite în {CONFIG.get('account_window_minutes', 30)} min", ip, ok=False)
-        raise HTTPException(401, "Utilizator, parolă sau cod 2FA greșit.")
+        raise HTTPException(401, "Cod 2FA greșit sau deja folosit." if known else "Utilizator sau parolă greșită.")
     clear_failures(ip)
     token = create_session(user, ip, request.headers.get("user-agent", ""))
     prev = auth.record_login(user, ip)
