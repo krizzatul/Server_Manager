@@ -1,8 +1,8 @@
 "use strict";
 // ============================================================ APLICAȚIE: Backup
 apps.backup = {
-  title: "Backup", icon: "backup", w: 1160, h: 680, every: 4000, tab: "dosare",
-  tabs: [["dosare", "Dosare"], ["setari", "Setări"]],
+  title: "Backup", icon: "backup", w: 1160, h: 680, every: 4000, tab: "setari",
+  tabs: [["setari", "Panou și aplicații"], ["dosare", "Foldere"]],
   init() {
     this.root.classList.add("split");
     this.root.innerHTML = `<div class="side"><div class="sh">Backup</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}</div><div class="content" id="body"></div>`;
@@ -17,10 +17,10 @@ apps.backup = {
   },
   refresh() { return this["refresh_" + this.tab](); },
 
-  // ---------- dosare
+  // ---------- foldere (joburile .zip; fără legătură cu aplicația eSurvey Dosare)
   init_dosare() {
     this.$("#body").innerHTML = `<div class="toolbar"><button class="primary" id="new">+ Creează job</button></div>
-      <div class="notice info">Fiecare job creează o arhivă .zip a dosarului sursă în destinație, la ora și în zilele alese, și păstrează ultimele N arhive.
+      <div class="notice info">Fiecare job creează o arhivă .zip a folderului ales, la ora și în zilele alese, și păstrează ultimele N arhive.
       Pentru siguranță reală, destinația ar trebui să fie pe alt disc sau pe un NAS (ex: <span class="mono">\\\\NAS\\backup</span>).</div>
       <div class="table-wrap" id="jobs"></div>
       <h2>Istoric</h2><div class="table-wrap" id="hist" style="max-height:300px"></div>`;
@@ -63,7 +63,7 @@ apps.backup = {
     const days = j.days || [0, 1, 2, 3, 4, 5, 6];
     const m = modal(j.id ? "Editează job" : "Job nou de backup", `
       <div class="form-row"><label>Nume</label><input id="b_name" value="${esc(j.name || "")}" placeholder="ex: Lucrari"></div>
-      <div class="form-row"><label>Dosar sursă</label>${dirField(`<input id="b_source" value="${esc(j.source || "")}" placeholder="D:\\Lucrari">`, { mode: "exist", scope: "roots" })}</div>
+      <div class="form-row"><label>Folder sursă</label>${dirField(`<input id="b_source" value="${esc(j.source || "")}" placeholder="D:\\Lucrari">`, { mode: "exist", scope: "roots" })}</div>
       <div class="form-row"><label>Destinație</label>${dirField(`<input id="b_dest" value="${esc(j.dest || "")}" placeholder="E:\\Backup sau \\\\NAS\\backup">`, { scope: "roots", name: "Backup" })}</div>
       <div class="form-row"><label>Ora</label><input id="b_time" type="time" value="${esc(j.time || "02:00")}"></div>
       <div class="form-row"><label>Zile</label><div class="days">${["Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du"].map((d, i) => `<label><input type="checkbox" value="${i}" ${days.includes(i) ? "checked" : ""}>${d}</label>`).join("")}</div></div>
