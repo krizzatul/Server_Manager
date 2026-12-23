@@ -1,6 +1,6 @@
-"""Adresa publică a panoului (ex: https://esrv.go.ro:8443) cu certificat Let's Encrypt.
+"""Adresa publică a panoului (ex: https://panou.esurvey.ro) cu certificat Let's Encrypt.
 
-Caddy preia portul public (ex: 8443) și obține certificatul; panoul ascultă doar intern (127.0.0.1:8444+).
+Caddy preia portul panoului (ex: 8443) și portul 443 și obține certificatul; panoul ascultă doar intern (127.0.0.1:8444+).
 
 Trecerea e făcută ca o mică „mașină de stări” salvată în configurație, ca să supraviețuiască repornirii panoului:
   1. enable(): verifică, instalează Caddy, salvează configurația nouă cu public.pending=True, repornește panoul
@@ -20,7 +20,7 @@ from datetime import datetime
 
 import psutil
 
-from . import runtime, website
+from . import runtime, webguard, website
 from .config import CONFIG, DATA_DIR, IS_WINDOWS, read_json, save_config, write_json
 
 DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
@@ -167,13 +167,14 @@ def status() -> dict:
         pass
     if pub.get("active"):
         out["cert"] = cert_for(pub["domain"], int(pub["port"]))
+        out["url"] = webguard.url(pub["domain"])
         out["extra"] = []
         for d in pub.get("extra", []):
             try:
                 dns = sorted({a[4][0] for a in socket.getaddrinfo(d, None, socket.AF_INET)})
             except OSError:
                 dns = []
-            out["extra"].append({"domain": d, "dns": dns, "cert": cert_for(d, int(pub["port"]))})
+            out["extra"].append({"domain": d, "dns": dns, "cert": cert_for(d, int(pub["port"])), "url": webguard.url(d)})
     return out
 
 
@@ -265,6 +266,9 @@ def enable(domain: str, user: str):
     owner = _port_owner(80)
     if owner and owner.lower() not in ("caddy.exe", "caddy"):
         raise PublicError(f"Portul 80 e folosit de „{owner}”. Let's Encrypt are nevoie de el ca să verifice domeniul.")
+    owner = _port_owner(443)
+    if owner and owner.lower() not in ("caddy.exe", "caddy"):
+        raise PublicError(f"Portul 443 e folosit de „{owner}”. Serverul web al panoului are nevoie de el.")
     _set_state(running=True, step="Pregătesc…", error=None, domain=domain)
     threading.Thread(target=_enable_prepare, args=(domain, user), daemon=True).start()
 
@@ -317,6 +321,7 @@ def resume():
 
 def _resume_run(pub: dict):
     global _resuming
+    from . import companion, hubpublic
     port, domain = int(pub["port"]), pub["domain"]
     if not pub.get("pending") and _state().get("running"):
         _set_state(running=False, step="")   # o verificare de domenii suplimentare întreruptă de repornire
@@ -329,7 +334,10 @@ def _resume_run(pub: dict):
             time.sleep(1)
         if pub.get("pending"):
             _set_state(running=True, step="Pornesc serverul web și cer certificatul de la Let's Encrypt…")
+        webguard.sync()                      # restricțiile din firewall, înainte să deschidem numele pe 443
         website.ensure_running()
+        hubpublic.sync()
+        companion.sync_all()
         deadline = time.time() + (CERT_WAIT if pub.get("pending") else 90)
         last = None
         while time.time() < deadline:
@@ -341,7 +349,7 @@ def _resume_run(pub: dict):
                     cur["pending"] = False
                     save_config(CONFIG)
                     _set_state(running=False, step="Gata.", error=None)
-                    _audit(pub.get("user"), "adresă publică activată", f"https://{domain}:{port} ({last['issuer']})")
+                    _audit(pub.get("user"), "adresă publică activată", f"{webguard.url(domain)} ({last['issuer']})")
                 return
         if not pub.get("pending") and website.is_running():
             return   # pornire obișnuită: Caddy rulează, certificatul se reînnoiește singur

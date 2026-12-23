@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from . import (ai, alerts, arkpublic, auth, database, dosare, geoblock, gpu, hardening, hub, idrac, perflog, publicaccess, ratelimit, reinstall, routes,
-               safecopy, security, trafficlog, updater, website, winupdate)
+               safecopy, security, trafficlog, updater, webguard, website, winupdate)
 from .auth import get_session
 from .backup import backups
 from .config import CONFIG, STATIC_DIR, load_config, resolve_path
@@ -54,6 +54,7 @@ async def lifespan(_app):
         hub.start_watch()
         dosare.APP.start_watch()
         arkpublic.start_watch()
+        webguard.start_watch()
         threading.Thread(target=lambda: website.cloudips.refresh(), daemon=True).start()
     reinstall.resume()
     publicaccess.resume()         # la fiecare pornire: termină/verifică trecerea pe adresa publică

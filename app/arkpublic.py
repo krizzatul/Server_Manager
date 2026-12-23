@@ -15,7 +15,7 @@ import time
 from http.client import HTTPException, HTTPResponse
 from pathlib import Path
 
-from . import ark, publicaccess, website
+from . import ark, publicaccess, webguard, website
 from .config import CONFIG, save_config
 
 NAME = "ARK Manager"
@@ -43,9 +43,12 @@ def caddy_block() -> str:
     h = cfg()
     if not h.get("domain") or not h.get("ca") or not _ca_file(h["ca"]).exists():
         return ""                                        # o regulă fără certificat ar opri tot serverul web
+    guard = webguard.lines(int(h["port"]), addresses=False)      # „Acces doar din…” îl privește doar dacă portul lui e în listă
+    if guard is None:
+        return ""
     return f"""
 {h['domain']} {{
-\treverse_proxy https://127.0.0.1:{int(h['port'])} {{
+{guard}\treverse_proxy https://127.0.0.1:{int(h['port'])} {{
 \t\ttransport http {{
 \t\t\ttls_trusted_ca_certs "{_ca_file(h['ca']).as_posix()}"
 \t\t\ttls_server_name localhost

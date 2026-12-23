@@ -155,18 +155,18 @@ apps.setari = {
     const err = p.state.error ? `<div class="notice" style="margin:0 0 10px"><b>Ultima încercare a eșuat și s-a revenit automat:</b> ${esc(p.state.error)}</div>` : "";
     if (p.active) {
       const c = p.cert || {};
-      el.innerHTML = `${err}<div class="kv2"><span>Adresă</span><span><a href="https://${esc(p.domain)}:${p.port}/" target="_blank" rel="noopener"><b>https://${esc(p.domain)}:${p.port}</b></a></span>
+      el.innerHTML = `${err}<div class="kv2"><span>Adresă</span><span><a href="${esc(p.url)}" target="_blank" rel="noopener"><b>${esc(p.url)}</b></a></span>
         <span>Certificat</span><span>${c.ok ? `${esc(c.issuer)} ${c.real ? '<span class="pill ok">valid</span>' : '<span class="pill warn">provizoriu</span>'} · expiră ${esc(c.expires)} (se reînnoiește singur)` : `<span class="pill warn">${esc(c.error || "indisponibil")}</span>`}</span>
-        ${(p.extra || []).map((x) => `<span>Și la</span><span><a href="https://${esc(x.domain)}:${p.port}/" target="_blank" rel="noopener"><b>https://${esc(x.domain)}:${p.port}</b></a>
+        ${(p.extra || []).map((x) => `<span>Și la</span><span><a href="${esc(x.url)}" target="_blank" rel="noopener"><b>${esc(x.url)}</b></a>
           ${x.cert?.real ? '<span class="pill ok">certificat valid</span>' : `<span class="pill warn">${esc(x.cert?.error || "fără certificat")}</span>`}
           ${p.public_ip && !x.dns.includes(p.public_ip) ? ` <span class="pill warn">DNS: ${esc(x.dns.join(", ") || "negăsit")}</span>` : ""}</span>`).join("")}
         <span>Din birou (rezervă)</span><span class="mono">${p.lan_ips.map((i) => `https://${esc(i)}:${p.port}`).join(", ")}</span></div>
         <div class="form-row" style="margin-top:12px"><label>Alte domenii pentru panou</label><div style="display:flex;gap:8px"><input id="pub_extra" style="flex:1" placeholder="ex: www.esurvey.ro, esurvey.ro" value="${esc((p.extra || []).map((x) => x.domain).join(", "))}"><button id="pub_extra_save">Salvează</button></div>
-          <div class="muted" style="font-size:12px;margin-top:4px">Panoul răspunde pe același port (${p.port}) și la aceste domenii. Fiecare trebuie să indice spre ${esc(p.public_ip || "IP-ul public")}; certificatul se cere automat, iar dacă nu vine în 2 minute domeniul e scos la loc.</div></div>
+          <div class="muted" style="font-size:12px;margin-top:4px">Panoul răspunde și la aceste domenii, fără port. Numele folosite de site rămân pe portul ${p.port}. Fiecare trebuie să indice spre ${esc(p.public_ip || "IP-ul public")}; certificatul se cere automat, iar dacă nu vine în 2 minute domeniul e scos la loc.</div></div>
         <div class="toolbar" style="justify-content:flex-end;margin:10px 0 0"><button class="danger" id="pub_off">Dezactivează adresa publică</button></div>`;
       this.$("#pub_extra_save").addEventListener("click", async () => {
         const extra = this.$("#pub_extra").value.trim();
-        const code = await askCode(extra ? `Panoul va răspunde și la: <b>${esc(extra)}</b> (port ${p.port}).` : "Scot domeniile suplimentare.", { critical: true });
+        const code = await askCode(extra ? `Panoul va răspunde și la: <b>${esc(extra)}</b>.` : "Scot domeniile suplimentare.", { critical: true });
         if (!code) return;
         try { await act(() => post("/api/settings/public", { extra, code }), "Salvat. Se cere certificatul…"); this.publicBox(); } catch {}
       });
@@ -178,18 +178,18 @@ apps.setari = {
       return;
     }
     const dnsOk = p.dns && p.public_ip && p.dns.includes(p.public_ip);
-    el.innerHTML = `${err}<p class="muted" style="margin:0 0 10px">Panoul va fi la <b>https://domeniu:${p.port}</b> cu certificat gratuit Let's Encrypt, recunoscut de orice browser, fără avertizări. Certificatul se reînnoiește automat.</p>
+    el.innerHTML = `${err}<p class="muted" style="margin:0 0 10px">Panoul va fi la <b>https://domeniu</b>, fără port, cu certificat gratuit Let's Encrypt, recunoscut de orice browser, fără avertizări. Certificatul se reînnoiește automat.</p>
       <div class="form-row"><label>Domeniu</label><input id="pub_dom" placeholder="ex: esrv.go.ro" value="${esc(p.domain || p.last_domain || "")}"></div>
       <div class="form-row"><label>Înainte de activare</label><div style="font-size:12.5px;line-height:1.7">
         <div>• Domeniul trebuie să indice spre IP-ul public al serverului (<b class="mono">${esc(p.public_ip || "?")}</b>)${p.domain ? (dnsOk ? ' <span class="pill ok">corect</span>' : ` <span class="pill warn">acum: ${esc((p.dns || []).join(", ") || "negăsit")}</span>`) : ""}</div>
-        <div>• În router: <b>portul 80</b> redirecționat spre acest server (Let's Encrypt verifică domeniul prin el) și portul <b>${p.port}</b> (îl ai deja)</div>
+        <div>• În router: porturile <b>80</b> și <b>443</b> redirecționate spre acest server (Let's Encrypt verifică domeniul prin 80)</div>
         <div>• Serverul web Caddy se instalează automat dacă lipsește (${p.caddy.installed ? "e deja instalat" : "nu e instalat încă"})</div></div></div>
       <div class="notice info" style="margin:8px 0">Dacă în 2 minute certificatul nu se obține, panoul revine singur la varianta actuală. În timpul schimbării pagina poate afișa erori de conexiune — e normal.</div>
       <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="pub_on">Activează adresa publică</button></div>`;
     this.$("#pub_on").addEventListener("click", async () => {
       const domain = this.$("#pub_dom").value.trim();
       if (!domain) return toast("Scrie domeniul (ex: esrv.go.ro).", true);
-      const code = await askCode(`Activez <b>https://${esc(domain)}:${p.port}</b> pentru panou.`, { critical: true });
+      const code = await askCode(`Activez <b>https://${esc(domain)}</b> pentru panou.`, { critical: true });
       if (!code) return;
       try { await act(() => post("/api/settings/public", { enable: true, domain, code })); this.pubFollow(domain, p.port); } catch {}
     });
@@ -210,7 +210,7 @@ apps.setari = {
         if (!p.state.running && !p.pending) {
           clearInterval(t); m.remove();
           if (p.state.error) { toast("Adresa publică nu a putut fi activată — vezi detaliile în Setări → Acces.", true); this.publicBox(); }
-          else if (domain && p.active) { toast("Gata! Te mut pe adresa nouă…"); setTimeout(() => (location.href = target), 1500); }
+          else if (domain && p.active) { toast("Gata! Te mut pe adresa nouă…"); setTimeout(() => (location.href = p.url || target), 1500); }
           else location.reload();
         }
       } catch {

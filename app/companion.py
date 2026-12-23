@@ -26,7 +26,6 @@ import psutil
 
 from .config import CONFIG, IS_WINDOWS, save_config
 
-PUBLIC_PORT = 443                 # din internet, aplicațiile se deschid fără port
 MAX_ZIP = 50 * 1024 * 1024
 MAX_UNZIPPED = 200 * 1024 * 1024
 MAX_ENTRIES = 3000
@@ -37,8 +36,19 @@ class AppError(Exception):
     pass
 
 
+# Paginile cerute pe portul vechi trec la adresa fără port; restul cererilor (filele deja deschise) merg mai departe.
+MOVED = """\t@pagina {
+\t\tmethod GET HEAD
+\t\tpath / /login
+\t}
+\tredir @pagina https://{host}{uri} 302
+"""
+
+
 def public_block(domain: str, port: int, https: bool) -> str:
-    """Regula Caddy a unei aplicații publice (și a AI Hub-ului): fără port, plus trecerea de la adresa veche."""
+    """Regula Caddy a unei aplicații publice (și a AI Hub-ului): fără port, cu restricțiile panoului, plus trecerea de la
+    adresa veche. Dacă restricțiile nu se pot aplica pe 443, rămâne doar adresa cu portul panoului (vezi webguard.py)."""
+    from . import webguard
     skip = "\n\t\ttransport http {\n\t\t\ttls_insecure_skip_verify\n\t\t}" if https else ""
     proxy = f"""\treverse_proxy {'https' if https else 'http'}://127.0.0.1:{port} {{
 \t\tflush_interval -1{skip}
@@ -46,15 +56,10 @@ def public_block(domain: str, port: int, https: bool) -> str:
 }}
 """
     old = int(CONFIG["public"]["port"])
-    moved = f"""
-{domain}:{old} {{
-\t@pagina {{
-\t\tmethod GET HEAD
-\t\tpath / /login
-\t}}
-\tredir @pagina https://{domain}{{uri}} 302
-{proxy}""" if old != PUBLIC_PORT else ""
-    return f"\n{domain} {{\n{proxy}{moved}"
+    guard = webguard.lines(old)
+    if old == webguard.FRONT or guard is None:
+        return f"\n{domain}:{old} {{\n{proxy}"
+    return f"\n{domain} {{\n{guard}{proxy}\n{domain}:{old} {{\n{MOVED}{proxy}"
 
 
 class Companion:
@@ -191,8 +196,9 @@ class Companion:
         h = self.health(c["port"], c["https"])
         host = self._host(c["name"])
         url = f"{'https' if c['https'] else 'http'}://{host}:{c['port']}/" if host else ""
+        from . import webguard
         pub = self.public_cfg()
-        public_url = f"https://{pub['domain']}/" if pub.get("domain") and not pub.get("pending") else ""
+        public_url = webguard.url(pub["domain"]) if pub.get("domain") and not pub.get("pending") else ""
         return {"found": True, "name": self.name, "dir": d, "port": c["port"], "https": c["https"], "running": bool(h), "url": url,
                 "public_url": public_url, "auto_restart": self._watch["last"], "repo": self.repo, "install_dir": str(self.install_dir),
                 "version": (h or {}).get("version") or self.version_on_disk(d)}
@@ -460,8 +466,9 @@ class Companion:
         if not domain:
             p.unlink(missing_ok=True)
             return
+        from . import webguard
         tmp = p.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"domain": domain, "port": PUBLIC_PORT}), encoding="utf-8")
+        tmp.write_text(json.dumps({"domain": domain, "port": webguard.port(domain)}), encoding="utf-8")
         os.replace(tmp, p)
 
     def sync(self):
@@ -479,7 +486,7 @@ class Companion:
             self.sync()
 
     def public_status(self) -> dict:
-        from . import publicaccess, website
+        from . import publicaccess, webguard, website
         pub, h, d = CONFIG.get("public", {}), self.public_cfg(), self.find_dir()
         name = self.cfg(d)["name"] if d else ""
         base = name.split(".", 1)[1] if name.count(".") >= 2 else "esurvey.ro"
@@ -490,9 +497,9 @@ class Companion:
         except Exception:  # noqa: BLE001
             pass
         if h.get("domain"):
-            out["url"] = f"https://{h['domain']}/"
+            out["url"] = webguard.url(h["domain"])
             if not h.get("pending"):
-                out["cert"] = publicaccess.cert_for(h["domain"], PUBLIC_PORT)
+                out["cert"] = publicaccess.cert_for(h["domain"], webguard.port(h["domain"]))
         return out
 
     def enable_public(self, domain: str, user: str):
@@ -525,9 +532,9 @@ class Companion:
             raise AppError(f"{self.name} nu răspunde acum; pornește-l și încearcă din nou.")
         if newer(self.min_public, str(run)):
             raise AppError(f"{self.name} rulează încă versiunea {run}; repornește-l după actualizare și încearcă din nou.")
-        owner = publicaccess._port_owner(PUBLIC_PORT)
+        owner = publicaccess._port_owner(443)
         if owner and owner.lower() not in ("caddy.exe", "caddy"):
-            raise AppError(f"Portul {PUBLIC_PORT} e folosit de „{owner}”.")
+            raise AppError(f"Portul 443 e folosit de „{owner}”.")
         ips, me = self._dns(domain), website.public_ip()
         if not ips or (me and me not in ips):
             raise AppError(f"{domain} " + (f"indică spre {', '.join(ips)}" if ips else "nu există încă în DNS")
@@ -560,17 +567,17 @@ class Companion:
             pass
 
     def _finish_public(self, domain: str, user: str):
-        from . import publicaccess
+        from . import publicaccess, webguard
         err = None
         try:
-            port, end = PUBLIC_PORT, time.time() + publicaccess.CERT_WAIT
+            port, end = webguard.port(domain), time.time() + publicaccess.CERT_WAIT
             while not (real := publicaccess.cert_for(domain, port).get("real")) and time.time() < end:
                 time.sleep(5)
             if real:
                 CONFIG["public"][self.key]["pending"] = False
                 save_config(CONFIG)
                 self._tell(domain)
-                publicaccess._audit(user, f"{self.name}: acces din internet activat", f"https://{domain}")
+                publicaccess._audit(user, f"{self.name}: acces din internet activat", webguard.url(domain))
             else:
                 tail = publicaccess._caddy_log_tail()
                 err = f"Nu am obținut certificat pentru {domain}; accesul din internet a rămas oprit." + (f" Mesaj Caddy: {tail}" if tail else "")

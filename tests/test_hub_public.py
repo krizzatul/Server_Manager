@@ -15,7 +15,7 @@ def srv(monkeypatch, tmp_path):
     (d / "data").mkdir(parents=True)
     (d / "VERSION").write_text("0.6.0")
     (d / "data" / "config.json").write_text(json.dumps({"port": 8600, "name": "hub.esurvey.ro"}))
-    monkeypatch.setitem(CONFIG, "public", {"active": True, "domain": "panou.esurvey.ro", "port": 8443, "extra": ["alt.esurvey.ro"]})
+    monkeypatch.setitem(CONFIG, "public", {"active": True, "domain": "panou.esurvey.ro", "port": 8443, "extra": ["alt.esurvey.ro"], "allowed": "Any"})
     st = type("S", (), {"dir": d, "real": True, "reloads": 0, "run": "0.6.0", "dns": ["82.1.1.1"], "file": d / "data" / "public.json"})()
     monkeypatch.setattr(hub, "find_dir", lambda: str(d))
     monkeypatch.setattr(hub, "_health", lambda *a: {"version": st.run} if st.run else None)
@@ -40,7 +40,7 @@ def test_pornire_si_oprire(srv):
     hubpublic.enable("https://AI.esurvey.ro/", "igm")
     assert json.loads(srv.file.read_text()) == {"domain": DOM, "port": 443}
     c = website.caddyfile()
-    assert "\nai.esurvey.ro {\n\treverse_proxy https://127.0.0.1:8600 {" in c and "redir @pagina https://ai.esurvey.ro{uri} 302" in c and "panou.esurvey.ro:8443" in c
+    assert "\nai.esurvey.ro {\n\treverse_proxy https://127.0.0.1:8600 {" in c and "redir @pagina https://{host}{uri} 302" in c and "panou.esurvey.ro:8443" in c
     assert hubpublic.status()["url"] == "https://ai.esurvey.ro/"
     with pytest.raises(website.SiteError, match="AI Hub"):
         website.save_settings({"domain": DOM, "email": "a@esurvey.ro"})

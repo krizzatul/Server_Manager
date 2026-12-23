@@ -73,7 +73,7 @@ def srv(monkeypatch, tmp_path):
     (d / "data").mkdir(parents=True)
     (d / "VERSION").write_text("1.0.0")
     (d / "data" / "config.json").write_text(json.dumps({"port": 8700, "name": "dosare.esurvey.ro"}))
-    monkeypatch.setitem(CONFIG, "public", {"active": True, "domain": "panou.esurvey.ro", "port": 8443, "extra": ["alt.esurvey.ro"],
+    monkeypatch.setitem(CONFIG, "public", {"active": True, "domain": "panou.esurvey.ro", "port": 8443, "extra": ["alt.esurvey.ro"], "allowed": "Any",
                                            "hub": {"domain": "ai.esurvey.ro", "port": 8600}})
     st = type("S", (), {"real": True, "reloads": 0, "run": "1.0.0", "dns": ["82.1.1.1"], "file": d / "data" / "public.json"})()
     monkeypatch.setattr(APP, "find_dir", lambda: str(d))
@@ -101,7 +101,7 @@ def test_internet_pornire_si_oprire(srv):
     assert json.loads(srv.file.read_text()) == {"domain": DOM, "port": 443}
     c = website.caddyfile()
     assert "\nocpi.esurvey.ro {\n\treverse_proxy https://127.0.0.1:8700 {" in c and "panou.esurvey.ro:8443" in c
-    assert "\nocpi.esurvey.ro:8443 {" in c and "redir @pagina https://ocpi.esurvey.ro{uri} 302" in c       # adresa veche duce la cea nouă
+    assert "\nocpi.esurvey.ro:8443 {" in c and "redir @pagina https://{host}{uri} 302" in c       # adresa veche duce la cea nouă
     assert APP.public_status()["url"] == "https://ocpi.esurvey.ro/" and c.count("{") == c.count("}")
     with pytest.raises(website.SiteError, match="eSurvey Dosare"):
         website.save_settings({"domain": DOM, "email": "a@esurvey.ro"})

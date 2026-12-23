@@ -521,6 +521,12 @@ def apply_fix(fix_id: str, user_ip: str):
     except WinOpsError as e:
         raise SecurityError(str(e))
     _cache.pop("raw", None)
+    if fix_id == "panel_local":
+        from . import webguard, website
+        try:
+            webguard.set_allowed("LocalSubnet")
+        except (website.SiteError, OSError) as e:
+            raise SecurityError(f"Regula din firewall e schimbată, dar serverul web nu a preluat-o pentru adresa fără port: {e}")
 
 
 def _is_private(ip: str) -> bool:

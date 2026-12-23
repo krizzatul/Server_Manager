@@ -12,8 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import companion, hub, publicaccess, website
-from .companion import PUBLIC_PORT
+from . import companion, hub, publicaccess, webguard, website
 from .config import CONFIG, save_config
 
 MIN_HUB = "0.6.0"                  # prima versiune care cere 2FA la accesul din internet
@@ -43,7 +42,7 @@ def _tell_hub(domain: str):
         p.unlink(missing_ok=True)
         return
     tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"domain": domain, "port": PUBLIC_PORT}), encoding="utf-8")
+    tmp.write_text(json.dumps({"domain": domain, "port": webguard.port(domain)}), encoding="utf-8")
     os.replace(tmp, p)
 
 
@@ -82,9 +81,9 @@ def status() -> dict:
     except Exception:  # noqa: BLE001
         pass
     if h.get("domain"):
-        out["url"] = f"https://{h['domain']}/"
+        out["url"] = webguard.url(h["domain"])
         if not h.get("pending"):
-            out["cert"] = publicaccess.cert_for(h["domain"], PUBLIC_PORT)
+            out["cert"] = publicaccess.cert_for(h["domain"], webguard.port(h["domain"]))
     return out
 
 
@@ -122,9 +121,9 @@ def enable(domain: str, user: str):
         raise hub.HubError("Hub-ul nu răspunde acum; pornește-l și încearcă din nou.")
     if newer(MIN_HUB, str(run)):
         raise hub.HubError(f"Hub-ul rulează încă versiunea {run}; repornește-l după actualizare și încearcă din nou.")
-    owner = publicaccess._port_owner(PUBLIC_PORT)
+    owner = publicaccess._port_owner(443)
     if owner and owner.lower() not in ("caddy.exe", "caddy"):
-        raise hub.HubError(f"Portul {PUBLIC_PORT} e folosit de „{owner}”.")
+        raise hub.HubError(f"Portul 443 e folosit de „{owner}”.")
     ips, me = _dns(domain), website.public_ip()
     if not ips or (me and me not in ips):
         raise hub.HubError(f"{domain} " + (f"indică spre {', '.join(ips)}" if ips else "nu există încă în DNS")
@@ -153,14 +152,14 @@ def _undo():
 def _finish(domain: str, user: str):
     err = None
     try:
-        port, end = PUBLIC_PORT, time.time() + publicaccess.CERT_WAIT
+        port, end = webguard.port(domain), time.time() + publicaccess.CERT_WAIT
         while not (real := publicaccess.cert_for(domain, port).get("real")) and time.time() < end:
             time.sleep(5)
         if real:
             CONFIG["public"]["hub"]["pending"] = False
             save_config(CONFIG)
             _tell_hub(domain)
-            publicaccess._audit(user, "AI Hub: acces din internet activat", f"https://{domain}")
+            publicaccess._audit(user, "AI Hub: acces din internet activat", webguard.url(domain))
         else:
             tail = publicaccess._caddy_log_tail()
             err = f"Nu am obținut certificat pentru {domain}; accesul din internet a rămas oprit." + (f" Mesaj Caddy: {tail}" if tail else "")

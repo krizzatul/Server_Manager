@@ -57,9 +57,9 @@ Site-ul stă în `site\www` și e servit de **Caddy**, un server web care obțin
 
 Formularul „Cere ofertă” de pe site trimite acum cererile direct în panou („Site web → Cereri de ofertă”), fără servicii externe. Paginile se pot edita direct din „Fișiere” (butonul *Editează* la fișierele .html/.css), iar o versiune nouă completă se publică din „Site web → Publicare” ca arhivă .zip.
 
-## Adresă publică cu certificat real (ex: esrv.go.ro)
+## Adresă publică cu certificat real (ex: panou.esurvey.ro)
 
-În **Setări → Acces și securitate → Adresă publică** scrii domeniul (ex: `esrv.go.ro`) și apeși **Activează**. Condiții: domeniul indică spre IP-ul public al serverului și **portul 80** e redirecționat în router spre server (Let's Encrypt verifică domeniul prin el), plus portul panoului (8443). Panoul instalează Caddy dacă lipsește, obține certificatul și trece în spatele lui; dacă nu reușește în 2 minute, revine singur.
+În **Setări → Acces și securitate → Adresă publică** scrii domeniul (ex: `panou.esurvey.ro`) și apeși **Activează**. Condiții: domeniul indică spre IP-ul public al serverului și **porturile 80 și 443** sunt redirecționate în router spre server (Let's Encrypt verifică domeniul prin 80). Panoul se deschide apoi fără port; adresa cu portul 8443 duce la cea nouă și rămâne utilă în birou, după IP. Restricțiile „Permis de la” și „Acces doar din anumite țări” se aplică și pe adresele fără port. Panoul instalează Caddy dacă lipsește, obține certificatul și trece în spatele lui; dacă nu reușește în 2 minute, revine singur.
 
 ## Acces din internet — recomandare
 
@@ -110,7 +110,7 @@ app\winops.py    servicii, firewall, evenimente de logon (prin PowerShell)
 app\files.py     manager de fișiere
 app\backup.py    joburi de backup + planificator
 app\website.py   site web: Caddy, statistici, publicare, cereri de ofertă
-app\companion.py aplicațiile firmei de lângă panou (instalare, supraveghere, acces din internet); app\dosare.py = eSurvey Dosare; app\arkpublic.py = ARK Manager din internet
+app\companion.py aplicațiile firmei de lângă panou (instalare, supraveghere, acces din internet); app\dosare.py = eSurvey Dosare; app\arkpublic.py = ARK Manager din internet; app\webguard.py = restricțiile panoului pe portul 443
 site\www\        fișierele site-ului
 caddy\           serverul web, configurația și jurnalele de acces (se creează la instalare)
 static\          interfața (HTML/CSS; codul e în static\js, câte un fișier pe aplicație)

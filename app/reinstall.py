@@ -384,7 +384,7 @@ def _current(force=False) -> dict:
 
 def after(force: bool = False) -> dict | None:
     """Pașii rămași după o restaurare pe alt Windows; None dacă nu e cazul."""
-    from . import ai, appbackup, ark, arkcopy, arkpublic, arksetup, hub, hubpublic, website
+    from . import ai, appbackup, ark, arkcopy, arkpublic, arksetup, hub, hubpublic, webguard, website
     from .dosare import APP
     from .winops import WinOpsError
     r = CONFIG.get("reinstall")
@@ -407,7 +407,7 @@ def after(force: bool = False) -> dict | None:
         ok = website.is_running()
         rows.append(_row("site", "Site-ul firmei", "ok" if ok else "bad", "Pornit." if ok else "Fișierele sunt la loc; instalează și pornește serverul web.", None if ok else {"label": "Deschide", "app": "site"}))
     if pub.get("domain"):
-        rows.append(_row("public", "Accesul din internet la panou", "ok" if on else "bad", f"https://{active.get('domain')}:{active.get('port')}" if on
+        rows.append(_row("public", "Accesul din internet la panou", "ok" if on else "bad", webguard.url(active["domain"]) if on
                          else f"Era pe {pub['domain']}. Pornește-l primul: celelalte aplicații folosesc același server web.", None if on else {"label": "Pornește", "public": "panou", "domain": pub["domain"]}))
         left = [d for d in pub.get("extra") or [] if d not in (active.get("extra") or [])]
         if left:

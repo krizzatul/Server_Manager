@@ -130,7 +130,7 @@ apps.firewall = {
   init_geo() {
     this.$("#fwbody").innerHTML = `${notWin()}<div id="geo_db"></div>
       <div class="box" style="margin-top:12px"><h2>Acces doar din anumite țări</h2>
-        <p class="muted" style="margin-top:0">Porturile alese (implicit panoul și Remote Desktop) vor răspunde doar adreselor din țările de mai jos, din rețeaua locală și din IP-urile de încredere. Restul internetului e blocat pe aceste porturi; celelalte porturi (site, ARK) nu sunt afectate.</p>
+        <p class="muted" style="margin-top:0">Porturile alese (implicit panoul și Remote Desktop) vor răspunde doar adreselor din țările de mai jos, din rețeaua locală și din IP-urile de încredere. Restul internetului e blocat pe aceste porturi; site-ul și jocurile ARK nu sunt afectate. Portul panoului înseamnă și adresele fără port ale panoului, eSurvey Dosare și AI Hub. Pentru adresa publică a ARK Manager, adaugă și portul lui (3737).</p>
         <div class="form-row"><label>Activ</label><label class="sw"><input type="checkbox" id="g_r_en"> restrânge accesul</label></div>
         <div class="form-row"><label>Țări permise</label><input id="g_r_cc" placeholder="ex: RO, MD"></div>
         <div class="form-row"><label>Porturi</label><input id="g_r_ports" class="mono"></div>

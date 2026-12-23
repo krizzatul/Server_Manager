@@ -158,15 +158,18 @@ def totp_move(me: str, token: str, new_code: str):
 
 
 # ============================================================ acces la panou
+def firewall_allowed() -> str:
+    """„Permis de la”: adresele din regula de firewall a panoului."""
+    return str(ps("$r = Get-NetFirewallRule -Name $env:SM_N -ErrorAction SilentlyContinue; "
+                  "if ($r) { (($r | Get-NetFirewallAddressFilter).RemoteAddress -join ',') } else { '' }",
+                  {"N": CONFIG["panel_firewall_rule"]}) or "")
+
+
 def access() -> dict:
-    allowed = None
-    if IS_WINDOWS:
-        try:
-            allowed = ps("$r = Get-NetFirewallRule -Name $env:SM_N -ErrorAction SilentlyContinue; "
-                         "if ($r) { (($r | Get-NetFirewallAddressFilter).RemoteAddress -join ',') } else { '' }",
-                         {"N": CONFIG["panel_firewall_rule"]}) or ""
-        except WinOpsError:
-            allowed = None
+    try:
+        allowed = firewall_allowed() if IS_WINDOWS else None
+    except WinOpsError:
+        allowed = None
     pub = CONFIG.get("public", {})
     return {
         "port": pub["port"] if pub.get("active") else CONFIG["port"], "public_active": bool(pub.get("active")), "allowed": allowed,
@@ -238,6 +241,11 @@ def save_access(d: dict, client_ip: str) -> dict:
                {"N": CONFIG["panel_firewall_rule"], "A": ",".join(entries)})
         except WinOpsError as e:
             raise SettingsError(f"Nu am putut actualiza regula de firewall: {e}")
+        from . import webguard, website
+        try:
+            webguard.set_allowed(",".join(entries))
+        except (website.SiteError, OSError) as e:
+            raise SettingsError(f"Regula din firewall e schimbată, dar serverul web nu a preluat-o pentru adresa fără port: {e}")
 
     if port != CONFIG["port"]:
         if _port_busy(port):

@@ -146,11 +146,12 @@ def _site_block() -> str:
 
 
 def _panel_block() -> str:
-    """Panoul Server Manager la adresa publică (ex: esrv.go.ro:8443), cu certificat Let's Encrypt."""
+    """Panoul Server Manager la adresa publică (ex: panou.esurvey.ro), cu certificat Let's Encrypt. Fără port unde se poate;
+    pe portul panoului rămân trecerea de la adresa veche, numele folosite și de site și adresele IP din birou."""
     pub = CONFIG.get("public", {})
     if not pub.get("active"):
         return ""
-    from . import arkpublic, companion, hubpublic
+    from . import arkpublic, companion, hubpublic, webguard
     panel, tls_skip = _panel_upstream()
     port = int(pub["port"])
     proxy = f"""\t@intern path /public/*
@@ -167,10 +168,14 @@ def _panel_block() -> str:
 {proxy}}}
 """
     names = [pub["domain"]] + [d for d in pub.get("extra", []) if d and d != pub["domain"]]
-    return f"""
-{", ".join(f"{d}:{port}" for d in names)} {{
-{proxy}}}
-{lan_block}{hubpublic.caddy_block()}{companion.caddy_blocks()}{arkpublic.caddy_block()}"""
+    front = [d for d in names if port != webguard.FRONT and webguard.port(d) == webguard.FRONT]
+    rest = [d for d in names if d not in front]
+    blocks = ""
+    if front:
+        blocks += f"\n{', '.join(front)} {{\n{webguard.lines(port)}{proxy}}}\n\n{', '.join(f'{d}:{port}' for d in front)} {{\n{companion.MOVED}{proxy}}}\n"
+    if rest:
+        blocks += f"\n{', '.join(f'{d}:{port}' for d in rest)} {{\n{proxy}}}\n"
+    return f"""{blocks}{lan_block}{hubpublic.caddy_block()}{companion.caddy_blocks()}{arkpublic.caddy_block()}"""
 
 
 def caddyfile() -> str:
@@ -183,6 +188,8 @@ def caddyfile() -> str:
     pub = CONFIG.get("public", {})
     lan = [ip for ip in pub.get("lan_ips", []) if ip] if pub.get("active") else []
     extra = f"\tdefault_sni {lan[0]}\n\tskip_install_trust\n" if lan else ""
+    from . import webguard
+    blocks += _panel_block()
     return f"""# Generat automat de Server Manager — modificările manuale se pierd la salvarea setărilor din panou.
 {{
 \temail {s['email']}
@@ -195,7 +202,7 @@ def caddyfile() -> str:
 \t}}
 }}
 
-{blocks}{_panel_block()}"""
+{webguard.snippets(blocks)}{blocks}"""
 
 
 def write_caddyfile() -> Path:

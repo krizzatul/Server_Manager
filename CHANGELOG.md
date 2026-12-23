@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.56.0 — panoul fără port; restricțiile se aplică și pe 443
+- Server Manager se deschide din internet la adresa fără port (ex. https://panou.esurvey.ro). Adresa cu `:8443` duce la cea nouă. După IP, din birou, rămâne `:8443`.
+- **Reparat (din 1.55.0):** „Acces doar din anumite țări” și „Permis de la” apărau doar portul 8443. eSurvey Dosare și AI Hub, mutate pe 443, rămăseseră în afara lor, doar cu parolă și cod 2FA. Restricțiile se aplică acum și la adresele fără port, inclusiv la panou. Site-ul firmei rămâne deschis tuturor.
+- Dacă restricțiile nu pot fi citite, aplicațiile rămân doar pe adresa cu portul 8443, apărată de firewall.
+- Pentru ARK Manager, restricția pe țări se aplică dacă adaugi portul lui (3737) în Firewall → Blocare pe țări → Porturi.
+
 ## 1.55.0 — eSurvey Dosare și AI Hub din internet, fără port
 - eSurvey Dosare și eSurvey AI Hub se deschid din internet la adrese fără port (ex. https://ocpi.esurvey.ro, https://ai.esurvey.ro). Se schimbă singure la actualizarea panoului, cu aceleași certificate; în router nu e nimic de făcut.
 - Adresele vechi, cu `:8443`, duc la cele noi, deci semnele de carte merg în continuare. Filele deja deschise pe ele merg până la închidere.

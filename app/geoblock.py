@@ -150,6 +150,17 @@ def plan(c: dict | None = None) -> dict:
     return out
 
 
+def allowed_nets() -> list:
+    """Rețelele care trec de „Acces doar din…”, pentru serverul web (portul 443, vezi webguard.py)."""
+    c, out = cfg(), []
+    trusted = _trusted(c)
+    for v, cls in ((4, ipaddress.IPv4Address), (6, ipaddress.IPv6Address)):
+        iv = geoip.ranges(set(c["restrict"]["countries"]), v) + _never(v) + [(a, b) for ver, a, b in trusted if ver == v]
+        for a, b in _merge(iv):
+            out += [str(n) for n in ipaddress.summarize_address_range(cls(a), cls(b))]
+    return out
+
+
 def _covers(iv: list, n: int) -> bool:
     import bisect
     i = bisect.bisect_right([a for a, _ in iv], n) - 1
@@ -241,6 +252,16 @@ def _apply(user: str):
                 ps(script, {"FILE": str(fn), "NAME": f"SM-Geo-{fn.stem}-{proto}", "DISPLAY": label, "PROTO": proto, "PORTS": ports}, timeout=300)
                 total += 1
             _invalidate("fw")
+        from . import webguard
+        _state["step"] = "Aplic și în serverul web…"
+        if c["restrict"]["enabled"]:
+            webguard.write_geo()
+        else:
+            webguard.GEO_FILE.unlink(missing_ok=True)
+        try:
+            webguard.apply()
+        except Exception as e:  # noqa: BLE001
+            raise GeoBlockError(f"Regulile sunt în firewall, dar serverul web nu le-a preluat pentru adresele fără port: {e}") from None
         CONFIG.setdefault("geo", {})["applied"] = {
             "time": time.time(), "rules": total if IS_WINDOWS else len(jobs), "db": geoip.info().get("month"),
             "ranges": {k: len(p[k][4]) + len(p[k][6]) for k in p}}
