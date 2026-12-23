@@ -55,7 +55,7 @@ apps.site = {
       <div class="cards" id="pcards" style="margin-top:12px"></div>
       <div class="grid2" style="margin-top:12px"><div class="box"><h2>Certificat HTTPS</h2><div id="pcert" class="muted">Se verifică…</div></div>
       <div class="box"><h2>Domeniu (DNS)</h2><div id="pdns" class="muted">Se verifică…</div></div></div>`;
-    api("/api/site/health").then((h) => this.showHealth(h)).catch((e) => (this.$("#pcert").textContent = e.message));
+    api("/api/site/health").then((h) => this.showHealth(h)).catch((e) => { const el = this.$("#pcert"); if (el) el.textContent = e.message; });
   },
   refresh_prez() {
     const o = this.ov;
@@ -75,6 +75,7 @@ apps.site = {
       <div class="card"><div class="label">Fișiere site</div><div class="value">${o.site.files}</div><div class="sub">${bytes(o.site.size)} · modificat ${esc(o.site.modified.replace("T", " "))}</div></div>`;
   },
   showHealth(h) {
+    if (!this.$("#pcert") || !this.$("#pdns")) return;       // răspunsul a venit după schimbarea filei
     const c = h.cert;
     this.$("#pcert").innerHTML = c.ok
       ? `<div class="kv" style="margin:0"><span>Emis de</span><span>${esc(c.issuer)} ${c.valid ? '<span class="pill ok">valid</span>' : '<span class="pill warn">provizoriu</span>'}</span>
