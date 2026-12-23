@@ -38,8 +38,11 @@ if ($Pas -eq "vechi") {
 } else {
   try {
     # ca pe un Windows gol: niciun Python cunoscut de sistem
-    Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
-        Where-Object { $_.DisplayName -like "Python 3.*" -and $_.QuietUninstallString } | ForEach-Object { Write-Host "scot $($_.DisplayName)"; cmd /c $_.QuietUninstallString }
+    # imaginea GitHub are componentele MSI ale lui 3.12.10 puse în alt dosar: le înregistrăm și le dezinstalăm cu programul oficial
+    $ProgressPreference = "SilentlyContinue"; [Net.ServicePointManager]::SecurityProtocol = "Tls12"; Invoke-WebRequest "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe" -OutFile C:\py.exe -UseBasicParsing
+    foreach ($a in "/quiet InstallAllUsers=1", "/uninstall /quiet") { Start-Process C:\py.exe -ArgumentList $a -Wait }
+    Remove-Item C:\py.exe
+    if (Test-Path C:\hostedtoolcache\windows\Python) { Rename-Item C:\hostedtoolcache\windows\Python ascuns }
     Get-ChildItem "HKLM:\SOFTWARE\Python" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
     $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
     foreach ($s in "Machine", "User") {
@@ -64,11 +67,9 @@ if ($Pas -eq "vechi") {
     icacls "$sm\data\config.json"
   } finally {
     Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -cmatch "REINSTALARE.ps1" } | ForEach-Object { Write-Host $_.CommandLine; Stop-Process -Id $_.ProcessId -Force }
-    Get-ChildItem "C:\Program Files\Python3*", "C:\hostedtoolcache\windows\Python\3.12*\x64" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+    Get-ChildItem "C:\Program Files\Python3*", "C:\hostedtoolcache\windows\ascuns\3.12*\x64" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
     Get-ItemProperty "HKLM:\SOFTWARE\Python\PythonCore\*\InstallPath" -ErrorAction SilentlyContinue | Format-List | Out-String
     Get-ChildItem "$env:TEMP\Python 3*.log" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | ForEach-Object { $_.FullName }
-    $l = Get-ChildItem "$env:TEMP\Python 3.12*.log" -ErrorAction SilentlyContinue | Where-Object Name -notmatch "_\d{3}_" | Select-Object -Last 1
-    if ($l) { Get-Content $l.FullName | Select-Object -Last 70 }
     Get-Content "C:\Backup Server Manager\Reinstalare\jurnal-reinstalare.txt" -Encoding UTF8 -ErrorAction SilentlyContinue
   }
 }
