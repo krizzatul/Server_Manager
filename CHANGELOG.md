@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.51.1 — copie mai rapidă
+- Inventarul Windows din copia panoului se citește în câteva secunde. Citirea rolurilor instalate putea dura peste un minut și ținea pe loc copia și fila Reinstalare.
+
 ## 1.51.0 — pregătit pentru reinstalarea Windows-ului
 - **Kit de reinstalare.** La fiecare copie, lângă fișierele `.smsafe` apare dosarul „Reinstalare”: programul panoului, `REINSTALARE.cmd` și pașii, cu IP-ul și numele serverului. Pe un Windows nou, dublu clic pe `REINSTALARE.cmd` instalează Python și panoul și readuce conturile, codurile 2FA, setările și site-ul. Nu mai e nevoie de GitHub ca să pornești.
 - **Backup → Reinstalare** verifică dacă totul e salvat și în alt loc decât pe discul Windows-ului: panoul, site-ul, AI Hub, eSurvey Dosare, ARK, bazele de date, modelele AI. După o reinstalare arată pașii rămași, cu butoane, și ce era pe Windows-ul vechi și lipsește: partajări, conturi, reguli de firewall, sarcini, programe.

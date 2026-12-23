@@ -50,7 +50,8 @@ $o.rules = @(Part { Get-NetFirewallRule -PolicyStore PersistentStore -Direction 
 $o.tasks = @(Part { Get-ScheduledTask -TaskPath '\' | ForEach-Object { @{ name = $_.TaskName; run = ("$($_.Actions[0].Execute) $($_.Actions[0].Arguments)").Trim() } } })
 $o.programs = @(Part { Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
   Where-Object { $_.DisplayName -and -not $_.SystemComponent -and -not $_.ParentKeyName } | ForEach-Object { @{ name = [string]$_.DisplayName; version = [string]$_.DisplayVersion } } })
-$o.features = @(Part { Get-CimInstance Win32_ServerFeature -ErrorAction Stop | ForEach-Object { [string]$_.Name } })
+# din registru: Get-WindowsFeature și Win32_ServerFeature au nevoie de peste un minut
+$o.features = @(Part { Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\ServerManager\ServicingStorage\ServerComponentCache' -ErrorAction Stop | Where-Object { $_.GetValue('InstallState') -eq 1 } | ForEach-Object { $_.PSChildName } })
 $o.video = @(Part { Get-CimInstance Win32_VideoController | ForEach-Object { @{ name = $_.Name; version = $_.DriverVersion } } })
 $o.volumes = @(Part { Get-Volume | Where-Object DriveLetter | ForEach-Object { @{ letter = [string]$_.DriveLetter; label = [string]$_.FileSystemLabel; size = [string]$_.Size } } })
 $o.mariadb = [bool](Part { Get-Service MariaDB -ErrorAction Stop })

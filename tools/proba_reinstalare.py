@@ -84,7 +84,9 @@ def vechi():
     print(json.dumps(r, ensure_ascii=False))
     ok(r["status"] == "ok" and r["ark"] and r["site"] and not r["note"], "copia cu site, ARK și inventarul Windows, plus kitul")
     info = c("/api/safecopy/inspect", {"name": r["file"]})["windows"]
-    print("milisecunde:", info.pop("ms"))
+    ms = info.pop("ms")
+    print("milisecunde:", ms, "roluri:", info["features"])
+    ok(sum(ms.values()) < 45000 and info["features"], "inventarul se citește repede, cu tot cu roluri")
     print(json.dumps({k: v if not isinstance(v, list) else [len(v), v[:3]] for k, v in info.items()}, ensure_ascii=False, indent=1))
     ok(info["computer"] and info["machine"] and info["net"] and info["users"] and info["programs"] and info["tasks"] and info["volumes"], "inventarul e plin")
     ok(any(s["name"] == "ProbaLucrari" and s["access"] for s in info["shares"]), "partajările")
