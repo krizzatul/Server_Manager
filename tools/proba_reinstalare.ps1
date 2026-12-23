@@ -64,7 +64,11 @@ if ($Pas -eq "vechi") {
     icacls "$sm\data\config.json"
   } finally {
     Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -cmatch "REINSTALARE.ps1" } | ForEach-Object { Write-Host $_.CommandLine; Stop-Process -Id $_.ProcessId -Force }
-    Get-ChildItem "C:\Backup Server Manager" -Recurse | ForEach-Object { $_.FullName }
+    Get-ChildItem "C:\Program Files\Python3*", "C:\hostedtoolcache\windows\Python\3.12*\x64" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+    Get-ItemProperty "HKLM:\SOFTWARE\Python\PythonCore\*\InstallPath" -ErrorAction SilentlyContinue | Format-List | Out-String
+    Get-ChildItem "$env:TEMP\Python 3*.log" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | ForEach-Object { $_.FullName }
+    $l = Get-ChildItem "$env:TEMP\Python 3.12*.log" -ErrorAction SilentlyContinue | Where-Object Name -notmatch "_\d{3}_" | Select-Object -Last 1
+    if ($l) { Get-Content $l.FullName | Select-Object -Last 70 }
     Get-Content "C:\Backup Server Manager\Reinstalare\jurnal-reinstalare.txt" -Encoding UTF8 -ErrorAction SilentlyContinue
   }
 }
