@@ -38,6 +38,8 @@ if ($Pas -eq "vechi") {
 } else {
   try {
     # ca pe un Windows gol: niciun Python cunoscut de sistem
+    Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
+        Where-Object { $_.DisplayName -like "Python 3.*" -and $_.QuietUninstallString } | ForEach-Object { Write-Host "scot $($_.DisplayName)"; cmd /c $_.QuietUninstallString }
     Get-ChildItem "HKLM:\SOFTWARE\Python" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
     $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
     foreach ($s in "Machine", "User") {
