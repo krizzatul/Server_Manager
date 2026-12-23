@@ -57,7 +57,7 @@ if ($Pas -eq "vechi") {
     & $vpy -c "import sys; print(sys.version, sys.base_prefix)"
     & $vpy -X utf8 "$repo\tools\proba_reinstalare.py" nou
     if ($LASTEXITCODE) { throw "nou" }
-    $t = Get-ScheduledTask ServerManager
+    $t = Get-ScheduledTask ServerManager -TaskPath "\"
     if ($t.Principal.UserId -ne "SYSTEM" -or $t.Actions[0].Arguments -ne "-m app.supervisor") { throw "sarcina" }
     icacls "$sm\data\config.json"
   } finally {

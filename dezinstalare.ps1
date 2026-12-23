@@ -1,7 +1,7 @@
 ﻿# Oprește și elimină pornirea automată și regula de firewall. Fișierele rămân pe disc.
 $ErrorActionPreference = "SilentlyContinue"
-Stop-ScheduledTask -TaskName "ServerManager"
-Unregister-ScheduledTask -TaskName "ServerManager" -Confirm:$false
+Stop-ScheduledTask -TaskName "ServerManager" -TaskPath "\"
+Unregister-ScheduledTask -TaskName "ServerManager" -TaskPath "\" -Confirm:$false
 Unregister-ScheduledTask -TaskName "ServerManager-Restart" -Confirm:$false
 Remove-NetFirewallRule -Name "ServerManager-Panel"
 Write-Host "Server Manager a fost oprit și dezactivat. Poți șterge dosarul dacă vrei."

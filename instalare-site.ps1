@@ -70,8 +70,8 @@ Start-ScheduledTask -TaskName "ServerManager-Web"
 Write-Host "✔ Serverul web pornește automat la boot și a fost pornit acum"
 
 # 6. Repornește panoul ca să încarce aplicația „Site web”
-Stop-ScheduledTask -TaskName "ServerManager" -ErrorAction SilentlyContinue
-Start-ScheduledTask -TaskName "ServerManager"
+Stop-ScheduledTask -TaskName "ServerManager" -TaskPath "\" -ErrorAction SilentlyContinue
+Start-ScheduledTask -TaskName "ServerManager" -TaskPath "\"
 
 # 7. Ce mai trebuie făcut
 $pub = try { (Invoke-RestMethod "https://api.ipify.org" -TimeoutSec 8) } catch { "<IP-ul tău public>" }

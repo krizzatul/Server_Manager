@@ -6,7 +6,7 @@ $log = Join-Path $dir "data\restart.log"
 function Log($m) { Add-Content -Path $log -Value ("{0}  {1}" -f (Get-Date -Format s), $m) -Encoding UTF8 }
 
 function Stop-Panel {
-    Stop-ScheduledTask -TaskName "ServerManager" -ErrorAction SilentlyContinue
+    Stop-ScheduledTask -TaskName "ServerManager" -TaskPath "\" -ErrorAction SilentlyContinue
     # Atenție: python.exe din .venv e doar un lansator care pornește interpretorul de bază (alt folder) cu aceeași
     # linie de comandă, deci căutăm după comandă, nu după folderul executabilului (altfel procesul real rămâne pornit).
     # eSurvey AI Hub și eSurvey Dosare pornesc tot cu „-m app.main”, din dosarele lor: oprim doar procesele acestui panou,
@@ -37,13 +37,13 @@ Log "Repornesc managerul"
 Stop-Panel
 # Instalările vechi pornesc direct app.main: trecem sarcina pe supraveghetor (repornire automată la cădere).
 # Se face aici, cu panoul oprit — modificarea unei sarcini în timp ce rulează o oprește.
-$t = Get-ScheduledTask -TaskName "ServerManager" -ErrorAction SilentlyContinue
+$t = Get-ScheduledTask -TaskName "ServerManager" -TaskPath "\" -ErrorAction SilentlyContinue
 if ($t -and $t.Actions[0].Arguments -eq "-m app.main") {
     $a = New-ScheduledTaskAction -Execute $t.Actions[0].Execute -Argument "-m app.supervisor" -WorkingDirectory $t.Actions[0].WorkingDirectory
-    Set-ScheduledTask -TaskName "ServerManager" -Action $a | Out-Null
+    Set-ScheduledTask -TaskName "ServerManager" -TaskPath "\" -Action $a | Out-Null
     Log "Sarcina ServerManager trecută pe supraveghetor"
 }
-Start-ScheduledTask -TaskName "ServerManager"
+Start-ScheduledTask -TaskName "ServerManager" -TaskPath "\"
 
 $pendingFile = Join-Path $dir "data\update_pending.json"
 if (Test-Path $pendingFile) {
@@ -69,7 +69,7 @@ if (Test-Path $pendingFile) {
         Remove-Item $pendingFile -Force
         $r = @{ status = "rolled_back"; from = $p.from; to = $p.to; time = (Get-Date -Format s); error = "Versiunea nouă nu a pornit în 60 de secunde; s-a revenit automat la cea anterioară." }
         [IO.File]::WriteAllText((Join-Path $dir "data\update_result.json"), ($r | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))
-        Start-ScheduledTask -TaskName "ServerManager"
+        Start-ScheduledTask -TaskName "ServerManager" -TaskPath "\"
         if (Wait-Panel) { Log "Revenire reușită" } else { Log "ATENȚIE: nici versiunea anterioară nu pornește" }
     }
 }

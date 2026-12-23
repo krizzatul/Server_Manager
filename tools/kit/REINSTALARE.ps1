@@ -19,7 +19,8 @@ if (-not $Copie) {
     $Copie = $c.FullName
 }
 $Copie = (Resolve-Path $Copie).Path
-if (Get-ScheduledTask -TaskName "ServerManager" -ErrorAction SilentlyContinue) {
+# Windows Server are și el o sarcină „ServerManager”, în alt dosar: o căutăm doar pe a panoului (\)
+if (Get-ScheduledTask -TaskName "ServerManager" -TaskPath "\" -ErrorAction SilentlyContinue) {
     Write-Host "Server Manager e deja instalat pe acest Windows. O copie se restaurează din panou: Backup, Panou și aplicații." -ForegroundColor Yellow
     exit 1
 }
