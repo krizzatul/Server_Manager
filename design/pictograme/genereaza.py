@@ -54,8 +54,18 @@ S["server-manager"]=f'''<g filter="url(#metal)" fill="url(#ag)">{unit(112)}{unit
 <path d="{gear(*G,96,76)}" fill="#0b0b0c" stroke="#0b0b0c" stroke-width="22" stroke-linejoin="round"/>
 <path d="{gear(*G,86,66)}" fill="url(#ag)" stroke="url(#ag)" stroke-width="6" stroke-linejoin="round" filter="url(#metal)"/>
 <circle cx="{G[0]}" cy="{G[1]}" r="36" fill="#0d0d0e"/>{led(*G,25)}'''
-S["ai-hub"]='''<path d="M158 276H356A101 101 0 1 0 329 345" fill="none" stroke="url(#ag)" stroke-width="50" stroke-linejoin="round" filter="url(#metal)"/>
-<path d="M384 88Q390 128 430 134Q390 140 384 180Q378 140 338 134Q378 128 384 88Z" fill="#ff2010" opacity=".7" filter="url(#soft)"/><path d="M384 88Q390 128 430 134Q390 140 384 180Q378 140 338 134Q378 128 384 88Z" fill="url(#red)" stroke="#ff7a66" stroke-width="2"/>'''
+def lobes(sx):
+    """O emisferă: reuniunea unor lobi rotunzi; sx = -1 stânga, 1 dreapta."""
+    c = ((40,138,44),(84,170,46),(112,222,44),(116,280,44),(88,332,46),(42,366,42))
+    x = lambda d: 256 + sx*d
+    return "".join(f'<circle cx="{x(a)}" cy="{b}" r="{r}"/>' for a,b,r in c) + f'<ellipse cx="{x(56)}" cy="252" rx="62" ry="112"/><rect x="{min(x(0),x(62))}" y="138" width="62" height="230"/>'
+def node(x,y,r=12): return f'<circle cx="{x}" cy="{y}" r="{r+5}" fill="#101012"/>' + led(x,y,r)
+FOLDS = "M242 176C214 168 196 184 200 206M138 214C160 200 184 210 186 232C188 252 212 254 242 244M120 282C144 272 164 284 162 304M242 306C214 298 192 306 194 330C195 344 184 352 170 350"
+WIRES = "M270 168H300L322 188M270 238H352M302 238V274L322 294H340M270 340H302"
+S["ai-hub"]=f'''<clipPath id="st"><rect x="0" y="0" width="247" height="512"/></clipPath><clipPath id="dr"><rect x="265" y="0" width="247" height="512"/></clipPath>
+<g filter="url(#metal)" fill="url(#ag)"><g clip-path="url(#st)">{lobes(-1)}</g><g clip-path="url(#dr)">{lobes(1)}</g></g>
+<path d="{FOLDS}" fill="none" stroke="#161618" stroke-width="12" stroke-linecap="round"/><path d="{WIRES}" fill="none" stroke="#161618" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+{node(328,194)}{node(362,238)}{node(350,294)}{node(310,340)}'''
 S["ark-manager"]='''<g filter="url(#metal)" fill="url(#ag)"><ellipse cx="206" cy="152" rx="37" ry="55" transform="rotate(-9 206 152)"/><ellipse cx="306" cy="152" rx="37" ry="55" transform="rotate(9 306 152)"/>
 <ellipse cx="129" cy="236" rx="33" ry="48" transform="rotate(-26 129 236)"/><ellipse cx="383" cy="236" rx="33" ry="48" transform="rotate(26 383 236)"/>
 <path d="M256 236C312 236 324 288 354 318C384 350 366 402 318 402C292 402 280 390 256 390C232 390 220 402 194 402C146 402 128 350 158 318C188 288 200 236 256 236Z"/></g>'''
