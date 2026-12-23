@@ -1,8 +1,8 @@
 # Noutăți Server Manager
 
-## 1.55.0 — eSurvey Dosare din internet, fără port
-- eSurvey Dosare se deschide din internet la adresa fără port (ex. https://ocpi.esurvey.ro). Se schimbă singur la actualizarea panoului, cu același certificat; în router nu e nimic de făcut.
-- Adresa veche, cu `:8443`, duce la cea nouă, deci semnele de carte merg în continuare. Filele deja deschise pe ea pot salva până la închidere.
+## 1.55.0 — eSurvey Dosare și AI Hub din internet, fără port
+- eSurvey Dosare și eSurvey AI Hub se deschid din internet la adrese fără port (ex. https://ocpi.esurvey.ro, https://ai.esurvey.ro). Se schimbă singure la actualizarea panoului, cu aceleași certificate; în router nu e nimic de făcut.
+- Adresele vechi, cu `:8443`, duc la cele noi, deci semnele de carte merg în continuare. Filele deja deschise pe ele merg până la închidere.
 - Panoul rămâne pe portul 8443.
 
 ## 1.54.0 — ARK Manager din internet, fără port

@@ -217,7 +217,7 @@ def save_settings(d: dict):
     if not dom_re.match(domain) or any(not dom_re.match(a) for a in aliases + direct):
         raise SiteError("Domeniu invalid (ex: www.esurvey.ro).")
     from . import companion
-    used = {n: w for n, w in companion.used_domains().items() if w not in ("panou", "eSurvey AI Hub")}     # acestea două au alt port
+    used = {n: w for n, w in companion.used_domains().items() if w != "panou"}         # panoul are alt port
     for n in (domain, *aliases, *direct):
         if n in used:
             raise SiteError(f"{n} e folosit de {used[n]}.")

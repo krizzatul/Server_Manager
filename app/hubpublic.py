@@ -1,7 +1,7 @@
-"""eSurvey AI Hub din internet, prin serverul web al panoului (Caddy): https://ai.esurvey.ro:8443.
+"""eSurvey AI Hub din internet, prin serverul web al panoului (Caddy): https://ai.esurvey.ro, fără port.
 
-Hub-ul rămâne pe portul lui, deschis în firewall doar pentru rețeaua biroului. Caddy, care ascultă deja portul public al
-panoului, trimite spre el (127.0.0.1) cererile venite pe numele ales. Nu se deschide niciun port nou.
+Hub-ul rămâne pe portul lui, deschis în firewall doar pentru rețeaua biroului. Caddy, care ascultă deja portul 443
+pentru site, trimite spre el (127.0.0.1) cererile venite pe numele ales. Nu se deschide niciun port nou.
 Hub-ul acceptă cererile venite prin Caddy doar după ce primește numele în data\\public.json, scris aici abia după ce
 certificatul Let's Encrypt e obținut. Din internet, Hub-ul cere mereu parolă și cod 2FA.
 """
@@ -12,7 +12,8 @@ import threading
 import time
 from pathlib import Path
 
-from . import hub, publicaccess, website
+from . import companion, hub, publicaccess, website
+from .companion import PUBLIC_PORT
 from .config import CONFIG, save_config
 
 MIN_HUB = "0.6.0"                  # prima versiune care cere 2FA la accesul din internet
@@ -29,15 +30,7 @@ def caddy_block() -> str:
     h = cfg()
     if not h.get("domain"):
         return ""
-    https = h.get("https", True)
-    skip = "\n\t\ttransport http {\n\t\t\ttls_insecure_skip_verify\n\t\t}" if https else ""
-    return f"""
-{h['domain']}:{int(CONFIG['public']['port'])} {{
-\treverse_proxy {'https' if https else 'http'}://127.0.0.1:{int(h['port'])} {{
-\t\tflush_interval -1{skip}
-\t}}
-}}
-"""
+    return companion.public_block(h["domain"], int(h["port"]), h.get("https", True))
 
 
 def _tell_hub(domain: str):
@@ -50,7 +43,7 @@ def _tell_hub(domain: str):
         p.unlink(missing_ok=True)
         return
     tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"domain": domain, "port": int(CONFIG["public"]["port"])}), encoding="utf-8")
+    tmp.write_text(json.dumps({"domain": domain, "port": PUBLIC_PORT}), encoding="utf-8")
     os.replace(tmp, p)
 
 
@@ -82,16 +75,16 @@ def status() -> dict:
     pub, h, d = CONFIG.get("public", {}), cfg(), hub.find_dir()
     name = hub._cfg(d)["name"] if d else ""
     base = name.split(".", 1)[1] if name.count(".") >= 2 else ""
-    out = {**_st, "panel": bool(pub.get("active")) and not pub.get("pending"), "domain": h.get("domain", ""), "port": pub.get("port"),
+    out = {**_st, "panel": bool(pub.get("active")) and not pub.get("pending"), "domain": h.get("domain", ""),
            "suggest": f"ai.{base}" if base else "", "cert": None, "public_ip": ""}
     try:
         out["public_ip"] = website.public_ip()
     except Exception:  # noqa: BLE001
         pass
     if h.get("domain"):
-        out["url"] = f"https://{h['domain']}:{pub['port']}/"
+        out["url"] = f"https://{h['domain']}/"
         if not h.get("pending"):
-            out["cert"] = publicaccess.cert_for(h["domain"], int(pub["port"]))
+            out["cert"] = publicaccess.cert_for(h["domain"], PUBLIC_PORT)
     return out
 
 
@@ -109,8 +102,7 @@ def enable(domain: str, user: str):
         raise hub.HubError("Domeniu invalid (ex: ai.esurvey.ro).")
     if domain in [pub["domain"], *pub.get("extra", [])]:
         raise hub.HubError("Numele acesta e folosit de panou. Hub-ul are nevoie de un nume al lui (ex: ai.esurvey.ro).")
-    from . import companion
-    other = {k: v for k, v in companion.used_domains().items() if v not in ("panou", "eSurvey AI Hub")}
+    other = {**{n: "site-ul firmei" for n in website.names()}, **{k: v for k, v in companion.used_domains().items() if v not in ("panou", "eSurvey AI Hub")}}
     if domain in other:
         raise hub.HubError(f"Numele acesta e folosit de {other[domain]}. Hub-ul are nevoie de un nume al lui (ex: ai.esurvey.ro).")
     if companion.any_public_running():
@@ -130,6 +122,9 @@ def enable(domain: str, user: str):
         raise hub.HubError("Hub-ul nu răspunde acum; pornește-l și încearcă din nou.")
     if newer(MIN_HUB, str(run)):
         raise hub.HubError(f"Hub-ul rulează încă versiunea {run}; repornește-l după actualizare și încearcă din nou.")
+    owner = publicaccess._port_owner(PUBLIC_PORT)
+    if owner and owner.lower() not in ("caddy.exe", "caddy"):
+        raise hub.HubError(f"Portul {PUBLIC_PORT} e folosit de „{owner}”.")
     ips, me = _dns(domain), website.public_ip()
     if not ips or (me and me not in ips):
         raise hub.HubError(f"{domain} " + (f"indică spre {', '.join(ips)}" if ips else "nu există încă în DNS")
@@ -158,14 +153,14 @@ def _undo():
 def _finish(domain: str, user: str):
     err = None
     try:
-        port, end = int(CONFIG["public"]["port"]), time.time() + publicaccess.CERT_WAIT
+        port, end = PUBLIC_PORT, time.time() + publicaccess.CERT_WAIT
         while not (real := publicaccess.cert_for(domain, port).get("real")) and time.time() < end:
             time.sleep(5)
         if real:
             CONFIG["public"]["hub"]["pending"] = False
             save_config(CONFIG)
             _tell_hub(domain)
-            publicaccess._audit(user, "AI Hub: acces din internet activat", f"https://{domain}:{port}")
+            publicaccess._audit(user, "AI Hub: acces din internet activat", f"https://{domain}")
         else:
             tail = publicaccess._caddy_log_tail()
             err = f"Nu am obținut certificat pentru {domain}; accesul din internet a rămas oprit." + (f" Mesaj Caddy: {tail}" if tail else "")

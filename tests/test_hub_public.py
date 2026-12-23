@@ -29,6 +29,7 @@ def srv(monkeypatch, tmp_path):
     monkeypatch.setattr(publicaccess, "_state", lambda: {})
     monkeypatch.setattr(publicaccess, "_caddy_log_tail", lambda: "")
     monkeypatch.setattr(publicaccess, "_audit", lambda *a: None)
+    monkeypatch.setattr(publicaccess, "_port_owner", lambda p: "caddy.exe")
     monkeypatch.setattr(hubpublic.time, "sleep", lambda s: None)
     monkeypatch.setattr(hubpublic.threading, "Thread", lambda target, args=(), **k: type("T", (), {"start": lambda self: target(*args)})())
     hubpublic._st.update(running=False, step="", error=None)
@@ -37,10 +38,12 @@ def srv(monkeypatch, tmp_path):
 
 def test_pornire_si_oprire(srv):
     hubpublic.enable("https://AI.esurvey.ro/", "igm")
-    assert json.loads(srv.file.read_text()) == {"domain": DOM, "port": 8443}
+    assert json.loads(srv.file.read_text()) == {"domain": DOM, "port": 443}
     c = website.caddyfile()
-    assert "ai.esurvey.ro:8443 {\n\treverse_proxy https://127.0.0.1:8600 {" in c and "panou.esurvey.ro:8443" in c
-    assert hubpublic.status()["url"] == "https://ai.esurvey.ro:8443/"
+    assert "\nai.esurvey.ro {\n\treverse_proxy https://127.0.0.1:8600 {" in c and "redir @pagina https://ai.esurvey.ro{uri} 302" in c and "panou.esurvey.ro:8443" in c
+    assert hubpublic.status()["url"] == "https://ai.esurvey.ro/"
+    with pytest.raises(website.SiteError, match="AI Hub"):
+        website.save_settings({"domain": DOM, "email": "a@esurvey.ro"})
     with pytest.raises(publicaccess.PublicError):
         publicaccess.set_extra(DOM, "igm")                          # panoul nu poate prelua numele Hub-ului
     hubpublic.disable("igm")
@@ -53,7 +56,7 @@ def test_fara_certificat_ramane_oprit(srv):
     assert not srv.file.exists() and "hub" not in CONFIG["public"] and "rămas oprit" in hubpublic._st["error"]
 
 
-@pytest.mark.parametrize("dom", ["panou.esurvey.ro", "alt.esurvey.ro", "hub.esurvey.ro", "x", "a b.ro", "ai.ro {\n}"])
+@pytest.mark.parametrize("dom", ["panou.esurvey.ro", "alt.esurvey.ro", "hub.esurvey.ro", "www.esurvey.ro", "x", "a b.ro", "ai.ro {\n}"])
 def test_nume_refuzate(srv, dom):
     with pytest.raises(hub.HubError):
         hubpublic.enable(dom, "igm")

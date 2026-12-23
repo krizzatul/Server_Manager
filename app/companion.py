@@ -37,6 +37,26 @@ class AppError(Exception):
     pass
 
 
+def public_block(domain: str, port: int, https: bool) -> str:
+    """Regula Caddy a unei aplicații publice (și a AI Hub-ului): fără port, plus trecerea de la adresa veche."""
+    skip = "\n\t\ttransport http {\n\t\t\ttls_insecure_skip_verify\n\t\t}" if https else ""
+    proxy = f"""\treverse_proxy {'https' if https else 'http'}://127.0.0.1:{port} {{
+\t\tflush_interval -1{skip}
+\t}}
+}}
+"""
+    old = int(CONFIG["public"]["port"])
+    moved = f"""
+{domain}:{old} {{
+\t@pagina {{
+\t\tmethod GET HEAD
+\t\tpath / /login
+\t}}
+\tredir @pagina https://{domain}{{uri}} 302
+{proxy}""" if old != PUBLIC_PORT else ""
+    return f"\n{domain} {{\n{proxy}{moved}"
+
+
 class Companion:
     def __init__(self, *, key: str, name: str, short: str, candidates: list, task: str, port: int, repo: str,
                  install_dir: str, env: str, suggest: str, min_public: str = "0.0.0"):
@@ -429,23 +449,7 @@ class Companion:
         h = self.public_cfg()
         if not h.get("domain"):
             return ""
-        https = h.get("https", True)
-        skip = "\n\t\ttransport http {\n\t\t\ttls_insecure_skip_verify\n\t\t}" if https else ""
-        proxy = f"""\treverse_proxy {'https' if https else 'http'}://127.0.0.1:{int(h['port'])} {{
-\t\tflush_interval -1{skip}
-\t}}
-}}
-"""
-        old = int(CONFIG["public"]["port"])
-        moved = f"""
-{h['domain']}:{old} {{
-\t@pagina {{
-\t\tmethod GET HEAD
-\t\tpath / /login
-\t}}
-\tredir @pagina https://{h['domain']}{{uri}} 302
-{proxy}""" if old != PUBLIC_PORT else ""
-        return f"\n{h['domain']} {{\n{proxy}{moved}"
+        return public_block(h["domain"], int(h["port"]), h.get("https", True))
 
     def _tell(self, domain: str):
         """Scrie (sau șterge) numele public; aplicația îl citește la următoarea cerere, fără repornire."""
