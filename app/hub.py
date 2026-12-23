@@ -85,7 +85,7 @@ def known_dirs() -> list:
 
 
 def docs_root(d: str) -> Path:
-    """Dosarul în care stau documentele Hub-ului: cel ales din AI → Stocare sau data\\."""
+    """Dosarul în care stau documentele Hub-ului: cel ales din eSurvey AI Hub → Stocare sau data\\."""
     try:
         v = json.loads((Path(d) / "data" / "config.json").read_text(encoding="utf-8-sig")).get("docs_dir")
     except (OSError, ValueError, AttributeError):

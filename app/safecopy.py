@@ -580,7 +580,7 @@ def restore(name: str, passphrase: str, panel: bool, with_hub: bool, with_dosare
                 raise SafeError("Copia nu conține datele eSurvey AI Hub.")
             d = hub.find_dir()
             if not d:
-                raise SafeError("eSurvey AI Hub nu e instalat. Instalează-l din AI → eSurvey AI Hub, apoi restaurează-i datele.")
+                raise SafeError("eSurvey AI Hub nu e instalat. Instalează-l din Aplicații → eSurvey AI Hub, apoi restaurează-i datele.")
             if hub.busy():
                 raise SafeError("eSurvey AI Hub se instalează sau se actualizează acum; încearcă după ce termină.")
             if appbackup.HUB.copying():

@@ -127,11 +127,11 @@ def ollama(st: dict, cond):
         return
     up = ai.running()
     cond(st, "ollama", _count(st, "ollama_down", not up, 6), "ollama", "Ollama nu rulează",
-         "Modelele AI nu sunt disponibile (nici în eSurvey AI Hub). Pornește-l din AI → Ollama.",
+         "Modelele AI nu sunt disponibile (nici în eSurvey AI Hub). Pornește-l din eSurvey AI Hub → Ollama.",
          resolved="Ollama rulează din nou.")
     cpu = up and ai.driver_ok() and ai.compute_info().get("compute_gpu") is False
     cond(st, "ollama_cpu", _count(st, "ollama_on_cpu", bool(cpu), 10), "ollama", "Ollama rulează pe procesor, nu pe placa video",
-         "Răspunsurile AI vor fi de zeci de ori mai lente. Cauza și butoanele de reparare sunt în AI → Ollama.",
+         "Răspunsurile AI vor fi de zeci de ori mai lente. Cauza și butoanele de reparare sunt în eSurvey AI Hub → Ollama.",
          resolved="Ollama folosește din nou placa video.")
 
 

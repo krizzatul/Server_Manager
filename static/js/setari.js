@@ -162,7 +162,7 @@ apps.setari = {
           ${p.public_ip && !x.dns.includes(p.public_ip) ? ` <span class="pill warn">DNS: ${esc(x.dns.join(", ") || "negăsit")}</span>` : ""}</span>`).join("")}
         <span>Din birou (rezervă)</span><span class="mono">${p.lan_ips.map((i) => `https://${esc(i)}:${p.port}`).join(", ")}</span></div>
         <div class="form-row" style="margin-top:12px"><label>Alte domenii pentru panou</label><div style="display:flex;gap:8px"><input id="pub_extra" style="flex:1" placeholder="ex: www.esurvey.ro, esurvey.ro" value="${esc((p.extra || []).map((x) => x.domain).join(", "))}"><button id="pub_extra_save">Salvează</button></div>
-          <div class="muted" style="font-size:12px;margin-top:4px">Panoul răspunde și la aceste domenii, fără port. Numele folosite de site rămân pe portul ${p.port}. Fiecare trebuie să indice spre ${esc(p.public_ip || "IP-ul public")}; certificatul se cere automat, iar dacă nu vine în 2 minute domeniul e scos la loc.</div></div>
+          <div class="hint">Panoul răspunde și la aceste domenii, fără port. Numele folosite de site rămân pe portul ${p.port}. Fiecare trebuie să indice spre ${esc(p.public_ip || "IP-ul public")}; certificatul se cere automat, iar dacă nu vine în 2 minute domeniul e scos la loc.</div></div>
         <div class="toolbar" style="justify-content:flex-end;margin:10px 0 0"><button class="danger" id="pub_off">Dezactivează adresa publică</button></div>`;
       this.$("#pub_extra_save").addEventListener("click", async () => {
         const extra = this.$("#pub_extra").value.trim();

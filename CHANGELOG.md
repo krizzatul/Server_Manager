@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.56.1 — aplicația AI se numește eSurvey AI Hub
+- Aplicația „AI” se numește acum **eSurvey AI Hub**. Se deschide direct la Hub, primul în listă; Ollama, Modele, Acces din rețea și Stocare sunt dedesubt.
+- Setări → Acces: textul de sub „Alte domenii pentru panou” nu mai e înghesuit în stânga.
+
 ## 1.56.0 — panoul fără port; restricțiile se aplică și pe 443
 - Server Manager se deschide din internet la adresa fără port (ex. https://panou.esurvey.ro). Adresa cu `:8443` duce la cea nouă. După IP, din birou, rămâne `:8443`.
 - **Reparat (din 1.55.0):** „Acces doar din anumite țări” și „Permis de la” apărau doar portul 8443. eSurvey Dosare și AI Hub, mutate pe 443, rămăseseră în afara lor, doar cu parolă și cod 2FA. Restricțiile se aplică acum și la adresele fără port, inclusiv la panou. Site-ul firmei rămâne deschis tuturor.

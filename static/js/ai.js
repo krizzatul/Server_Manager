@@ -1,5 +1,5 @@
 "use strict";
-// ============================================================ APLICAȚIE: AI (Ollama)
+// ============================================================ APLICAȚIE: eSurvey AI Hub (Hub-ul și Ollama, pe care îl folosește)
 function infoBox(title, body, btn = "Închide") {
   const m = modal(title, body, `<button data-x="no">${esc(btn)}</button>`);
   m.addEventListener("click", (e) => {
@@ -9,14 +9,14 @@ function infoBox(title, body, btn = "Închide") {
   return m;
 }
 apps.ai = {
-  title: "AI", icon: "ai", w: 1100, h: 720, tab: "srv",
-  tabs: [["srv", "Ollama"], ["models", "Modele"], ["lan", "Acces din rețea"], ["store", "Stocare"], ["hub", "eSurvey AI Hub"]],
+  title: "eSurvey AI Hub", icon: "ai", w: 1100, h: 720, tab: "hub",
+  tabs: [["hub", "eSurvey AI Hub"], ["srv", "Ollama"], ["models", "Modele"], ["lan", "Acces din rețea"], ["store", "Stocare"]],
   init() {
     this.root.classList.add("split");
     this.root.innerHTML = `<div class="side"><div class="sh">AI local</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}<div id="ai_st" class="ai-st"></div></div><div class="content" id="body" style="display:flex;flex-direction:column;min-height:0"></div>`;
     this.root.querySelector(".side").addEventListener("click", (e) => { const t = e.target.closest("[data-tab]"); if (t) this.switchTab(t.dataset.tab); });
     this.root.addEventListener("click", (e) => this.onClick(e));
-    this.load().then(() => this.switchTab("srv"));
+    this.load().then(() => this.switchTab("hub"));
   },
   async load() {
     try { this.st = await api("/api/ai"); } catch (e) { this.st = null; toast(e.message, true); }
