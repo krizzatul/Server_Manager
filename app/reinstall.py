@@ -126,7 +126,7 @@ def write_kit(dest: Path, inv: dict) -> Path:
     from . import updater
     kit = dest / KIT
     kit.mkdir(exist_ok=True)
-    if IS_WINDOWS:
+    if IS_WINDOWS and not str(dest).startswith("\\\\"):          # pe un NAS, drepturile se stabilesc din NAS
         from .hardening import ADMINS, SYSTEM, _icacls
         _icacls(str(kit), "/inheritance:r", "/grant:r", f"{SYSTEM}:(OI)(CI)F", f"{ADMINS}:(OI)(CI)F", "/Q")
     tmp = kit / "ServerManager.zip.tmp"

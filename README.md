@@ -17,7 +17,7 @@ Panou web pentru administrarea unui server Windows, accesibil din browser (PC sa
 | **Baze de date** | **MariaDB** instalată din panou (descărcare verificată, serviciu Windows, accesibilă doar de pe server, parolă root generată și arătată o singură dată) sau conectare la o instalare existentă; pornire/oprire și stare; baze de date și utilizatori cu drepturi (complet / citire și scriere / doar citire); **explorator** de tabele cu editor SQL (implicit doar citire; datele spațiale apar ca text, ex. POINT(x y)); **backup** automat câte un fișier pe bază, cu restaurare și descărcare |
 | **Securitate** | Verificarea configurației Windows (firewall, Defender, actualizări, Remote Desktop/NLA, SMBv1, Guest, politici de parole și blocare, auditare, UAC, expunerea panoului, backup) cu scor, explicații și butoane „Rezolvă”; **blocare automată** a IP-urilor care încearcă parole (Windows, Remote Desktop, panou) cu expirare și listă albă; **sesiuni active** cu închidere la distanță și **schimbarea parolei** |
 | **Setări** | Numele panoului și fundalul desktopului (variante sau imagine proprie); **utilizatori** (adăugare cu cod QR pentru 2FA, ștergere, mutarea 2FA pe alt telefon); **acces** (port, de unde e permis panoul, durata sesiunii, pragurile de blocare); discurile și dosarele din Fișiere; repornirea panoului și regenerarea certificatului. Schimbările sensibile cer codul 2FA |
-| **Backup** | Fila „Foldere”: joburi programate (oră + zile) care arhivează un folder în .zip și păstrează ultimele N arhive; „Rulează acum”; istoric. Fila „Panou și aplicații”: copia criptată a setărilor și conturilor panoului și starea copiilor făcute de eSurvey AI Hub și eSurvey Dosare |
+| **Backup** | Fila „Foldere”: joburi programate (oră + zile) care arhivează un folder în .zip și păstrează ultimele N arhive; „Rulează acum”; istoric. Fila „Panou și aplicații”: copia criptată a setărilor și conturilor panoului și a site-ului, ARK Manager și starea copiilor făcute de eSurvey AI Hub și eSurvey Dosare. Fila „Reinstalare”: ce e pregătit pentru un Windows nou și ce a rămas de făcut după |
 
 ## Instalare
 
@@ -33,6 +33,14 @@ Alt port sau acces doar de la anumite IP-uri:
 ```powershell
 .\instalare.ps1 -Port 9443 -PermiteDeLa "86.120.10.5,192.168.1.0/24"
 ```
+
+## Windows reinstalat
+
+1. Înainte: **Backup → Reinstalare** trebuie să fie fără puncte roșii. Fă câte o copie nouă în panou, AI Hub și eSurvey Dosare. La instalarea Windows-ului șterge doar partiția sistemului.
+2. După: dublu clic pe `REINSTALARE.cmd` din `<dosarul copiilor>\Reinstalare` și scrie parola copiilor panoului. Intri cu contul și codul 2FA de dinainte.
+3. **Backup → Reinstalare** arată pașii rămași: accesul din internet, AI Hub și eSurvey Dosare (instalare din panou, apoi restaurare din copia lor), ARK Manager, Ollama.
+
+Proba rulează pe două calculatoare Windows Server 2025 la fiecare modificare a acestei părți (`tools/proba_reinstalare.ps1`).
 
 ## Site-ul firmei (www.esurvey.ro)
 

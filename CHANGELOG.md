@@ -1,5 +1,15 @@
 # Noutăți Server Manager
 
+## 1.51.0 — pregătit pentru reinstalarea Windows-ului
+- **Kit de reinstalare.** La fiecare copie, lângă fișierele `.smsafe` apare dosarul „Reinstalare”: programul panoului, `REINSTALARE.cmd` și pașii, cu IP-ul și numele serverului. Pe un Windows nou, dublu clic pe `REINSTALARE.cmd` instalează Python și panoul și readuce conturile, codurile 2FA, setările și site-ul. Nu mai e nevoie de GitHub ca să pornești.
+- **Backup → Reinstalare** verifică dacă totul e salvat și în alt loc decât pe discul Windows-ului: panoul, site-ul, AI Hub, eSurvey Dosare, ARK, bazele de date, modelele AI. După o reinstalare arată pașii rămași, cu butoane, și ce era pe Windows-ul vechi și lipsește: partajări, conturi, reguli de firewall, sarcini, programe.
+- **Copia panoului** cuprinde acum și site-ul firmei, ARK Manager (programul, conturile și setările; lumile au backup-ul lor) și un inventar al Windows-ului.
+- **Accesul din internet** (panou, AI Hub, eSurvey Dosare) se pornește la loc cu un buton. Până acum, după o restaurare trebuia să-ți amintești adresele.
+- IP-urile blocate și blocarea pe țări își refac singure regulile de firewall pe Windows-ul nou.
+- `instalare.ps1` poate fi rulat din nou fără să ceară alt cont, fără să strice diacriticele din setări și fără să schimbe portul când accesul din internet e activ. Verifică semnătura programului de instalare Python și amprentele pachetelor.
+- Reparat: scripturile panoului căutau sarcina „ServerManager” după nume, iar Windows Server are și el una. Acum o caută doar în dosarul ei.
+- Reparat: dacă Windows nu putea decripta o clipă un secret (token, parolă, 2FA), prima salvare a setărilor îl pierdea.
+
 ## 1.50.1 — file mai clare în Backup
 - „Setări” se numește acum **Panou și aplicații** și se deschide prima: copia panoului și starea copiilor făcute de AI Hub și eSurvey Dosare.
 - „Dosare” se numește acum **Foldere**, ca să nu se confunde cu eSurvey Dosare. Joburile existente rămân neschimbate.

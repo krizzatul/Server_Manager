@@ -165,8 +165,8 @@ apps.backup = {
     this.$("#ri_rf").addEventListener("click", () => { this.riT = 0; this.refresh(); });
     this.riT = 0;
   },
-  riRows(rows) {
-    const pill = { ok: '<span class="pill ok">în regulă</span>', info: '<span class="pill muted">de știut</span>', warn: '<span class="pill warn">atenție</span>', bad: '<span class="pill bad">lipsește</span>' };
+  riRows(rows, bad = "lipsește") {
+    const pill = { ok: '<span class="pill ok">în regulă</span>', info: '<span class="pill muted">de știut</span>', warn: '<span class="pill warn">atenție</span>', bad: `<span class="pill bad">${bad}</span>` };
     return `<div class="table-wrap"><table><tbody>${rows.map((r) => `<tr><td style="width:96px">${pill[r.level]}</td><td style="width:210px"><b>${esc(r.name)}</b></td><td style="white-space:normal">${esc(r.text)}</td>
       <td class="actions" style="width:110px">${r.act ? `<button class="small${r.act.public ? " primary" : ""}" data-ri='${esc(JSON.stringify(r.act))}'>${esc(r.act.label)}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
   },
@@ -179,7 +179,7 @@ apps.backup = {
     const missing = a?.missing?.length ? `<h2>Era pe Windows-ul vechi și lipsește aici</h2><p class="muted">Nu se refac singure. Pune la loc doar ce îți trebuie.</p>
       ${a.missing.map((g) => `<details class="box" style="margin-top:8px"><summary><b>${esc(g.title)}</b> (${g.items.length})</summary><div style="margin-top:8px">${g.items.map((x) => `<div><span>${esc(x.name)}</span> <span class="muted mono">${esc(x.info)}</span></div>`).join("")}</div></details>`).join("")}` : "";
     this.$("#ri").innerHTML = (a ? `<div class="notice ${a.left ? "" : "ok"}"><b>Panou restaurat pe un Windows nou.</b> ${a.left ? `Au rămas ${a.left === 1 ? "un pas" : a.left + " pași"}.` : "Toți pașii sunt gata."}
-        <button class="small" id="ri_done" style="margin-left:8px">Închide lista</button></div><h2>După reinstalare</h2>${this.riRows(a.rows)}${missing}<h2>Pregătirea pentru următoarea</h2>` : "")
+        <button class="small" id="ri_done" style="margin-left:8px">Închide lista</button></div><h2>După reinstalare</h2>${this.riRows(a.rows, "de făcut")}${missing}<h2>Pregătirea pentru următoarea</h2>` : "")
       + `<div class="notice ${d.level === "ok" ? "ok" : ""}">${sum[d.level]}</div>${this.riRows(d.rows)}
       <p class="muted" style="margin-top:10px">Pașii pentru ziua reinstalării sunt în fișierul CITESTE-MA.txt din kit. La instalarea Windows-ului șterge doar partiția sistemului.</p>`;
     this.$("#ri_done")?.addEventListener("click", async () => {
