@@ -50,6 +50,7 @@ def lume(tmp_path, monkeypatch):
     monkeypatch.setattr(website, "VERSIONS_DIR", tmp_path / "versiuni")
     monkeypatch.setattr(ark, "find_dir", lambda: None)
     monkeypatch.setattr(reinstall, "OLD_FILE", data / "windows_vechi.json")
+    monkeypatch.setattr(reinstall, "inventory", lambda: {})         # pe Windows ar citi calculatorul de test
     CONFIG.pop("reinstall", None)
     CONFIG.update(site={"root": str(www)}, file_roots=[str(tmp_path)], port=8443, idrac={"password": "secret-idrac"}, alerts={"discord": {"webhook": "https://w"}})
     safecopy.save_cfg({"dest": str(dest), "passphrase": PW, "enabled": True, "keep": 2})

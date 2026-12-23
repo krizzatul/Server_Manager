@@ -48,7 +48,8 @@ if ($Pas -eq "vechi") {
     [Environment]::SetEnvironmentVariable("SM_PAROLA_COPIEI", $env:SM_PAROLA_COPIEI, "Machine")
     if (Test-Path $sm) { throw "există deja" }
     & "C:\Backup Server Manager\Reinstalare\REINSTALARE.cmd"          # exact dublul clic
-    for ($i = 0; $i -lt 100 -and -not (Test-Path $vpy); $i++) { Start-Sleep 3 }
+    for ($i = 0; $i -lt 60 -and -not (Test-Path $vpy); $i++) { Start-Sleep 3 }
+    if (-not (Test-Path $vpy)) { throw "REINSTALARE nu a ajuns la mediul Python" }
     Asteapta
     for ($i = 0; $i -lt 60 -and -not (Get-ScheduledTask ServerManager-Restart -ErrorAction SilentlyContinue); $i++) { Start-Sleep 2 }
     Start-Sleep 10; Asteapta
@@ -60,7 +61,8 @@ if ($Pas -eq "vechi") {
     if ($t.Principal.UserId -ne "SYSTEM" -or $t.Actions[0].Arguments -ne "-m app.supervisor") { throw "sarcina" }
     icacls "$sm\data\config.json"
   } finally {
-    Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match "REINSTALARE.ps1" } | ForEach-Object { Write-Host $_.CommandLine; Stop-Process -Id $_.ProcessId -Force }
+    Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -cmatch "REINSTALARE.ps1" } | ForEach-Object { Write-Host $_.CommandLine; Stop-Process -Id $_.ProcessId -Force }
+    Get-ChildItem "C:\Backup Server Manager" -Recurse | ForEach-Object { $_.FullName }
     Get-Content "C:\Backup Server Manager\Reinstalare\jurnal-reinstalare.txt" -Encoding UTF8 -ErrorAction SilentlyContinue
   }
 }
