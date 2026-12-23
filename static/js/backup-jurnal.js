@@ -81,7 +81,7 @@ apps.backup = {
     });
   },
 
-  // ---------- setările panoului; starea copiilor făcute de AI Hub și Dosare
+  // ---------- setările panoului; starea copiilor făcute de AI Hub, Dosare și ARK Manager
   init_setari() {
     this.$("#body").innerHTML = `<div class="toolbar"><button class="primary" id="s_run" disabled>Fă o copie acum</button><button id="s_cfg" disabled>Program și parolă</button></div>
       <div id="s_info"></div><div id="s_apps"></div>

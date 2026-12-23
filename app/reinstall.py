@@ -283,29 +283,38 @@ def _app_row(b) -> dict | None:
 
 
 def _ark_rows() -> list:
-    from . import ark, safecopy
+    from . import appbackup, ark, safecopy
     d = ark.find_dir()
     if not d:
         return []
     good = next((h for h in safecopy.history() if h.get("status") == "ok"), {})
     out = [_row("ark", "ARK Manager", "ok" if good.get("ark") else "bad", "Programul, conturile și setările lui sunt în copia panoului." if good.get("ark")
                 else "Setările lui nu sunt în ultima copie a panoului; fă o copie nouă.", None if good.get("ark") else {"label": "Deschide", "tab": "setari"})]
+    s = appbackup.ARK.read()
+    if s["warn"]:
+        out.append(_row("arkcopie", "Copia proprie ARK Manager", "info", s["warn"]))
+    else:
+        out.append({**_app_row(appbackup.ARK), "key": "arkcopie", "name": "Copia proprie ARK Manager"})
     try:
         c = json.loads((Path(d) / "data" / "config.json").read_text(encoding="utf-8-sig"))
         dest, servers = str(c.get("backupDir") or ""), [s for s in c.get("servers") or [] if isinstance(s, dict)]
     except (OSError, ValueError, AttributeError):
         return [*out, _row("arklumi", "Lumile ARK", "warn", "Configurația managerului nu poate fi citită.")]
     lvl, where = _place(dest)
-    late = []
+    late, seen = [], []
     for s in servers:
         try:
             last = max((f.stat().st_mtime for f in (Path(dest) / str(s.get("id"))).iterdir() if f.is_file()), default=0)
         except OSError:
             last = 0
-        if not last:
-            late.append(str(s.get("name") or s.get("id"))[:60])
+        name = str(s.get("name") or s.get("id"))[:60]
+        if last:
+            seen.append((last, name))
+        else:
+            late.append(name)
     if servers:
         out.append(_row("arklumi", "Lumile ARK", _worst(lvl, "warn" if late else "ok"), f"Backup-urile managerului: {where}."
+                        + (f" Cel mai vechi „ultim backup”: {min(seen)[1]}, {_when(datetime.fromtimestamp(min(seen)[0]).isoformat())}." if seen else "")
                         + (f" Fără niciun backup: {', '.join(late)}." if late else "") + " Jocul se descarcă din nou din manager."))
     return out
 
@@ -339,7 +348,7 @@ def _other_rows() -> list:
 
 def readiness() -> dict:
     from . import appbackup
-    rows = _panel_rows() + [r for r in (_app_row(b) for b in appbackup.ALL.values()) if r] + _ark_rows() + _other_rows()
+    rows = _panel_rows() + [r for r in (_app_row(b) for b in (appbackup.HUB, appbackup.DOSARE)) if r] + _ark_rows() + _other_rows()
     return {"rows": rows, "level": _worst(*(r["level"] if r["level"] != "info" else "ok" for r in rows)), "after": after()}
 
 

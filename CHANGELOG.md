@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.52.0 — starea copiei proprii a ARK Manager
+- Backup → „Panou și aplicații” arată și copia pe care și-o face ARK Manager (de la versiunea 932df42): programul, dosarul, ultima copie și eroarea. Intră și în alertele de backup eșuat sau ratat.
+- Conturile și setările ARK rămân și în copia panoului, până e probată pe server copia proprie.
+- Backup → Reinstalare arată serverul ARK cu cel mai vechi „ultim backup” al lumii.
+
 ## 1.51.2 — ARK: DirectX se instalează și când programul Microsoft eșuează
 - „Pregătește și pornește” se oprea la „DirectX: instalarea a ieșit cu codul 4294967287”. Acum, dacă programul de instalare Microsoft eșuează, panoul scoate din același pachet semnat fișierele cerute de serverele ARK și merge mai departe. Motivul eșecului, din jurnalul DirectX, apare în fereastră.
 

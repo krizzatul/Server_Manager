@@ -1,7 +1,8 @@
 """Copia de siguranță a panoului, criptată cu o parolă aleasă de utilizator: setări, conturi, site-ul firmei, un inventar
 al Windows-ului și ARK Manager (programul și setările; lumile au backup-ul lor). Lângă ea se scrie kitul de reinstalare.
 
-eSurvey AI Hub (de la 0.11.0) și eSurvey Dosare (de la 1.3.0) își fac singure copiile; starea lor: appbackup.py. Datele lor din
+eSurvey AI Hub (de la 0.11.0) și eSurvey Dosare (de la 1.3.0) își fac singure copiile; starea lor: appbackup.py. ARK Manager și-o face și el
+(de la 932df42), dar rămâne și în copia panoului până e probată pe server. Datele Hub-ului și Dosarelor din
 copiile vechi ale panoului se pot restaura în continuare de aici.
 
 De ce e separată de backup-urile obișnuite: pe disc, secretele (parole, 2FA, tokenuri) sunt criptate cu cheia acestui
@@ -39,7 +40,7 @@ PANEL_FILES = ["backup_jobs.json", "backup_history.json", "db_backup_history.jso
                "speedtest.json"]
 # ARK Manager nu are copie proprie pentru conturi și setări; din dosarul lui se iau doar acestea (nu serverele de joc)
 ARK_DIRS, ARK_FILES = ("src", "public", "data"), ("package.json", "package-lock.json", "README.md", "version.txt", "service.bat", "start.bat", "start-as-admin.bat")
-ARK_SKIP = ("logs", "updates", "root", "inainte_de_restaurare")            # din data\\: jurnale, versiuni descărcate, jocul
+ARK_SKIP = ("logs", "updates", "root", "inainte_de_restaurare", "restore-previous")   # din data\\: jurnale, versiuni descărcate, jocul, date puse deoparte
 MAX_PART = 200 * 1024 ** 2                                                # site-ul, respectiv ARK Manager
 PANEL_RE = re.compile(r"wallpaper\.[a-z0-9]{2,5}")
 # ce rămâne de pe serverul actual la restaurare: altfel panoul ar putea porni la o adresă la care nu mai ajungi

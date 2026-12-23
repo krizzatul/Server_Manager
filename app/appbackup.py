@@ -1,6 +1,6 @@
-"""Copiile de siguranță pe care și le fac singure eSurvey AI Hub și eSurvey Dosare, văzute din panou (doar citire).
+"""Copiile de siguranță pe care și le fac singure eSurvey AI Hub, eSurvey Dosare și ARK Manager, văzute din panou (doar citire).
 
-Ambele aplicații scriu la fel: data\\backup_history.json (istoricul, cea mai nouă prima) și data\\config.json → backup (programul).
+Toate scriu la fel: data\\backup_history.json (istoricul, cea mai nouă prima) și data\\config.json → backup (programul).
 Panoul citește starea ca să avertizeze când datele nu sunt salvate și ca să nu oprească o aplicație în timpul unei copii.
 """
 import json
@@ -28,6 +28,15 @@ def _num(x) -> float:
         return 0.0
 
 
+def _local(t) -> str:
+    """Ora locală, fără fus: ARK Manager o scrie în UTC („…Z”), celelalte aplicații direct în ora locală."""
+    try:
+        v = datetime.fromisoformat(str(t))
+    except ValueError:
+        return ""
+    return (v.astimezone().replace(tzinfo=None) if v.tzinfo else v).isoformat(timespec="seconds")
+
+
 def _history(d: str) -> list:
     return [x for x in _json(Path(d) / "data" / "backup_history.json", list) if isinstance(x, dict)]
 
@@ -48,8 +57,24 @@ class AppBackup:
         if self.key == "hub":
             from . import hub
             return hub.find_dir()
+        if self.key == "ark":
+            from . import ark
+            return ark.find_dir()
         from .dosare import APP
         return APP.find_dir()
+
+    def _version(self, d: str) -> tuple:
+        """(versiunea, își face singură copia, scrie și starea ei)"""
+        from .updater import newer
+        if self.key == "ark":                # nu are număr de versiune, doar commit; copia proprie a venit cu acest fișier (932df42)
+            from . import ark
+            has = (Path(d) / "src" / "appbackup.js").is_file()
+            return ark._version(Path(d)), has, has
+        try:
+            v = (Path(d) / "VERSION").read_text(encoding="utf-8").strip()
+        except OSError:
+            v = ""
+        return v, bool(v) and not newer(self.copies_from, v), bool(v) and not newer(self.state_from, v)
 
     def copying(self) -> bool:
         """Aplicația scrie sau restaurează chiar acum o copie, deci nu trebuie oprită."""
@@ -59,17 +84,12 @@ class AppBackup:
 
     def read(self) -> dict:
         """Starea copiei. Din setările aplicației se iau doar câmpurile de mai jos: parolele nu se citesc mai departe de aici."""
-        from .updater import newer
         d = self.find_dir()
         if not d:
             return {"key": self.key, "name": self.name, "found": False}
-        try:
-            version = (Path(d) / "VERSION").read_text(encoding="utf-8").strip()
-        except OSError:
-            version = ""
+        version, copies_itself, supported = self._version(d)
         b = _json(Path(d) / "data" / "config.json", dict).get("backup")
         b = b if isinstance(b, dict) else {}
-        supported = bool(version) and not newer(self.state_from, version)
         times = [t for t in (b.get("times") if isinstance(b.get("times"), list) else [b.get("time")]) if re.fullmatch(r"\d\d:\d\d", str(t))]
         days = [x for x in b["days"] if type(x) is int and 0 <= x <= 6] if isinstance(b.get("days"), list) else []
         out = {"key": self.key, "name": self.name, "found": True, "version": version, "supported": supported, "where": self.where,
@@ -81,20 +101,22 @@ class AppBackup:
         if copies:
             c = copies[0]
             fresh = time.time() - _num(c.get("ts")) < STALE
-            out["last"] = {**{k: str(c.get(k) or "") for k in ("time", "status", "error", "file")}, "size": _num(c.get("size"))}
-            out["last_ok"] = str(good.get("time") or "")
+            out["last"] = {**{k: str(c.get(k) or "") for k in ("status", "error", "file")}, "time": _local(c.get("time")), "size": _num(c.get("size"))}
+            out["last_ok"] = _local(good.get("time"))
             out["running"] = c.get("status") == "running" and fresh
             if c.get("status") == "running" and not fresh:
                 out["last"].update(status="error", error="Întreruptă: aplicația sau serverul s-a oprit între timp.")
                 out["error"] = out["last"]["error"]
             else:
                 out["error"] = self._error([x for x in copies if x.get("status") != "running"], out["running"])
-        out["warn"] = self._warn(version, out, good)
+        out["warn"] = self._warn(version, copies_itself, out, good)
         return out
 
-    def _warn(self, version: str, s: dict, good: dict) -> str:
-        from .updater import newer
-        if not version or newer(self.copies_from, version):
+    def _warn(self, version: str, copies_itself: bool, s: dict, good: dict) -> str:
+        if self.key == "ark" and not s["enabled"]:       # nu se pierde nimic: panoul îi salvează încă datele
+            return "Copia proprie a ARK Manager nu e " + (f"pornită. O pornești din {self.where}." if copies_itself else
+                    "disponibilă în versiunea instalată. Actualizează managerul din Panel settings → Manager updates.") + " Până atunci, conturile și setările lui rămân în copia panoului."
+        if not copies_itself:
             return (f"Datele {self.name} nu sunt salvate: versiunea instalată ({version or 'necunoscută'}) nu își face singură copia completă, iar "
                     f"panoul nu o mai face. Actualizează aplicația la {self.state_from} sau mai nou, apoi pornește copia din {self.where}.")
         if not s["supported"]:
@@ -131,9 +153,10 @@ class AppBackup:
                 "patience": 10}      # după o repornire a serverului, aplicația recuperează singură ora ratată în câteva minute
 
 
-# AI Hub reia un eșec de cel mult două ori, din oră în oră; eSurvey Dosare la 15 minute, până reușește
+# AI Hub reia un eșec de cel mult două ori, din oră în oră; eSurvey Dosare la 15 minute, până reușește; ARK Manager de două ori, la 30 de minute
 HUB = AppBackup("hub", "eSurvey AI Hub", "0.11.0", "0.11.0", "eSurvey AI Hub → Administrare → Setări → Copie de siguranță",
                 "02:30", "programat", 3, 75 * 60)
 DOSARE = AppBackup("dosare", "eSurvey Dosare", "1.3.0", "1.3.1", "eSurvey Dosare → Administrare → Copii de siguranță",
                    "20:00", "program", 3, 25 * 60)
-ALL = {x.key: x for x in (HUB, DOSARE)}
+ARK = AppBackup("ark", "ARK Manager", "", "", "ARK Manager → Panel settings → Backup", "04:00", "programat", 3, 45 * 60)
+ALL = {x.key: x for x in (HUB, DOSARE, ARK)}

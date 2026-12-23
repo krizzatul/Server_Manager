@@ -23,7 +23,7 @@ VECHI = {"machine": "vechi", "computer": "BLADE", "timezone": "GTB Standard Time
 def blade(lume, monkeypatch, tmp_path):
     """Panoul cu acces din internet și cu ARK Manager alături."""
     a = tmp_path / "ESRV ARK" / "Manager"
-    for n, t in {"src/index.js": "// cod", "public/index.html": "<html>", "package.json": "{}", "service.bat": "rem", "node_modules/x/i.js": "mare", "data/logs/manager.log": "jurnal",
+    for n, t in {"src/index.js": "// cod", "public/index.html": "<html>", "package.json": "{}", "service.bat": "rem", "node_modules/x/i.js": "mare", "data/logs/manager.log": "jurnal", "data/restore-previous/x/config.json": "{}",
                  "data/tls/ca.key": "CHEIE", "data/config.json": json.dumps({"panel": {"port": 1}, "servers": [{"id": "a1", "name": "Island"}], "webhook": "https://secret"})}.items():
         (a / n).parent.mkdir(parents=True, exist_ok=True)
         (a / n).write_text(t, encoding="utf-8")
@@ -142,8 +142,9 @@ def test_verificarea_de_dinainte(blade, monkeypatch, login):
     assert r["panou"] == r["kit"] == r["ark"] == "bad" and r["hub"] == "bad"
     safecopy.run()
     d = login.get("/api/reinstall").json()
+    assert "Actualizează managerul" in next(x["text"] for x in d["rows"] if x["key"] == "arkcopie")
     r = {x["key"]: x["level"] for x in d["rows"]}
-    assert r["panou"] == r["kit"] == r["ark"] == r["site"] == "ok" and d["after"] is None and d["level"] == "bad"
+    assert r["arkcopie"] == "info" and r["panou"] == r["kit"] == r["ark"] == r["site"] == "ok" and d["after"] is None and d["level"] == "bad"
     assert PW not in json.dumps(d) and "secret" not in json.dumps(d)
 
 

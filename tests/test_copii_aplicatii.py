@@ -1,12 +1,12 @@
 """Starea copiilor pe care și le fac singure AI Hub și eSurvey Dosare: citire fără parole, avertismente, alerte, blocarea opririi lor."""
 import json
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 import pytest
 
-from app import alerts, alerts_services as A, backup, companion, database, dosare, hub, safecopy
-from app.appbackup import DOSARE, HUB
+from app import alerts, alerts_services as A, ark, backup, companion, database, dosare, hub, safecopy
+from app.appbackup import ARK, DOSARE, HUB
 
 
 @pytest.fixture
@@ -162,3 +162,56 @@ def test_dosare_nu_e_oprita_in_timpul_copiei(ds, monkeypatch, tmp_path):
     with pytest.raises(companion.AppError, match="copia de siguranță"):
         dosare.APP.install("", "", update=True)
     assert not dosare.APP._inst["running"]
+
+
+# ------------------------------------------------------------ ARK Manager
+@pytest.fixture
+def am(tmp_path, monkeypatch):
+    d = tmp_path / "ESRV ARK" / "Manager"
+    (d / "data").mkdir(parents=True)
+    (d / "src").mkdir()
+    (d / "src" / "appbackup.js").write_text("//")
+    (d / "version.txt").write_text("932df42868f493a5df25c3fb7cbe9ede26b55b1c|2026-12-23T15:50:12+00:00|Encrypted backup")
+    monkeypatch.setattr(hub, "find_dir", lambda: None)
+    monkeypatch.setattr(dosare.APP, "find_dir", lambda: None)
+    monkeypatch.setattr(ark, "find_dir", lambda: str(d))
+
+    def scrie(hist=(), **b):
+        b = {"enabled": True, "time": "04:00", "days": [0, 1, 2, 3, 4, 5, 6], "dest": "E:\\Copii ARK", "keep": 14, "changed": int(time.time()) - 9 * 86400, **b}
+        (d / "data" / "config.json").write_text(json.dumps({"backup": b, "backupKey": {"key": "SECRET1"}, "servers": []}), encoding="utf-8")
+        (d / "data" / "backup_history.json").write_text(json.dumps(list(hist)), encoding="utf-8")
+        return d
+    scrie()
+    return scrie
+
+
+def _u(status="ok", ago=0.0, **k):
+    """Ca ARK Manager: ora în UTC, cu milisecunde."""
+    c = _c(status, ago, file="ark-manager_x.arkbak", **k)
+    return {**c, "time": datetime.fromtimestamp(c["ts"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.123Z")}
+
+
+def test_ark_stare(am, monkeypatch):
+    if hasattr(time, "tzset"):
+        monkeypatch.setenv("TZ", "Europe/Bucharest")
+        time.tzset()
+    x = _u(ago=1)
+    am([x])
+    s = ARK.read()
+    assert s["enabled"] and s["warn"] == s["error"] == "" and s["version"].startswith("932df42")
+    assert s["last"]["time"] == s["last_ok"] == datetime.fromtimestamp(x["ts"]).isoformat(timespec="seconds")       # ora locală, nu UTC
+    assert "SECRET" not in json.dumps(safecopy.status())
+    assert A.missed(ARK.alert_item()["job"], ARK.alert_item()["last"], datetime.now()) is None
+    am([_u("error", 0.1), _u(ago=24)])
+    assert ARK.alert_item()["error"] == ""                              # reia singur la 30 de minute
+    am([_u("error", 0.1), _u("error", 0.6), _u("error", 1.1), _u(ago=24)])
+    assert ARK.alert_item()["error"] == "disc plin"
+
+
+def test_ark_fara_copie_proprie(am):
+    d = am(enabled=False)
+    assert "nu e pornită" in ARK.read()["warn"] and "rămân în copia panoului" in ARK.read()["warn"] and ARK.alert_item() is None
+    (d / "src" / "appbackup.js").unlink()
+    am()
+    s = ARK.read()
+    assert "Actualizează managerul" in s["warn"] and not s["enabled"] and not s["supported"]
