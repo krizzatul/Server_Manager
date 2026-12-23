@@ -2,9 +2,10 @@
 from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
-from .. import ark, dosare, hub, hubpublic
+from .. import ark, arksetup, dosare, hub, hubpublic
 from ..auth import audit, require_user
 from ..monitor import monitor
+from ..winops import WinOpsError
 from ..web import _body, _err, _need_code
 
 router = APIRouter()
@@ -25,6 +26,30 @@ async def api_ark_dir(request: Request, s=Depends(require_user)):
     except ark.ArkError as e:
         _err(e)
     audit(s["user"], "ARK: dosarul managerului", str(d.get("dir")), s["ip_now"])
+    return {"ok": True}
+
+
+@router.get("/api/ark/setup")
+async def api_ark_setup(force: int = 0, s=Depends(require_user)):
+    """Ce îi lipsește serverului ca managerul ARK să ruleze, plus starea pregătirii în curs."""
+    st = arksetup.state()
+    if st["running"]:
+        return {"state": st, "check": None, "error": None}
+    try:
+        return {"state": st, "check": await run_in_threadpool(arksetup.check, bool(force)), "error": None}
+    except (ark.ArkError, WinOpsError) as e:
+        return {"state": st, "check": None, "error": str(e)}
+
+
+@router.post("/api/ark/setup")
+async def api_ark_setup_start(request: Request, s=Depends(require_user)):
+    d = await _body(request)
+    _need_code(s, d, critical=True)
+    try:
+        await run_in_threadpool(arksetup.start, s["user"], bool(d.get("games")))
+    except ark.ArkError as e:
+        _err(e)
+    audit(s["user"], "ARK: pregătire și pornire", "cu porturile de joc" if d.get("games") else "", s["ip_now"])
     return {"ok": True}
 
 

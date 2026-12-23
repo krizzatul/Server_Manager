@@ -87,6 +87,12 @@ def set_dir(d: str):
     _ov_cache["v"] = None
 
 
+def forget():
+    """După instalare sau pornire: următoarea citire e proaspătă."""
+    _detect_cache["t"] = 0
+    _ov_cache["v"] = None
+
+
 def _version(d: Path) -> str:
     try:
         v = (d / "version.txt").read_text(encoding="utf-8").strip()

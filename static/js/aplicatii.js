@@ -27,7 +27,48 @@ apps.ark = {
     this.ov = await api("/api/ark/overview");
     this.$("#ark_open").disabled = !this.ov.found;
     if (!this.ov.found) return this.showSetup();
+    // ce lipsește (după o reinstalare de Windows, de exemplu): se verifică la deschidere și cât managerul e oprit
+    if (this.prep === undefined || this.prep?.state?.running || (!this.ov.manager && Date.now() - this.prepAt > 60000)) this.loadPrep();
     return this["refresh_" + this.tab]();
+  },
+  async loadPrep(force) {
+    if (this.prepBusy) return;
+    this.prepBusy = true; this.prepAt = Date.now();
+    const was = this.prep?.state?.running;
+    try { this.prep = await api("/api/ark/setup" + (force ? "?force=1" : "")); } catch (e) { this.prep = { error: e.message, state: {} }; }
+    this.prepBusy = false;
+    if (was && this.prep.state.done && !this.prep.state.error) toast("ARK Server Manager rulează și pornește automat cu Windows.");
+    this.drawPrep();
+  },
+  drawPrep() {
+    const el = this.$("#ark_prep"); if (!el) return;
+    const p = this.prep, m = this.ov.manager, st = p?.state || {}, c = p?.check;
+    if (!p) { el.innerHTML = m ? "" : '<div class="notice" style="margin-top:10px">Managerul ARK nu rulează. Verific de ce…</div>'; return; }
+    if (m && !st.running && !st.error && (!c || c.ready)) { el.innerHTML = ""; return; }
+    const log = st.log ? `<pre class="ai-code" style="max-height:200px;font-size:11.5px;white-space:pre-wrap;margin:8px 0 0">${esc(st.log)}</pre>` : "";
+    if (st.running) { el.innerHTML = `<div class="box" style="margin-top:12px"><h2>Se pregătește</h2><b>${esc(st.step)}</b>${log}</div>`; return; }
+    const err = st.error || p.error ? `<div class="notice" style="margin:0 0 10px;white-space:pre-wrap">${esc(st.error || p.error)}</div>` : "";
+    const again = '<button class="small" id="ark_chk" style="margin-left:auto">Verifică din nou</button>';
+    if (!c) { el.innerHTML = `<div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Pregătire și pornire${again}</h2>${err}${log}</div>`; }
+    else {
+      const miss = c.items.filter((i) => !i.ok);
+      el.innerHTML = `<div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Pregătire și pornire${again}</h2>${err}
+        <p class="muted" style="margin:0 0 10px">${m ? "Managerul rulează, dar" : "Managerul nu rulează."} ${miss.length ? `${miss.length === 1 ? "lipsește un lucru" : `lipsesc ${miss.length} lucruri`} de pe server. Butonul le pune la loc${m ? "" : ", pornește managerul și îl setează să pornească singur cu Windows"}.` : "Serverul are tot ce trebuie."} Setările, lumile și backup-urile rămân neatinse.</p>
+        <table class="tbl"><tbody>${c.items.map((i) => `<tr><td><span class="pill ${i.ok ? "ok" : "warn"}">${i.ok ? "în regulă" : "de făcut"}</span></td><td><b>${esc(i.name)}</b></td><td class="muted">${esc(i.note)}</td></tr>`).join("")}
+          <tr><td><span class="pill ${c.closed.length ? "warn" : "ok"}">${c.closed.length ? "închise" : "în regulă"}</span></td><td><b>Porturi de joc în firewall</b></td><td class="muted">${c.closed.length ? `${c.closed.length} din ${c.servers}: UDP ${esc(c.closed.map((x) => x.port).join(", "))}` : "deschise"}</td></tr></tbody></table>
+        ${c.missing.length ? `<div class="notice" style="margin:10px 0 0">Fără fișierele jocului pe disc: ${esc(c.missing.join(", "))}. Se reinstalează din panoul ARK.</div>` : ""}
+        ${m ? "" : `<p style="margin:10px 0 0">${c.auto.length ? `După pornire, managerul pornește singur, pe rând: <b>${esc(c.auto.join(", "))}</b> (în afară de cele oprite de tine din panoul ARK).` : "Niciun server de joc nu e setat să pornească singur; le pornești din panoul ARK."}</p>`}
+        ${c.closed.length ? `<label class="check" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="ark_games" ${this.games === false ? "" : "checked"}> Deschide porturile de joc în firewall, ca să poată intra jucătorii</label>` : ""}
+        ${log}
+        <div class="toolbar" style="justify-content:flex-end;margin:10px 0 0"><button class="primary" id="ark_go">${m ? "Pune la loc ce lipsește" : "Pregătește și pornește"}</button></div></div>`;
+      this.$("#ark_games")?.addEventListener("change", (e) => { this.games = e.target.checked; });
+      this.$("#ark_go").addEventListener("click", async () => {
+        const games = !!this.$("#ark_games")?.checked;
+        const code = await askCode(`Pregătesc serverul pentru <b>ARK Server Manager</b>${m ? "" : ", îl pornesc și îl setez să pornească automat cu Windows"}. Componentele care lipsesc se descarcă de la Microsoft și nodejs.org.${games ? " Deschid și porturile de joc." : ""}`, { critical: true }); if (!code) return;
+        try { await post("/api/ark/setup", { games, code }); this.prep = { state: { running: true, step: "Verific ce lipsește…" } }; this.drawPrep(); } catch (e) { toast(e.message, true); }
+      });
+    }
+    this.$("#ark_chk")?.addEventListener("click", (e) => { e.target.disabled = true; this.loadPrep(true); });
   },
   showSetup() {
     if (this.$("#ark_dir")) return;
@@ -54,9 +95,10 @@ apps.ark = {
         <div class="sh-main"><b style="font-size:16px">ARK Server Manager</b>${o.version ? ` <span class="muted">${esc(o.version)}</span>` : ""}
           <div class="muted">Managerul: ${m ? `<span class="pill ok">rulează</span> ${m.service ? "în fundal (sarcină Windows)" : "în fereastră"} · de ${duration(Date.now() / 1000 - m.started)}` : '<span class="pill bad">nu rulează</span>'}
           · ${o.running} din ${o.servers.length} servere pornite · panou pe portul ${o.panel.port}${o.panel.https ? " (HTTPS)" : ""}</div></div></div>
-      ${!m ? `<div class="notice" style="margin-top:10px">Managerul ARK nu rulează, deci restarturile programate, backup-urile automate și repornirea după crash nu funcționează. Pornește-l din dosarul <span class="mono">${esc(o.dir)}</span> sau din sarcina Windows „ARK Ascended Manager”.</div>` : ""}
+      <div id="ark_prep"></div>
       <div class="ark-grid">${cards || '<div class="empty">Niciun server ARK configurat.</div>'}</div>
       <p class="muted" style="margin-top:14px">Pornirea, oprirea și setările serverelor se fac din ARK Manager, care salvează lumea înainte de oprire. Aici vezi doar starea. Dosar: <span class="mono">${esc(o.dir)}</span></p>`;
+    this.drawPrep();
   },
 };
 

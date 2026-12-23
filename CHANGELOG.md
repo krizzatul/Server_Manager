@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.48.0 — ARK după reinstalarea Windows-ului
+- Aplicații → ARK Server Manager arată ce îi lipsește serverului ca managerul să ruleze și are un buton **„Pregătește și pornește”**: Node.js, Visual C++ 2013 și 2015–2022, DirectX, certificatul Amazon, regulile de firewall și pornirea automată cu Windows. Se instalează doar ce lipsește; setările, lumile și backup-urile nu se ating.
+- Descărcările vin doar de la Microsoft și nodejs.org și se instalează numai dacă au semnătura digitală a producătorului.
+- Portul panoului ARK se deschide doar pentru rețeaua locală. Porturile de joc se deschid pentru jucători doar dacă rămâne bifată opțiunea.
+- Managerul rulează ca SYSTEM, așa că dosarele lui și ale serverelor de joc nu mai pot fi modificate de conturile obișnuite de pe server.
+
 ## 1.47.1
 - Aplicații → ARK Server Manager: un clic deschide fereastra lui din panou, la fel ca la AI și eSurvey Dosare. Panoul ARK se deschide din butonul „Deschide în tab nou”. Alt+clic nu mai există.
 
