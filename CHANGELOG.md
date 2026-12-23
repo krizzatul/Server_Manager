@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.57.0 — pictograme în același stil
+- Server Manager are pictogramă nouă, în stilul celorlalte aplicații: negru lucios, ramă roșie, metal periat. Apare în browser, pe desktop, pe telefon și la autentificare.
+- ARK Manager, eSurvey Dosare și AI Hub sunt redesenate cu aceeași ramă și aceeași lumină. Aplicația eSurvey AI Hub din panou folosește pictograma Hub-ului.
+- Fișierele pentru toate cele patru aplicații sunt în `design/pictograme`.
+
 ## 1.56.2 — „Deschide în tab nou” merge și din afara biroului
 - eSurvey AI Hub și eSurvey Dosare: din birou, butonul deschide adresa locală, ca până acum; din afară, adresa publică (ex. https://ai.esurvey.ro).
 

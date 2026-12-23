@@ -9,7 +9,7 @@ function infoBox(title, body, btn = "Închide") {
   return m;
 }
 apps.ai = {
-  title: "eSurvey AI Hub", icon: "ai", w: 1100, h: 720, tab: "hub",
+  title: "eSurvey AI Hub", icon: "hub", w: 1100, h: 720, tab: "hub",
   tabs: [["hub", "eSurvey AI Hub"], ["srv", "Ollama"], ["models", "Modele"], ["lan", "Acces din rețea"], ["store", "Stocare"]],
   init() {
     this.root.classList.add("split");
