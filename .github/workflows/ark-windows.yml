@@ -19,3 +19,4 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install --require-hashes --only-binary ":all:" -r requirements.lock
       - run: python -X utf8 -u tools/test_ark_windows.py
+        shell: cmd             # din pwsh 7, PowerShell 5.1 ar moșteni module care nu i se potrivesc
