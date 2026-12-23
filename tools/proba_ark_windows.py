@@ -2,6 +2,7 @@
 componentele, schimbă drepturile, creează regulile și sarcina, pornește un manager de probă și verifică totul.
 
 Modifică Windows-ul pe care rulează: refuză să pornească în altă parte decât în GitHub Actions."""
+import ctypes
 import json
 import os
 import subprocess
@@ -43,8 +44,19 @@ print("node", a.install_node(), a.node())
 for k in ("vc14", "vc12"):
     a.install_vc(k)
     print(k, a._present(k))
-a.install_directx()
-print("directx", a._present("directx"))
+# întâi ca pe un server unde DXSETUP refuză (BLADE, codul -9): fișierele, scoase direct din pachet, trebuie să se încarce
+if not a._present("directx"):
+    real = a._exec
+    a._exec = lambda args, what, *t: (_ for _ in ()).throw(a.SetupError("DirectX: probă")) if str(args[0]).endswith("DXSETUP.exe") else real(args, what, *t)
+    print("directx fără DXSETUP:", a.install_directx())
+    a._exec = real
+    assert a._present("directx")
+    for names in a.DX_CABS.values():
+        for n in names:
+            ctypes.WinDLL(str(a.SYS32 / n))
+            who = ps("[string](Get-AuthenticodeSignature $env:SM_F).Status", {"F": str(a.SYS32 / n)})
+            print(n, "se încarcă; semnătura:", who)
+print("directx", repr(a.install_directx()), a._present("directx"))
 a._state["running"] = True
 a._run(D, "proba", True)
 print(json.dumps(a.state(), ensure_ascii=False, indent=1))

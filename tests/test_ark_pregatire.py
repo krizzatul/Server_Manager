@@ -3,6 +3,8 @@ import hashlib
 import json
 import ssl
 import time
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -117,6 +119,28 @@ def test_firewall(lume):
     n = len(lume.calls)
     a.firewall(lume.conf, False, True)
     assert len(lume.calls) == n
+
+
+def test_directx_cand_dxsetup_esueaza(lume, monkeypatch):
+    """BLADE, 23.12.2026: DXSETUP a ieșit cu 4294967287 (-9). Fișierele se scot direct din pachet, iar motivul se vede în jurnal."""
+    a.SYS32.mkdir()
+    (a.SYS32 / "xinput1_3.dll").write_text("deja aici")
+    (a.SYS32.parent / "Logs").mkdir()
+    (a.SYS32.parent / "Logs" / "DirectX.log").write_text("dxupdate: Installed file x\ndxupdate: DXCheckTrust(): a.cab is not trusted: 800b0109.\n")
+    monkeypatch.setattr(a, "_download", lambda u, n: a.WORK / n)
+    monkeypatch.setattr(a, "_signed", lambda *x: None)
+    ran = []
+
+    def run(args, **k):
+        ran.append(args)
+        if args[0].endswith("expand.exe"):
+            (Path(args[3]) / args[2][3:]).write_text("dll")
+        return SimpleNamespace(returncode=4294967287 if args[0].endswith("DXSETUP.exe") else 0)
+    monkeypatch.setattr(a.subprocess, "run", run)
+    note = a.install_directx()
+    assert "codul -9" in note and "not trusted: 800b0109" in note and "Installed file" not in note
+    assert (a.SYS32 / "xinput1_3.dll").read_text() == "deja aici" and all((a.SYS32 / n).exists() for n in ("X3DAudio1_7.dll", "XAPOFX1_5.dll", "XAudio2_7.dll"))
+    assert [Path(x[0]).name for x in ran][-1] == "regsvr32.exe" and sum(x[0].endswith("expand.exe") for x in ran) == 3
 
 
 def test_tot_drumul(lume, monkeypatch):

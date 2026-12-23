@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.51.2 — ARK: DirectX se instalează și când programul Microsoft eșuează
+- „Pregătește și pornește” se oprea la „DirectX: instalarea a ieșit cu codul 4294967287”. Acum, dacă programul de instalare Microsoft eșuează, panoul scoate din același pachet semnat fișierele cerute de serverele ARK și merge mai departe. Motivul eșecului, din jurnalul DirectX, apare în fereastră.
+
 ## 1.51.1 — copie mai rapidă
 - Inventarul Windows din copia panoului se citește în câteva secunde. Citirea rolurilor instalate putea dura peste un minut și ținea pe loc copia și fila Reinstalare.
 

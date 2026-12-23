@@ -63,6 +63,8 @@ FILES = {
     "vc12": ("msvcr120.dll", "msvcp120.dll"),
     "directx": ("XINPUT1_3.dll", "X3DAudio1_7.dll", "XAPOFX1_5.dll"),
 }
+# din ce arhivă a pachetului DirectX vine fiecare fișier pe 64 de biți; XAudio2_7 e alături de XAPOFX1_5 și se înregistrează
+DX_CABS = {"APR2007_xinput_x64.cab": ("xinput1_3.dll",), "Feb2010_X3DAudio_x64.cab": ("X3DAudio1_7.dll",), "Jun2010_XAudio_x64.cab": ("XAPOFX1_5.dll", "XAudio2_7.dll")}
 _ID_RE = re.compile(r"[A-Za-z0-9_-]{1,40}")
 BROAD = ("S-1-1-0", "S-1-5-11", "S-1-5-32-545")                # Everyone, Authenticated Users, Users
 
@@ -276,7 +278,7 @@ def _exec(args: list, what: str, timeout=900):
     except subprocess.TimeoutExpired:
         raise SetupError(f"{what}: instalarea a durat prea mult.") from None
     if r.returncode not in (0, 1638, 1641, 3010):                  # 1638: e deja una mai nouă; 1641, 3010: gata, cere repornire
-        raise SetupError(f"{what}: instalarea a ieșit cu codul {r.returncode}.")
+        raise SetupError(f"{what}: instalarea a ieșit cu codul {r.returncode - 2 ** 32 if r.returncode >= 2 ** 31 else r.returncode}.")
 
 
 def lts(index: list) -> str:
@@ -310,7 +312,37 @@ def install_vc(key: str):
     _exec([p, "/install", "/quiet", "/norestart"], what)
 
 
-def install_directx():
+def _dx_reason() -> str:
+    """Ce a scris DXSETUP în jurnalele lui despre eșec."""
+    out = []
+    for f in ("DXError.log", "DirectX.log"):
+        try:
+            t = (SYS32.parent / "Logs" / f).read_text(encoding="utf-8", errors="replace")[-60000:].splitlines()
+        except OSError:
+            continue
+        out += [x.strip()[:250] for x in t if re.search(r"fail|error|not trusted|unable|denied", x, re.I) and "succe" not in x.lower()][-4:]
+    return "\n".join(out)
+
+
+def _dx_files(src: Path):
+    """Fără DXSETUP: doar fișierele de care au nevoie serverele de joc, din arhivele pachetului a cărui semnătură a fost deja verificată.
+    Un fișier care există deja nu se atinge."""
+    tmp = WORK / "directx_x64"
+    tmp.mkdir(parents=True, exist_ok=True)
+    for cab, names in DX_CABS.items():
+        for n in names:
+            if (SYS32 / n).exists():
+                continue
+            _exec([SYS32 / "expand.exe", src / cab, f"-F:{n}", tmp], f"DirectX ({n})", 120)
+            if not (tmp / n).is_file():
+                raise SetupError(f"DirectX: {n} nu a fost găsit în {cab}.")
+            shutil.copyfile(tmp / n, SYS32 / n)
+            if n == "XAudio2_7.dll":
+                _exec([SYS32 / "regsvr32.exe", "/s", SYS32 / n], f"DirectX ({n})", 120)
+
+
+def install_directx() -> str:
+    """Întoarce o observație dacă programul de instalare Microsoft a eșuat și fișierele au fost puse direct."""
     p = _download(DIRECTX, "directx_jun2010.exe")
     _signed(p, MICROSOFT)
     out = WORK / "directx"
@@ -318,7 +350,15 @@ def install_directx():
     out.mkdir(parents=True)
     _exec([p, "/Q", f"/T:{out}", "/C"], "DirectX (despachetare)")
     _signed(out / "DXSETUP.exe", MICROSOFT)
-    _exec([out / "DXSETUP.exe", "/silent"], "DirectX")
+    try:
+        _exec([out / "DXSETUP.exe", "/silent"], "DirectX")
+        if _present("directx"):
+            return ""
+        why = "DirectX: instalarea s-a încheiat, dar fișierele lipsesc."
+    except SetupError as e:
+        why = str(e)
+    _dx_files(out)
+    return "\n".join(x for x in (why, _dx_reason()) if x)
 
 
 def install_cert():
@@ -415,8 +455,10 @@ def _run(d: Path, user: str, games: bool):
                 step(f"Descarc și instalez {name}…", install_vc, key)
                 say(f"✔ {name}")
         if "directx" in bad:
-            step("Descarc și instalez DirectX (cam 100 MB)…", install_directx)
-            say("✔ DirectX (iunie 2010)")
+            note = step("Descarc și instalez DirectX (cam 100 MB)…", install_directx)
+            if note:
+                say(f"⚠ {note}")
+            say("✔ DirectX (iunie 2010)" + (": fișierele cerute de ARK au fost puse direct din pachetul Microsoft" if note else ""))
         if "cert" in bad:
             step("Adaug certificatul Amazon…", install_cert)
             say("✔ Certificatul Amazon Root CA 1")
