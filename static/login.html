@@ -15,19 +15,16 @@
 <form class="auth" id="f" autocomplete="on">
   <img class="auth-logo" src="/static/icon-512.png" alt="">
   <h1>Server Manager</h1>
-  <div class="auth-step" id="pas1">
+  <div class="auth-fields">
     <input name="username" placeholder="Utilizator" aria-label="Utilizator" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
     <div class="auth-pw">
       <input name="password" type="password" placeholder="Parolă" aria-label="Parolă" autocomplete="current-password" required>
       <button type="button" class="auth-eye" id="ochi" aria-label="Arată parola" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
     </div>
-  </div>
-  <div class="auth-step" id="pas2" hidden>
-    <input class="auth-code" name="code" placeholder="Cod 2FA" aria-label="Cod 2FA din aplicația de pe telefon" inputmode="numeric" autocomplete="one-time-code" maxlength="7">
+    <input name="code" placeholder="Cod 2FA" aria-label="Cod 2FA din aplicația de pe telefon" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
   </div>
   <div class="auth-err" id="err" role="alert"></div>
   <button class="auth-go" type="submit">Conectare</button>
-  <button class="auth-back" type="button" id="inapoi" hidden>Înapoi</button>
 </form>
 <script src="/static/login.js"></script>
 </body>

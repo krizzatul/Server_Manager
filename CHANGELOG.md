@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.58.1 — autentificarea pe o singură pagină
+- Utilizatorul, parola și codul 2FA se cer din nou împreună, pe aceeași pagină, iar mesajul de eroare nu spune care e greșit. Cine ghicește parola nu mai află că e bună. Aspectul nou rămâne.
+- Jurnalul de audit arată când parola a fost corectă, dar codul greșit.
+
 ## 1.58.0 — autentificare nouă, în doi pași
 - Pagina de autentificare are stilul pictogramelor și va fi aceeași în toate cele patru aplicații: doar pictograma, numele și câmpurile.
 - Codul 2FA se cere pe un al doilea ecran, după ce utilizatorul și parola sunt bune. Rămâne obligatoriu.

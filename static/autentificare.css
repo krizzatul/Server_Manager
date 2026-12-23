@@ -8,7 +8,7 @@
   background: linear-gradient(180deg, #1b1c21, #121317); box-shadow: 0 24px 60px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .05); }
 .auth-logo { display: block; width: 104px; height: 104px; margin: 0 auto 14px; }
 .auth h1 { margin: 0 0 24px; font-size: 23px; line-height: 1.25; font-weight: 600; text-align: center; color: #f4f4f6; }
-.auth-step { display: grid; gap: 12px; }
+.auth-fields { display: grid; gap: 12px; }
 .auth-pw { position: relative; }
 .auth input { width: 100%; box-sizing: border-box; height: 46px; margin: 0; padding: 0 14px; border: 1px solid #34353d; border-radius: 10px; background: #0c0d10; color: #f4f4f6; font: inherit; font-size: 16px; }
 .auth input::placeholder { color: #8b8d97; opacity: 1; }
@@ -20,12 +20,8 @@
 .auth .auth-eye { position: absolute; right: 4px; top: 4px; width: 38px; height: 38px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: #8b8d97; cursor: pointer; }
 .auth .auth-eye:hover, .auth .auth-eye[aria-pressed="true"] { color: #f4f4f6; }
 .auth-eye svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.auth .auth-code { height: 54px; text-align: center; font-size: 24px; letter-spacing: .22em; font-variant-numeric: tabular-nums; }
-.auth .auth-code::placeholder { font-size: 16px; letter-spacing: normal; }
 .auth-err { min-height: 20px; margin: 10px 0; font-size: 13.5px; text-align: center; color: #ff8b80; }
 .auth .auth-go { width: 100%; height: 46px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: linear-gradient(180deg, #dc2a1e, #b0140c); color: #fff; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
 .auth .auth-go:hover { background: linear-gradient(180deg, #e8362a, #bd1a11); }
 .auth .auth-go:disabled { opacity: .6; cursor: default; }
-.auth .auth-back { display: block; margin: 14px auto 0; padding: 4px 10px; border: 0; background: none; color: #a4a6b0; font: inherit; font-size: 14px; cursor: pointer; }
-.auth .auth-back:hover { color: #f4f4f6; }
 .auth button:focus-visible { outline: 2px solid #f0382b; outline-offset: 2px; }

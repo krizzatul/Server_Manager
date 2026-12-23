@@ -15,7 +15,7 @@ router = APIRouter()
 
 @router.post("/api/login")
 async def api_login(request: Request):
-    """Pasul 1: utilizator și parolă; dacă sunt bune, răspunde „need_code”. Pasul 2: aceleași date, plus codul 2FA."""
+    """Utilizatorul, parola și codul 2FA se verifică împreună; răspunsul nu spune care e greșit. Detaliul apare doar în jurnal."""
     ip = client_ip(request)
     if is_locked(ip):
         audit("-", "login", "blocat temporar", ip, ok=False)
@@ -28,18 +28,14 @@ async def api_login(request: Request):
         register_failure(ip)
         audit(user, "login", "cont blocat temporar", ip, ok=False)
         raise HTTPException(429, f"Contul este blocat temporar din cauza prea multor încercări greșite. Încearcă peste {CONFIG.get('account_lock_minutes', 30)} de minute.")
-    code = str(d.get("code") or "").strip()
     known = await run_in_threadpool(check_password, user, str(d.get("password", "")))
-    if known and not code:                  # greșelile adunate rămân; în jurnal se vede că cineva știe parola
-        audit(user, "login", "parolă corectă, se așteaptă codul 2FA", ip)
-        return {"need_code": True}
-    if not known or not await run_in_threadpool(auth.verify_code, user, code):
+    if not known or not await run_in_threadpool(auth.verify_code, user, str(d.get("code") or "")):
         register_failure(ip)
         auth.register_user_failure(user)
         audit(user, "login", "cod 2FA greșit, după o parolă corectă" if known else "date greșite", ip, ok=False)
         if auth.account_locked(user):
             audit(user, "cont blocat", f"{CONFIG.get('account_max_failures', 10)} încercări greșite în {CONFIG.get('account_window_minutes', 30)} min", ip, ok=False)
-        raise HTTPException(401, "Cod 2FA greșit sau deja folosit." if known else "Utilizator sau parolă greșită.")
+        raise HTTPException(401, "Utilizator, parolă sau cod 2FA greșit.")
     clear_failures(ip)
     token = create_session(user, ip, request.headers.get("user-agent", ""))
     prev = auth.record_login(user, ip)

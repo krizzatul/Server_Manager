@@ -1,4 +1,4 @@
-"""Autentificarea în doi pași: codul 2FA se cere abia după ce utilizatorul și parola sunt bune."""
+"""Autentificarea: utilizator, parolă și cod 2FA deodată; răspunsul nu spune care e greșit."""
 import pyotp
 import pytest
 from fastapi.testclient import TestClient
@@ -32,28 +32,24 @@ def cl(monkeypatch):
 HASH = auth.hash_password(PAROLA)
 
 
-def test_doi_pasi(cl):
-    r = cl.intra()
-    assert r.json() == {"need_code": True} and "set-cookie" not in r.headers and cl.get("/api/me").status_code == 401
-    r = cl.intra(code="000000")
-    assert r.status_code == 401 and "Cod 2FA" in r.text and "set-cookie" not in r.headers
+def test_raspunsul_nu_spune_ce_e_gresit(cl):
+    bun = pyotp.TOTP(SECRET).now()
+    r = [cl.intra(), cl.intra(code="000000"), cl.intra("gresita"), cl.intra("gresita", code=bun), cl.post("/api/login", json={"username": "nimeni", "password": PAROLA, "code": bun})]
+    assert {(x.status_code, x.text) for x in r} == {(401, '{"detail":"Utilizator, parolă sau cod 2FA greșit."}')} and not any("set-cookie" in x.headers for x in r)
+    assert [d for d, _ in cl.jurnal] == ["cod 2FA greșit, după o parolă corectă"] * 2 + ["date greșite"] * 3        # diferența se vede doar în jurnal
+
+
+def test_intrare(cl):
     assert cl.intra(code=pyotp.TOTP(SECRET).now()).json()["ok"] and cl.get("/api/me").json()["user"] == "ana"
-    assert [d for d, _ in cl.jurnal[:2]] == ["parolă corectă, se așteaptă codul 2FA", "cod 2FA greșit, după o parolă corectă"]
 
 
-def test_parola_gresita_nu_ajunge_la_cod(cl):
-    for r in (cl.intra("gresita"), cl.intra("gresita", code=pyotp.TOTP(SECRET).now()), cl.post("/api/login", json={"username": "nimeni", "password": PAROLA})):
-        assert r.status_code == 401 and r.json()["detail"] == "Utilizator sau parolă greșită."        # la fel și pentru un cont inexistent
-
-
-def test_pasul_1_nu_sterge_greselile(cl):
-    for _ in range(CONFIG["max_login_failures"] - 1):
-        cl.intra("gresita")
-    assert cl.intra().json() == {"need_code": True}
-    cl.intra(code="000000")                                       # codurile greșite se adună cu parolele greșite
-    assert cl.intra().status_code == 429
+def test_lipsa_codului_e_o_greseala(cl):
+    for _ in range(CONFIG["max_login_failures"]):
+        assert cl.intra().status_code == 401
+    assert cl.intra(code=pyotp.TOTP(SECRET).now()).status_code == 429
 
 
 def test_pagina():
     h = (STATIC_DIR / "login.html").read_text(encoding="utf-8")
-    assert '<div class="auth-step" id="pas2" hidden>' in h and "<p>" not in h and "<p " not in h and "autentificare.css" in h
+    assert all(f'name="{n}"' in h for n in ("username", "password", "code")) and " hidden" not in h
+    assert "<p>" not in h and "<p " not in h and "autentificare.css" in h
