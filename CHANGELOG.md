@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.47.1
+- Aplicații → ARK Server Manager: un clic deschide fereastra lui din panou, la fel ca la AI și eSurvey Dosare. Panoul ARK se deschide din butonul „Deschide în tab nou”. Alt+clic nu mai există.
+
 ## 1.47.0 — eSurvey Dosare
 - Aplicații → **eSurvey Dosare**: tracker-ul dosarelor OCPI (cu programările, evidența lucrărilor, numerele CP și RGI-ul) devine aplicație pe server, pe portul 8700, cu conturi proprii. Se instalează și se actualizează dintr-un buton, din repository-ul krizzatul/ESRV-DOSARE.
 - Accesul din internet se pornește din fereastra aplicației, ca la AI Hub: un nume al ei (ex. ocpi.esurvey.ro) pe portul public al panoului, cu certificat Let's Encrypt, parolă și cod 2FA. Nu se deschide niciun port nou în router.

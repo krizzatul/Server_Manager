@@ -12,8 +12,7 @@ const GROUPS = [
 // pe desktop: grupurile cu mai multe aplicații (sau marcate folder) devin „dosare”, celelalte rămân pictograme
 const BADGES = {};
 function appTile(id) {
-  const tip = id === "ark" ? ' title="Clic: deschide aplicația · Alt+clic: starea, actualizarea și setările"' : "";
-  return `<div class="dicon" data-open="${id}"${tip}><div class="ibox">${icon(apps[id].icon)}<b class="badge" data-badge="${id}" hidden></b></div><span>${esc(apps[id].title)}</span></div>`;
+  return `<div class="dicon" data-open="${id}"><div class="ibox">${icon(apps[id].icon)}<b class="badge" data-badge="${id}" hidden></b></div><span>${esc(apps[id].title)}</span></div>`;
 }
 function renderDesktop() {
   const grouped = UI.group_icons !== false;
@@ -32,20 +31,6 @@ function paintBadges() {
     const n = k.startsWith("g:") ? GROUPS.find((g) => g.id === k.slice(2)).apps.reduce((s, a) => s + (BADGES[a] || 0), 0) : BADGES[k] || 0;
     b.hidden = !n; b.textContent = n;
   });
-}
-// Tabul se deschide imediat (în timpul clicului, altfel browserul îl blochează ca pop-up),
-// apoi primește adresa panoului ARK după ce aflăm portul de la server.
-async function openArkTab() {
-  const w = window.open("", "_blank");
-  try {
-    const o = await api("/api/ark/overview");
-    if (!o.found) throw new Error("Nu am găsit ARK Server Manager.");
-    const url = `${o.panel.https ? "https" : "http"}://${location.hostname}:${o.panel.port}/`;
-    if (w) { w.opener = null; w.location.replace(url); } else window.open(url, "_blank", "noopener");
-  } catch {
-    w?.close();
-    openApp("ark");   // nu știm adresa: deschidem fereastra ARK, unde se poate alege dosarul managerului
-  }
 }
 let groupEl = null;
 function closeGroup() { groupEl?.remove(); groupEl = null; }
@@ -67,10 +52,7 @@ document.addEventListener("click", (e) => {
   const o = e.target.closest("[data-open]");
   if (o && (o.closest("#icons") || o.closest(".menu") || o.closest(".group-pop"))) {
     closeMenu(); closeGroup();
-    // pictograma ARK deschide direct aplicația într-un tab nou (fereastra cu starea: Alt + clic);
-    // AI Hub deschide fereastra lui (stare, actualizare, „Deschide în tab nou”)
-    if (o.dataset.open === "ark" && !e.altKey) openArkTab();
-    else openApp(o.dataset.open);
+    openApp(o.dataset.open);
     return;
   }
   if (groupEl && !e.target.closest(".group-pop")) closeGroup();

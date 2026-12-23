@@ -88,6 +88,16 @@ def run(base, cookie, token) -> list:
                 pg.wait_for_timeout(250)
             print(f"  {i}: {len(tabs)} secțiuni")
             pg.evaluate("(i) => closeWin(i)", i)
+        # orice pictogramă din grupul Aplicații deschide fereastra ei în panou, nu un tab nou
+        for i in pg.evaluate("GROUPS.find((g) => g.id === 'aplicatii').apps"):
+            where[0] = f"pictograma {i}"
+            pg.click('#icons [data-group="aplicatii"]')
+            pg.click(f'.group-pop [data-open="{i}"]')
+            pg.wait_for_timeout(400)
+            if not pg.evaluate("(i) => !!WM.wins[i]", i) or len(ctx.pages) != 1:
+                errors.append(f"[{where[0]}] nu deschide fereastra aplicației în panou")
+                continue
+            pg.evaluate("(i) => closeWin(i)", i)
         for sel in ("#menuBtn", "#setBtn"):
             where[0] = sel
             pg.click(sel)
