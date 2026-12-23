@@ -1,0 +1,21 @@
+name: Diag DirectX
+on: { push: { branches: [directx-system] } }
+permissions: { contents: read }
+jobs:
+  d:
+    runs-on: ${{ matrix.os }}
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-2022] } }
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          $py = (Get-Command python).Source
+          python -m pip install -q --require-hashes --only-binary ":all:" -r requirements.lock
+          $a = New-ScheduledTaskAction -Execute cmd.exe -Argument "/c cd /d $pwd && `"$py`" -X utf8 -u tools\diag_directx.py > C:\diag.txt 2>&1"
+          Register-ScheduledTask diag -Action $a -User SYSTEM -RunLevel Highest | Out-Null
+          Start-ScheduledTask diag
+          do { Start-Sleep 3 } while ((Get-ScheduledTask diag).State -eq 'Running')
+          Get-Content C:\diag.txt -Encoding UTF8
+          "=================== ca administrator"
+          python -X utf8 -u tools\diag_directx.py | Select-Object -First 12
