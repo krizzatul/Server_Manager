@@ -341,7 +341,8 @@ def protect(d: Path, cfg: dict):
 
 
 _RULES = r"""
-foreach ($r in @($env:SM_IN | ConvertFrom-Json)) {
+$rules = $env:SM_IN | ConvertFrom-Json          # separat: PowerShell 5.1 trece lista ca un singur obiect
+foreach ($r in $rules) {
   Remove-NetFirewallRule -Name $r.name -ErrorAction SilentlyContinue
   New-NetFirewallRule -Name $r.name -DisplayName $r.title -Description 'Created by ARK Ascended Manager' -Direction Inbound -Protocol $r.proto -LocalPort $r.port -Action Allow -Profile Any -RemoteAddress $r.from | Out-Null
 }
