@@ -98,12 +98,13 @@ apps.wu = {
   async refresh_hist() {
     try {
       const h = await api("/api/winupdate/history");
+      if (this.tab !== "hist") return;
       makeTable([
         { k: "date", t: "Data", f: (r) => fmtTime(r.date), cls: "mono" }, { k: "title", t: "Actualizare", f: (r) => `<div class="trunc" style="max-width:520px" title="${esc(r.title)}">${esc(r.title)}</div>` },
         { k: "operation_ro", t: "Operație" },
         { k: "result_ro", t: "Rezultat", f: (r) => `<span class="pill ${r.result === 2 ? "ok" : r.result === 4 || r.result === 5 ? "bad" : "warn"}" title="${esc(r.hresult)}">${esc(r.result_ro)}</span>` },
       ], { sort: "date", dir: -1, empty: "Niciun istoric." }).render(this.$("#wu_h"), h);
-    } catch (e) { this.$("#wu_h").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    } catch (e) { const el = this.$("#wu_h"); if (el) el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   },
 
   // ---------- automat

@@ -25,7 +25,7 @@ apps.retea = {
     this.prev = null; this.loadNic();
   },
   async loadNic() {
-    let d; try { d = await api("/api/net/adapters"); } catch (e) { this.$("#nics").innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    let d; try { d = await api("/api/net/adapters"); } catch (e) { const el = this.$("#nics"); if (el) el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
     const now = Date.now();
     if (this.prev) for (const a of d) { const p = this.prev.d.find((x) => x.name === a.name); const dt = (now - this.prev.t) / 1000;
       if (p && dt > 0.5) { a.rxs = Math.max(0, (a.rx - p.rx) / dt); a.txs = Math.max(0, (a.tx - p.tx) / dt); } }
@@ -121,7 +121,7 @@ apps.retea = {
       <div class="hint" style="margin-top:8px">Măsoară legătura la internet a serverului (nu a calculatorului tău), cu serverele Cloudflare. Durează ~25 de secunde și transferă câteva sute de MB; ARK și site-ul pot fi puțin mai lente în timpul testului.</div></div>
       <div class="box" style="margin-top:12px"><h2>Teste anterioare</h2><div id="sh"></div></div>`;
     this.$("#sgo").addEventListener("click", async () => { try { this.drawSpeed(await post("/api/net/speed", {})); this.pollSpeed(); } catch (e) { toast(e.message, true); } });
-    try { const s = await api("/api/net/speed"); this.drawSpeed(s); if (s.running) this.pollSpeed(); } catch (e) { this.$("#sp").innerHTML = esc(e.message); }
+    try { const s = await api("/api/net/speed"); this.drawSpeed(s); if (s.running) this.pollSpeed(); } catch (e) { const el = this.$("#sp"); if (el) el.innerHTML = esc(e.message); }
   },
   pollSpeed() {
     clearInterval(this.timer);

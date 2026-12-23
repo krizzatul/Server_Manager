@@ -126,7 +126,7 @@ apps.trafic = {
         <td class="actions">${x.ip && x.ip !== "-" ? `<button class="small danger" data-block="${esc(x.ip)}">Blochează</button>` : ""}</td></tr>`).join("")}</table>` : `<div class="empty">Niciun eșec.</div>`;
       this.$("#tus").innerHTML = d.top_failed_users.length ? `<table>${d.top_failed_users.map((x) => `<tr><td>${esc(x.user)}</td><td class="num">${x.count}</td></tr>`).join("")}</table>` : `<div class="empty">—</div>`;
       this.showLogon();
-    } catch (e) { this.$("#ev").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    } catch (e) { const el = this.$("#ev"); if (el) el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   },
 
   init_blocked() {
@@ -148,6 +148,6 @@ apps.trafic = {
       this.$("#bcc").innerHTML = d.countries.length ? `<table>${d.countries.map((x) => `<tr><td>${ccTag(x.cc)}${esc(ccName(x.cc))}</td><td class="num">${x.count}</td></tr>`).join("")}</table>` : `<div class="empty">—</div>`;
       this.$("#bport").innerHTML = d.top_ports.length ? `<table>${d.top_ports.map((x) => `<tr><td class="mono">${esc(x.port)}</td><td class="num">${x.count}</td></tr>`).join("")}</table>` : `<div class="empty">—</div>`;
       this.tb.render(this.$("#bl"), d.recent);
-    } catch (e) { this.$("#bl").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    } catch (e) { const el = this.$("#bl"); if (el) el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   },
 };

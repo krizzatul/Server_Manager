@@ -175,7 +175,7 @@ apps.hw = {
   },
   async memEcc() {
     let d;
-    try { d = await api("/api/memtest/ecc"); } catch (e) { this.$("#mt_ecc").innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
+    try { d = await api("/api/memtest/ecc"); } catch (e) { const el = this.$("#mt_ecc"); if (el) el.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
     if (this.tab !== "mem") return;
     if (!d.windows) { this.$("#mt_ecc").innerHTML = notWin(); this.$("#mt_full").innerHTML = ""; return; }
     const n = d.memory_events.length;

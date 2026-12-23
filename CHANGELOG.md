@@ -6,6 +6,7 @@
 - Copia Hub-ului intră în alertele de backup eșuat sau ratat. Un eșec se anunță abia după ce Hub-ul nu mai încearcă singur.
 - Hub-ul nu mai e oprit (actualizare, mutarea documentelor, restaurare) cât își face copia.
 - Datele celor două aplicații din copiile vechi ale panoului se pot restaura în continuare. O astfel de restaurare nu mai schimbă setările copiilor pe care și le fac aplicațiile.
+- Reparat: dacă schimbai fila cât se încărca lista (Firewall, Trafic, Rețea, Windows Update, Stocare AI), un răspuns cu eroare venit târziu rămânea neafișat și producea o eroare în pagină.
 
 ## 1.48.1
 - Reparat: actualizarea sau repornirea panoului închidea și eSurvey AI Hub și eSurvey Dosare, care reveneau abia după câteva minute. Acum se oprește doar panoul.

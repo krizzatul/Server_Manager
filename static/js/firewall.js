@@ -101,7 +101,7 @@ apps.firewall = {
         `<div class="card"><div class="label">Jurnal conexiuni blocate</div><div style="margin:6px 0">${anyLog ? '<span class="pill ok">Pornit</span>' : '<span class="pill muted">Oprit</span>'}</div>
         <button class="small" data-log="${anyLog ? 0 : 1}">${anyLog ? "Oprește" : "Pornește"} jurnalizarea</button></div>`;
       this.show();
-    } catch (e) { this.$("#t").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    } catch (e) { const el = this.$("#t"); if (el) el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   },
   // ---------- ce e deschis spre internet
   init_exp() {
@@ -123,7 +123,7 @@ apps.firewall = {
         return `<tr><td class="mono"><b>${x.port}</b></td><td>${esc(x.proc)}</td><td>${what}</td><td>${esc(x.rule)}</td>
           <td class="actions">${prot ? '<span class="pill warn">panou / site</span>' : `<button class="small${x.risky ? " primary" : ""}" data-restrict="${esc(x.rule_name)}">Doar rețeaua locală</button>`}</td></tr>`; }).join("")}</tbody></table>`
         : `<div class="empty">Niciun port nu e deschis spre internet. 👍</div>`;
-    } catch (e) { this.$("#ex_t").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    } catch (e) { const el = this.$("#ex_t"); if (el) el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   },
 
   // ---------- blocare pe țări

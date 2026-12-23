@@ -241,7 +241,7 @@ Invoke-RestMethod -Uri "${base}/v1/chat/completions" -Method Post -Headers $h -C
   // ---------------------------------------------------------------- STOCARE (unde stau modelele și documentele)
   async renderStore() {
     this.$("#body").innerHTML = '<div class="empty">Se încarcă…</div>';
-    let d; try { d = this.store = await api("/api/ai/storage"); } catch (e) { this.$("#body").innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
+    let d; try { d = this.store = await api("/api/ai/storage"); } catch (e) { if (this.tab === "store") this.$("#body").innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
     if (this.tab !== "store") return;
     const s = d.state, box = (k, title, x, about) => `<div class="box" style="margin-top:12px"><h2>${title}</h2><p class="muted" style="margin:0 0 8px">${about}</p>
       ${!x ? '<p class="muted">eSurvey AI Hub nu e instalat.</p>' : `<table class="tbl"><tbody><tr><td style="width:150px">Dosar</td><td class="mono">${esc(x.dir)}${x.default ? ' <span class="muted">(implicit)</span>' : ""}</td></tr>
