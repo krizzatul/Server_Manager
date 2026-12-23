@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.55.0 — eSurvey Dosare din internet, fără port
+- eSurvey Dosare se deschide din internet la adresa fără port (ex. https://ocpi.esurvey.ro). Se schimbă singur la actualizarea panoului, cu același certificat; în router nu e nimic de făcut.
+- Adresa veche, cu `:8443`, duce la cea nouă, deci semnele de carte merg în continuare. Filele deja deschise pe ea pot salva până la închidere.
+- Panoul rămâne pe portul 8443.
+
 ## 1.54.0 — ARK Manager din internet, fără port
 - Aplicații → ARK → **Acces din internet**: ARK Manager se deschide la un nume al lui (ex. ark.esurvey.ro), fără port, cu certificat Let's Encrypt, prin serverul web al panoului. Cere ARK Manager d96713e sau mai nou, care vede adresa reală a vizitatorului în spatele serverului web.
 - Legătura dintre serverul web și ARK Manager verifică certificatul acestuia. Dacă o restaurare aduce alt `ca.crt` sau alt port, regula se actualizează singură în cel mult un minut.

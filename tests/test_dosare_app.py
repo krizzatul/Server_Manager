@@ -89,6 +89,7 @@ def srv(monkeypatch, tmp_path):
     monkeypatch.setattr(publicaccess, "_state", lambda: {})
     monkeypatch.setattr(publicaccess, "_caddy_log_tail", lambda: "")
     monkeypatch.setattr(publicaccess, "_audit", lambda *a: None)
+    monkeypatch.setattr(publicaccess, "_port_owner", lambda p: "caddy.exe")
     monkeypatch.setattr(companion.time, "sleep", lambda s: None)
     monkeypatch.setattr(companion.threading, "Thread", lambda target, args=(), **k: type("T", (), {"start": lambda self: target(*args)})())
     APP._pub.update(running=False, step="", error=None)
@@ -97,10 +98,13 @@ def srv(monkeypatch, tmp_path):
 
 def test_internet_pornire_si_oprire(srv):
     APP.enable_public("https://OCPI.esurvey.ro/", "igm")
-    assert json.loads(srv.file.read_text()) == {"domain": DOM, "port": 8443}
+    assert json.loads(srv.file.read_text()) == {"domain": DOM, "port": 443}
     c = website.caddyfile()
-    assert "ocpi.esurvey.ro:8443 {\n\treverse_proxy https://127.0.0.1:8700 {" in c and "panou.esurvey.ro:8443" in c
-    assert APP.public_status()["url"] == "https://ocpi.esurvey.ro:8443/"
+    assert "\nocpi.esurvey.ro {\n\treverse_proxy https://127.0.0.1:8700 {" in c and "panou.esurvey.ro:8443" in c
+    assert "\nocpi.esurvey.ro:8443 {" in c and "redir @pagina https://ocpi.esurvey.ro{uri} 302" in c       # adresa veche duce la cea nouă
+    assert APP.public_status()["url"] == "https://ocpi.esurvey.ro/" and c.count("{") == c.count("}")
+    with pytest.raises(website.SiteError, match="eSurvey Dosare"):
+        website.save_settings({"domain": DOM, "email": "a@esurvey.ro"})
     with pytest.raises(publicaccess.PublicError, match="eSurvey Dosare"):
         publicaccess.set_extra(DOM, "igm")                          # panoul nu poate prelua numele aplicației
     with pytest.raises(hub.HubError):
@@ -109,13 +113,25 @@ def test_internet_pornire_si_oprire(srv):
     assert not srv.file.exists() and DOM not in website.caddyfile()
 
 
+def test_internet_panoul_pe_443(srv):
+    APP.enable_public(DOM, "igm")
+    CONFIG["public"]["port"] = 443
+    assert website.caddyfile().count(DOM) == 1                      # un singur bloc, fără redirecționare spre el însuși
+
+
+def test_internet_portul_443_ocupat(srv, monkeypatch):
+    monkeypatch.setattr(publicaccess, "_port_owner", lambda p: "nginx.exe")
+    with pytest.raises(companion.AppError, match="443"):
+        APP.enable_public(DOM, "igm")
+
+
 def test_internet_fara_certificat_ramane_oprit(srv):
     srv.real = False
     APP.enable_public(DOM, "igm")
     assert not srv.file.exists() and "dosare" not in CONFIG["public"] and "rămas oprit" in APP._pub["error"]
 
 
-@pytest.mark.parametrize("dom", ["panou.esurvey.ro", "alt.esurvey.ro", "ai.esurvey.ro", "dosare.esurvey.ro", "x", "a b.ro"])
+@pytest.mark.parametrize("dom", ["panou.esurvey.ro", "alt.esurvey.ro", "ai.esurvey.ro", "dosare.esurvey.ro", "www.esurvey.ro", "x", "a b.ro"])
 def test_internet_nume_refuzate(srv, dom):
     with pytest.raises(companion.AppError):
         APP.enable_public(dom, "igm")

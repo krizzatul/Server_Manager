@@ -74,6 +74,12 @@ def caddy_exe() -> Path:
 
 
 # ================================================================ Caddyfile
+def names() -> list:
+    """Numele site-ului firmei, toate pe portul 443."""
+    s = cfg()
+    return [d for d in [s.get("domain"), *s.get("aliases", []), *s.get("direct", [])] if d]
+
+
 def _panel_upstream() -> tuple[str, str]:
     """Adresa internă a panoului și, dacă panoul folosește HTTPS cu certificat propriu, opțiunea de a-l accepta."""
     panel = f"{'https' if CONFIG['tls'] else 'http'}://127.0.0.1:{CONFIG['port']}"
@@ -210,9 +216,11 @@ def save_settings(d: dict):
     email = (d.get("email") or "").strip()
     if not dom_re.match(domain) or any(not dom_re.match(a) for a in aliases + direct):
         raise SiteError("Domeniu invalid (ex: www.esurvey.ro).")
-    taken = (CONFIG.get("public", {}).get("ark") or {}).get("domain")
-    if taken and taken in [domain, *aliases, *direct]:
-        raise SiteError(f"{taken} e folosit de ARK Manager.")
+    from . import companion
+    used = {n: w for n, w in companion.used_domains().items() if w not in ("panou", "eSurvey AI Hub")}     # acestea două au alt port
+    for n in (domain, *aliases, *direct):
+        if n in used:
+            raise SiteError(f"{n} e folosit de {used[n]}.")
     if not re.match(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$", email, re.I):
         raise SiteError("Email invalid.")
     pip = (d.get("public_ip") or "").strip()

@@ -346,7 +346,7 @@ function companionApp(o) {
         clearTimeout(this.pubTimer); this.pubTimer = setTimeout(() => this.$("#" + id("pub")) && this.drawPub(), 3000);
         return;
       }
-      if (!d.panel) { el.innerHTML = `${err}<p class="muted" style="margin:0">Activează întâi adresa publică a panoului din Setări: aplicația folosește același server web și același port.</p>`; return; }
+      if (!d.panel) { el.innerHTML = `${err}<p class="muted" style="margin:0">Activează întâi adresa publică a panoului din Setări: aplicația folosește același server web.</p>`; return; }
       if (d.domain) {
         const c = d.cert || {};
         el.innerHTML = `${err}<div class="kv2"><span>Adresă</span><span><a href="${esc(d.url)}" target="_blank" rel="noopener"><b>${esc(d.url)}</b></a></span>
@@ -360,14 +360,14 @@ function companionApp(o) {
         });
         return;
       }
-      el.innerHTML = `${err}<p class="muted" style="margin:0 0 10px">Oprit: aplicația merge doar din birou. După activare e disponibilă și de acasă sau de pe telefon, pe portul ${d.port}, cu certificat Let's Encrypt și cu <b>parolă + cod 2FA</b>. Nu se deschide niciun port nou în router.</p>
+      el.innerHTML = `${err}<p class="muted" style="margin:0 0 10px">Oprit: aplicația merge doar din birou. După activare e disponibilă și de acasă sau de pe telefon, la o adresă fără port, cu certificat Let's Encrypt și cu <b>parolă + cod 2FA</b>. Nu se deschide niciun port nou în router.</p>
         <div class="form-row"><label>Adresa publică</label><input id="${id("dom")}" value="${esc(this.pubDom ?? d.suggest)}" placeholder="ex: ${esc(d.suggest)}"></div>
         <p class="muted" style="margin:6px 0 0;font-size:12.5px">Înainte: în ClouDNS fă o înregistrare A pentru acest nume spre <b>${esc(d.public_ip || "IP-ul public al serverului")}</b>. Adresa din birou rămâne neschimbată.</p>
         <div class="toolbar" style="justify-content:flex-end;margin:10px 0 0"><button class="primary" id="${id("pon")}">Activează</button></div>`;
       this.$("#" + id("dom")).addEventListener("input", (e) => { this.pubDom = e.target.value; });
       this.$("#" + id("pon")).addEventListener("click", async () => {
         const domain = this.$("#" + id("dom")).value.trim();
-        const code = await askCode(`<b>${esc(o.title)}</b> va fi accesibil din internet la <b>${esc(domain)}:${d.port}</b>, cu parolă și cod 2FA.`, { critical: true }); if (!code) return;
+        const code = await askCode(`<b>${esc(o.title)}</b> va fi accesibil din internet la <b>${esc(domain)}</b>, cu parolă și cod 2FA.`, { critical: true }); if (!code) return;
         try { await act(() => post(`/api/${k}/public`, { enable: true, domain, code }), "Se cere certificatul…"); this.drawPub(); } catch {}
       });
     },

@@ -142,8 +142,7 @@ def _check_name(domain: str):
     from . import companion
     if not publicaccess.DOMAIN_RE.match(domain):
         raise ark.ArkError("Domeniu invalid (ex: ark.esurvey.ro).")
-    site = website.cfg()
-    used = {**{d: "site-ul firmei" for d in [site.get("domain"), *site.get("aliases", []), *site.get("direct", [])] if d}, **companion.used_domains()}
+    used = {**{d: "site-ul firmei" for d in website.names()}, **companion.used_domains()}
     if domain in used:
         raise ark.ArkError(f"Numele acesta e folosit de {used[domain]}. ARK Manager are nevoie de un nume al lui (ex: ark.esurvey.ro).")
 

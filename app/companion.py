@@ -26,6 +26,7 @@ import psutil
 
 from .config import CONFIG, IS_WINDOWS, save_config
 
+PUBLIC_PORT = 443                 # din internet, aplicațiile se deschid fără port
 MAX_ZIP = 50 * 1024 * 1024
 MAX_UNZIPPED = 200 * 1024 * 1024
 MAX_ENTRIES = 3000
@@ -171,7 +172,7 @@ class Companion:
         host = self._host(c["name"])
         url = f"{'https' if c['https'] else 'http'}://{host}:{c['port']}/" if host else ""
         pub = self.public_cfg()
-        public_url = f"https://{pub['domain']}:{CONFIG['public']['port']}/" if pub.get("domain") and not pub.get("pending") else ""
+        public_url = f"https://{pub['domain']}/" if pub.get("domain") and not pub.get("pending") else ""
         return {"found": True, "name": self.name, "dir": d, "port": c["port"], "https": c["https"], "running": bool(h), "url": url,
                 "public_url": public_url, "auto_restart": self._watch["last"], "repo": self.repo, "install_dir": str(self.install_dir),
                 "version": (h or {}).get("version") or self.version_on_disk(d)}
@@ -414,8 +415,10 @@ class Companion:
             threading.Thread(target=self._watch_loop, daemon=True, name=f"{self.key}-watch").start()
 
     # ================================================================== acces din internet (Caddy)
-    # Aplicația rămâne pe portul ei, deschis în firewall doar pentru rețeaua biroului. Caddy, care ascultă deja portul
-    # public al panoului, trimite spre ea (127.0.0.1) cererile venite pe numele ales. Nu se deschide niciun port nou.
+    # Aplicația rămâne pe portul ei, deschis în firewall doar pentru rețeaua biroului. Caddy, care ascultă deja portul 443
+    # pentru site, trimite spre ea (127.0.0.1) cererile venite pe numele ales. Nu se deschide niciun port nou.
+    # Până la 1.54 adresa avea portul panoului (ex. :8443): paginile cerute acolo se mută la adresa fără port, iar cererile
+    # filelor deja deschise ajung în continuare la aplicație, ca nimeni să nu piardă ce scria.
     # Aplicația acceptă cererile venite prin Caddy doar după ce primește numele în data\\public.json, scris aici abia
     # după ce certificatul Let's Encrypt e obținut. Din internet cere mereu parolă și cod 2FA.
     def public_cfg(self) -> dict:
@@ -428,13 +431,21 @@ class Companion:
             return ""
         https = h.get("https", True)
         skip = "\n\t\ttransport http {\n\t\t\ttls_insecure_skip_verify\n\t\t}" if https else ""
-        return f"""
-{h['domain']}:{int(CONFIG['public']['port'])} {{
-\treverse_proxy {'https' if https else 'http'}://127.0.0.1:{int(h['port'])} {{
+        proxy = f"""\treverse_proxy {'https' if https else 'http'}://127.0.0.1:{int(h['port'])} {{
 \t\tflush_interval -1{skip}
 \t}}
 }}
 """
+        old = int(CONFIG["public"]["port"])
+        moved = f"""
+{h['domain']}:{old} {{
+\t@pagina {{
+\t\tmethod GET HEAD
+\t\tpath / /login
+\t}}
+\tredir @pagina https://{h['domain']}{{uri}} 302
+{proxy}""" if old != PUBLIC_PORT else ""
+        return f"\n{h['domain']} {{\n{proxy}{moved}"
 
     def _tell(self, domain: str):
         """Scrie (sau șterge) numele public; aplicația îl citește la următoarea cerere, fără repornire."""
@@ -446,7 +457,7 @@ class Companion:
             p.unlink(missing_ok=True)
             return
         tmp = p.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"domain": domain, "port": int(CONFIG["public"]["port"])}), encoding="utf-8")
+        tmp.write_text(json.dumps({"domain": domain, "port": PUBLIC_PORT}), encoding="utf-8")
         os.replace(tmp, p)
 
     def sync(self):
@@ -468,16 +479,16 @@ class Companion:
         pub, h, d = CONFIG.get("public", {}), self.public_cfg(), self.find_dir()
         name = self.cfg(d)["name"] if d else ""
         base = name.split(".", 1)[1] if name.count(".") >= 2 else "esurvey.ro"
-        out = {**self._pub, "panel": bool(pub.get("active")) and not pub.get("pending"), "domain": h.get("domain", ""), "port": pub.get("port"),
+        out = {**self._pub, "panel": bool(pub.get("active")) and not pub.get("pending"), "domain": h.get("domain", ""), 
                "suggest": f"{self.suggest}.{base}", "cert": None, "public_ip": ""}
         try:
             out["public_ip"] = website.public_ip()
         except Exception:  # noqa: BLE001
             pass
         if h.get("domain"):
-            out["url"] = f"https://{h['domain']}:{pub['port']}/"
+            out["url"] = f"https://{h['domain']}/"
             if not h.get("pending"):
-                out["cert"] = publicaccess.cert_for(h["domain"], int(pub["port"]))
+                out["cert"] = publicaccess.cert_for(h["domain"], PUBLIC_PORT)
         return out
 
     def enable_public(self, domain: str, user: str):
@@ -493,7 +504,7 @@ class Companion:
         domain = publicaccess._clean_domain(domain)
         if not publicaccess.DOMAIN_RE.match(domain):
             raise AppError(f"Domeniu invalid (ex: {self.suggest}.esurvey.ro).")
-        used = used_domains(exclude=self.key)
+        used = {**{n: "site-ul firmei" for n in website.names()}, **used_domains(exclude=self.key)}
         if domain in used:
             raise AppError(f"Numele acesta e folosit de {used[domain]}. {self.name} are nevoie de un nume al lui (ex: {self.suggest}.esurvey.ro).")
         d = self.find_dir()
@@ -510,6 +521,9 @@ class Companion:
             raise AppError(f"{self.name} nu răspunde acum; pornește-l și încearcă din nou.")
         if newer(self.min_public, str(run)):
             raise AppError(f"{self.name} rulează încă versiunea {run}; repornește-l după actualizare și încearcă din nou.")
+        owner = publicaccess._port_owner(PUBLIC_PORT)
+        if owner and owner.lower() not in ("caddy.exe", "caddy"):
+            raise AppError(f"Portul {PUBLIC_PORT} e folosit de „{owner}”.")
         ips, me = self._dns(domain), website.public_ip()
         if not ips or (me and me not in ips):
             raise AppError(f"{domain} " + (f"indică spre {', '.join(ips)}" if ips else "nu există încă în DNS")
@@ -545,14 +559,14 @@ class Companion:
         from . import publicaccess
         err = None
         try:
-            port, end = int(CONFIG["public"]["port"]), time.time() + publicaccess.CERT_WAIT
+            port, end = PUBLIC_PORT, time.time() + publicaccess.CERT_WAIT
             while not (real := publicaccess.cert_for(domain, port).get("real")) and time.time() < end:
                 time.sleep(5)
             if real:
                 CONFIG["public"][self.key]["pending"] = False
                 save_config(CONFIG)
                 self._tell(domain)
-                publicaccess._audit(user, f"{self.name}: acces din internet activat", f"https://{domain}:{port}")
+                publicaccess._audit(user, f"{self.name}: acces din internet activat", f"https://{domain}")
             else:
                 tail = publicaccess._caddy_log_tail()
                 err = f"Nu am obținut certificat pentru {domain}; accesul din internet a rămas oprit." + (f" Mesaj Caddy: {tail}" if tail else "")
