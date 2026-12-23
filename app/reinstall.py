@@ -432,7 +432,7 @@ def after(force: bool = False) -> dict | None:
         except WinOpsError as e:
             ok, text = False, f"Nu am putut verifica: {str(e)[:200]}"
         except ark.ArkError as e:
-            ok, text = False, ("Programul e la loc. Deschide-l și restaurează conturile și setările din copia lui (.arkbak)." if arkcopy.needed()
+            ok, text = False, ("Programul e la loc, dar datele lui nu pot fi folosite pe acest Windows. Deschide-l și restaurează-le din copia lui (.arkbak)." if arkcopy.needed()
                                else f"{e} Programul se pune la loc din copia panoului (Panou și aplicații → Restaurează).")
         rows.append(_row("ark", "ARK Manager", "ok" if ok else "bad", text, None if ok else {"label": "Deschide", "app": "ark"}))
     if old.get("models"):

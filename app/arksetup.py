@@ -18,7 +18,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import ark
+from . import ark, secretbox
 from .config import DATA_DIR, IS_WINDOWS
 
 SYS32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
@@ -87,9 +87,18 @@ def _config(d: Path) -> dict:
         c = json.loads(p.read_text(encoding="utf-8-sig"))
         if not isinstance(c, dict) or not isinstance(c.get("servers"), list):
             raise ValueError
-        return c
     except (OSError, ValueError):
         raise SetupError(f"{p} nu poate fi citit sau e deteriorat; nu pornesc managerul peste el.") from None
+    if locked(c):
+        raise SetupError("Parolele și codurile 2FA din ARK Manager sunt criptate cu cheia altui Windows (serverul a fost reinstalat). Pornit așa, "
+                         "managerul nu te-ar lăsa să intri și nu ar porni serverele de joc. Restaurează-i datele din copia lui.")
+    return c
+
+
+def locked(cfg: dict) -> bool:
+    """Din 8db65a7, managerul criptează secretele cu o cheie protejată de Windows (secretKeys). După reinstalare nu se mai deschide."""
+    keys = cfg.get("secretKeys")
+    return IS_WINDOWS and isinstance(keys, dict) and bool(keys) and not any(secretbox.opens_here(k) for k in keys.values())
 
 
 def _port(v, default=0) -> int:

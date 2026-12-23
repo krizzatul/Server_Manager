@@ -45,7 +45,7 @@ apps.ark = {
     const el = this.$("#ark_prep"); if (!el) return;
     const p = this.prep, m = this.ov.manager, st = p?.state || {}, c = p?.check;
     if (!p) { el.innerHTML = m ? "" : '<div class="notice" style="margin-top:10px">Managerul ARK nu rulează. Verific de ce…</div>'; return; }
-    if (m && !st.running && !st.error && (!c || c.ready)) { el.innerHTML = ""; return; }
+    if (m && !st.running && !st.error && !p.nodata && (!c || c.ready)) { el.innerHTML = ""; return; }
     const log = st.log ? `<pre class="ai-code" style="max-height:200px;font-size:11.5px;white-space:pre-wrap;margin:8px 0 0">${esc(st.log)}</pre>` : "";
     if (st.running) { el.innerHTML = `<div class="box" style="margin-top:12px"><h2>Se pregătește</h2><b>${esc(st.step)}</b>${log}</div>`; return; }
     const err = st.error || p.error ? `<div class="notice" style="margin:0 0 10px;white-space:pre-wrap">${esc(st.error || p.error)}</div>` : "";

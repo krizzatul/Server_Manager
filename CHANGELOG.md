@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.53.1 — ARK Manager cu parole criptate, după o reinstalare
+- ARK Manager criptează de la versiunea 8db65a7 parolele și codurile 2FA cu cheia Windows-ului. După o reinstalare, dosarul lui de pe alt disc rămâne, dar secretele nu se mai pot citi. Panoul recunoaște acum situația, nu mai pornește managerul așa și îți cere copia `.arkbak`, în fereastra ARK.
+
 ## 1.53.0 — ARK Manager își face singur copia
 - Copia panoului nu mai cuprinde conturile și setările ARK Manager: și le salvează el, criptat (Panel settings → Backup). În copia panoului rămâne programul, ca să poată fi pus la loc pe un Windows nou.
 - Nou: dacă ARK Manager e la loc, dar fără date, fereastra ARK le restaurează direct din fișierul `.arkbak`, cu parola copiei. Backup → Reinstalare arată pasul acesta.

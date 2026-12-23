@@ -134,6 +134,10 @@ def nou():
     bak.mkdir()
     (bak / "ark-manager_1.arkbak").write_bytes(arkbak({"config.json": json.dumps({"panel": {"port": 65000}, "servers": [{"id": "a1", "name": "Insula"}]}).encode()}))
     ok(c("/api/ark/setup?force=1")["nodata"], "fereastra ARK cere copia .arkbak")
+    (ARK / "data").mkdir()                     # dosarul a rămas pe alt disc, dar parolele sunt criptate de Windows-ul vechi
+    (ARK / "data" / "config.json").write_text(json.dumps({"panel": {"port": 65000}, "servers": [], "secretKeys": {"0a1b2c3d": "dpapi:" + "QUJD" * 60}}), encoding="utf-8")
+    r = c("/api/ark/setup?force=1")
+    ok(r["nodata"] and "altui Windows" in r["error"], "datele criptate de alt Windows sunt recunoscute")
     time.sleep(31 - time.time() % 30)
     r = c("/api/ark/restore", {"dir": str(bak), "name": "ark-manager_1.arkbak", "password": PW, "code": pyotp.TOTP(SECRET).now()})
     ok(r["servers"] == 1 and not c("/api/ark/setup?force=1").get("nodata"), "conturile și setările ARK, din copia .arkbak")

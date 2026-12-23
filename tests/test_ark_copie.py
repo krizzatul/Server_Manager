@@ -1,9 +1,12 @@
 """Datele ARK Manager puse la loc din copia făcută de el (.arkbak), pe un manager care nu are încă date."""
+import base64
 import json
+import subprocess
+import sys
 
 import pytest
 
-from app import ark, arkcopy, arksetup, reinstall
+from app import ark, arkcopy, arksetup, reinstall, safecopy, secretbox
 from tools.arkbak_proba import PW, arkbak
 
 FILES = {"config.json": json.dumps({"servers": [{"id": "a1"}, {"id": "b2"}], "users": [{"name": "igm", "totp": "SECRETTOTP"}]}).encode(), "tls/ca.key": b"CHEIE",
@@ -53,6 +56,44 @@ def test_refuzuri(m, raw, text):
     with pytest.raises(arksetup.SetupError, match=text):
         arkcopy.restore(str(c), "ark-manager_1.arkbak", PW)
     assert not (d / "data").exists()
+
+
+def test_criptat_de_alt_windows(m, monkeypatch):
+    """E: rămâne la reinstalare, dar config.json e criptat cu cheia Windows-ului vechi: se restaurează, nu se pornește."""
+    d, c = m
+    vechi = json.dumps({"servers": [{"id": "a1", "adminPassword": "enc:v1:0a1b2c3d:AAAA"}], "secretKeys": {"0a1b2c3d": "dpapi:QUJD"}, "backup": {"dest": str(c)}})
+    (d / "data").mkdir()
+    (d / "data" / "config.json").write_text(vechi)
+    monkeypatch.setattr(arksetup, "IS_WINDOWS", True)
+    monkeypatch.setattr(secretbox, "opens_here", lambda v: True)
+    assert not arkcopy.needed()                                 # același Windows: totul merge ca înainte
+    monkeypatch.setattr(secretbox, "opens_here", lambda v: False)
+    assert arkcopy.needed() and arkcopy.default_dir() == str(c)
+    with pytest.raises(arksetup.SetupError, match="altui Windows"):
+        arksetup.start("igm", False)
+    monkeypatch.setattr(safecopy, "ark_running", lambda: True)
+    with pytest.raises(arksetup.SetupError, match="rulează"):
+        arkcopy.restore(str(c), "ark-manager_1.arkbak", PW)
+    monkeypatch.setattr(safecopy, "ark_running", lambda: False)
+    noua = json.dumps({"servers": [], "fromCopy": True}).encode()
+    (c / "ark-manager_1.arkbak").write_bytes(arkbak({"config.json": noua}))
+    monkeypatch.setattr(safecopy, "IS_WINDOWS", False)
+    arkcopy.restore(str(c), "ark-manager_1.arkbak", PW)
+    assert (d / "data" / "config.json").read_bytes() == noua and not arkcopy.needed()        # cu tot cu „fromCopy”
+    assert (d / "data" / "inainte_de_restaurare" / "config.json").read_text() == vechi
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="DPAPI")
+def test_cheia_facuta_de_ark_manager():
+    """Ca src/secrets.js: ProtectedData, fără entropie, la nivel de calculator."""
+    b64 = subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName System.Security; [Convert]::ToBase64String("
+                          "[Security.Cryptography.ProtectedData]::Protect([byte[]](1..32), $null, [Security.Cryptography.DataProtectionScope]::LocalMachine))"],
+                         capture_output=True, text=True, check=True).stdout.strip()
+    assert secretbox.opens_here("dpapi:" + b64)
+    raw = bytearray(base64.b64decode(b64))
+    raw[-20] ^= 1
+    assert not secretbox.opens_here("dpapi:" + base64.b64encode(bytes(raw)).decode()) and not secretbox.opens_here("dpapi:QUJD")
+    assert not secretbox.opens_here(secretbox.protect("cu entropia panoului"))
 
 
 def test_nume_din_afara_dosarului(m):

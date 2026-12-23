@@ -1,7 +1,8 @@
 """Datele ARK Manager dintr-o copie făcută de el (.arkbak), pentru un Windows nou pe care managerul nu are încă date.
 
-Managerul își restaurează singur copiile din panoul lui; fără config.json ar porni însă gol, cu altă parolă și fără servere,
-deci prima restaurare se face de aici. Formatul e cel din src/appbackup.js: „ARKMGRB1”, sare, iv, etichetă, apoi
+Managerul își restaurează singur copiile din panoul lui; fără config.json ar porni însă gol, iar cu unul criptat de alt
+Windows nu ar lăsa pe nimeni să intre, deci prima restaurare se face de aici. config.json se scrie exact cum e în copie: după
+câmpul „fromCopy”, managerul știe să cripteze secretele la prima pornire. Formatul e cel din src/appbackup.js: „ARKMGRB1”, sare, iv, etichetă, apoi
 AES-256-GCM (cheie scrypt din parolă) peste un JSON arhivat gzip cu fișierele din data și amprentele lor.
 """
 import base64
@@ -27,7 +28,7 @@ class ArkCopyError(arksetup.SetupError):
 
 
 def needed() -> bool:
-    """Programul e la loc, dar nu are date (sau sunt deteriorate)."""
+    """Programul e la loc, dar nu are date folosibile: lipsesc, sunt deteriorate sau criptate cu cheia altui Windows."""
     try:
         d = arksetup._dir()
     except arksetup.SetupError:
@@ -83,6 +84,8 @@ def restore(folder: str, name: str, password: str) -> dict:
     d = arksetup._dir()
     if not needed():
         raise ArkCopyError("ARK Manager are deja date. O copie se restaurează din panoul lui: Panel settings → Backup.")
+    if safecopy.ark_running():
+        raise ArkCopyError("ARK Manager rulează. Oprește sarcina „ARK Ascended Manager” din Sarcini programate, apoi încearcă din nou.")
     if name not in {f["name"] for f in files(folder)}:
         raise ArkCopyError("Copia nu mai există în dosar.")
     p = Path(folder.strip()) / name

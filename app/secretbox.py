@@ -29,17 +29,21 @@ def _blob(b: bytes):
     return _Blob(len(b), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char))), buf
 
 
+NO_ENTROPY = b"\0fara"           # pentru secretele altor aplicații care nu folosesc entropie suplimentară
+
+
 def _call(protect_: bool, data: bytes, entropy: bytes | None = None) -> bytes:
     crypt32, kernel32 = ctypes.windll.crypt32, ctypes.windll.kernel32
     kernel32.LocalFree.argtypes = [ctypes.c_void_p]
     src, _k1 = _blob(data)
     ent, _k2 = _blob(entropy or _ENTROPY)
+    ent_ref = None if entropy is NO_ENTROPY else ctypes.byref(ent)
     out = _Blob()
     if protect_:
-        ok = crypt32.CryptProtectData(ctypes.byref(src), None, ctypes.byref(ent), None, None,
+        ok = crypt32.CryptProtectData(ctypes.byref(src), None, ent_ref, None, None,
                                       _LOCAL_MACHINE | _UI_FORBIDDEN, ctypes.byref(out))
     else:
-        ok = crypt32.CryptUnprotectData(ctypes.byref(src), None, ctypes.byref(ent), None, None, _UI_FORBIDDEN,
+        ok = crypt32.CryptUnprotectData(ctypes.byref(src), None, ent_ref, None, None, _UI_FORBIDDEN,
                                         ctypes.byref(out))
     if not ok:
         raise OSError(ctypes.GetLastError(), "DPAPI a refuzat operația")
@@ -51,6 +55,15 @@ def _call(protect_: bool, data: bytes, entropy: bytes | None = None) -> bytes:
 
 def available() -> bool:
     return sys.platform == "win32"
+
+
+def opens_here(value: str) -> bool:
+    """Un „dpapi:…” scris de altă aplicație, fără entropie, se poate deschide pe acest Windows? Conținutul nu se păstrează."""
+    try:
+        _call(False, base64.b64decode(str(value).removeprefix(PREFIX)), NO_ENTROPY)
+        return True
+    except (OSError, ValueError):
+        return False
 
 
 def protect(value, entropy: bytes | None = None):
