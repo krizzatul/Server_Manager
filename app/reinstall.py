@@ -32,7 +32,7 @@ SYSTEM_DRIVE = (os.environ.get("SystemDrive") or "C:")[:1].upper()
 
 _INVENTORY = r"""
 $ms = [ordered]@{}
-function Part($f) { $t = [Diagnostics.Stopwatch]::StartNew(); try { & $f } catch { $null } finally { $ms["$($ms.Count) " + ("$f".Trim() -replace "\s+", " ").Substring(0, 24)] = $t.ElapsedMilliseconds } }
+function Part($f) { $t = [Diagnostics.Stopwatch]::StartNew(); try { & $f } catch { $null } finally { $ms["p$($ms.Count)"] = $t.ElapsedMilliseconds } }
 $o = [ordered]@{}
 $o.computer = $env:COMPUTERNAME
 $o.os = Part { $w = Get-CimInstance Win32_OperatingSystem; "$($w.Caption) ($($w.BuildNumber))" }
@@ -328,9 +328,11 @@ def _other_rows() -> list:
     jobs = [j for j in backup.backups.jobs() if j.get("enabled")]
     out.append(_row("foldere", "Lucrările și alte foldere", "info", (f"{len(jobs)} joburi active în Foldere. " if jobs else "Niciun job activ în Foldere. ")
                     + f"Tot ce ții pe {SYSTEM_DRIVE}: și nu e într-o copie se pierde: Desktop, Documente, lucrări.", {"label": "Deschide", "tab": "dosare"}))
-    bad = [n for n, x in (("AI Hub", hub), ("eSurvey Dosare", APP)) if x.find_dir() and x.check_update().get("error")]
-    out.append(_row("github", "Accesul la GitHub", "warn" if bad else "ok", f"Nu merge pentru {' și '.join(bad)}: după reinstalare de acolo se instalează. Verifică tokenul." if bad
-                    else "Tokenul merge; după reinstalare, aplicațiile se instalează de acolo din panou."))
+    apps = [(n, x) for n, x in (("AI Hub", hub), ("eSurvey Dosare", APP)) if x.find_dir()]
+    bad = [n for n, x in apps if x.check_update().get("error")]
+    if apps:
+        out.append(_row("github", "Accesul la GitHub", "warn" if bad else "ok", f"Nu merge pentru {' și '.join(bad)}: după reinstalare de acolo se instalează. Verifică tokenul." if bad
+                        else "Tokenul merge; după reinstalare, aplicațiile se instalează de acolo din panou."))
     out.append(_row("parole", "De verificat de tine", "info", "Parolele celor trei feluri de copii și codurile 2FA sunt notate și în afara serverului, iar dosarele cu copii sunt și pe un disc extern."))
     return out
 
