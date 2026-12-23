@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.48.1
+- Reparat: actualizarea sau repornirea panoului închidea și eSurvey AI Hub și eSurvey Dosare, care reveneau abia după câteva minute. Acum se oprește doar panoul.
+- Sarcini programate: codul 0xFFFFFFFF apare ca „Închisă forțat”.
+
 ## 1.48.0 — ARK după reinstalarea Windows-ului
 - Aplicații → ARK Server Manager arată ce îi lipsește serverului ca managerul să ruleze și are un buton **„Pregătește și pornește”**: Node.js, Visual C++ 2013 și 2015–2022, DirectX, certificatul Amazon, regulile de firewall și pornirea automată cu Windows. Se instalează doar ce lipsește; setările, lumile și backup-urile nu se ating.
 - Descărcările vin doar de la Microsoft și nodejs.org și se instalează numai dacă au semnătura digitală a producătorului.

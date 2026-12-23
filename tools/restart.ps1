@@ -9,9 +9,17 @@ function Stop-Panel {
     Stop-ScheduledTask -TaskName "ServerManager" -ErrorAction SilentlyContinue
     # Atenție: python.exe din .venv e doar un lansator care pornește interpretorul de bază (alt folder) cu aceeași
     # linie de comandă, deci căutăm după comandă, nu după folderul executabilului (altfel procesul real rămâne pornit).
-    Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" |
-        Where-Object { $_.CommandLine -match '-m\s+app\.(main|supervisor)\b' } |
-        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    # eSurvey AI Hub și eSurvey Dosare pornesc tot cu „-m app.main”, din dosarele lor: oprim doar procesele acestui panou,
+    # recunoscute după calea lui din comandă, plus copiii lor.
+    $all = @(Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" |
+        Where-Object { $_.CommandLine -match '-m\s+app\.(main|supervisor)\b' })
+    $root = $dir.TrimEnd('\') + '\'
+    $mine = @($all | Where-Object { $_.CommandLine.IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0 } | ForEach-Object { $_.ProcessId })
+    do {
+        $kids = @($all | Where-Object { $mine -contains $_.ParentProcessId -and $mine -notcontains $_.ProcessId } | ForEach-Object { $_.ProcessId })
+        $mine += $kids
+    } while ($kids.Count)
+    $mine | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 2
 }
 function Wait-Panel {

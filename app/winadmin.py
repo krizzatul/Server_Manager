@@ -27,7 +27,8 @@ if ($env:SM_ALL -ne '1') { $all = $all | Where-Object { $_.TaskPath -notlike '\M
 """
 TASK_RESULTS = {0: "Succes", 267008: "Pregătită", 267009: "Rulează acum", 267010: "Dezactivată", 267011: "N-a rulat încă",
                 267012: "Fără alte rulări", 267014: "Oprită de utilizator", 2147750687: "Rulează deja altă instanță",
-                2147942402: "Fișierul nu a fost găsit", 1: "Eroare (cod 1)"}
+                2147942402: "Fișierul nu a fost găsit", 1: "Eroare (cod 1)",
+                4294967295: "Închisă forțat"}
 TRIG_RO = {"Daily": "zilnic", "Weekly": "săptămânal", "Monthly": "lunar", "Boot": "la pornire", "Logon": "la autentificare",
            "Time": "o dată", "Idle": "la inactivitate", "Event": "la eveniment", "SessionStateChange": "la schimbarea sesiunii",
            "Registration": "la înregistrare", "": ""}
