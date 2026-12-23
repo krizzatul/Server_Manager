@@ -201,12 +201,11 @@ def test_cai_windows(lume, monkeypatch):
             storage.check_target(bad, lume["models"])
 
 
-def test_copia_setarilor_cu_documente_mutate(lume, monkeypatch, tmp_path):
-    storage.move_docs(str(tmp_path / "d"))
-    assert wait()["error"] == ""
-    monkeypatch.setattr(safecopy, "_load", lambda p: {"u": {}} if p.name == "users.json" else {})
-    items = safecopy.collect(True)[1]
-    assert {"hub/documente.db", "hub/documente/c1/a.pdf"} <= set(items)
+def test_nu_muta_in_timpul_copiei_hubului(lume, tmp_path):
+    (lume["data"] / "backup_history.json").write_text(json.dumps([{"kind": "copie", "status": "running", "ts": time.time()}]), encoding="utf-8")
+    with pytest.raises(storage.StorageError, match="copia de siguranță"):
+        storage.move_docs(str(tmp_path / "d"))
+    assert not storage.busy() and lume["st"]["up"]
 
 
 def test_windows_mutare_directa(lume):

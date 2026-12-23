@@ -1,6 +1,7 @@
-"""Copia criptată a setărilor panoului și a datelor AI Hub: conținut, criptare, restaurare, refuzuri."""
+"""Copia criptată a setărilor panoului: conținut, criptare, restaurare, refuzuri; datele aplicațiilor din copiile vechi."""
 import json
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -65,15 +66,41 @@ def _one(lume) -> Path:
     return lume["dest"] / r["file"]
 
 
+def _plain(d: Path, entropy) -> dict:
+    """Fișierele din data, cu secretele decriptate, cum le punea panoul în copii până la 1.48."""
+    out = {p.relative_to(d).as_posix(): p.read_bytes() for p in d.rglob("*") if p.is_file() and p.suffix != ".log"}
+    conf, users = json.loads(out["config.json"]), json.loads(out["users.json"])
+    if "update" in conf:
+        conf["update"]["token"] = secretbox.reveal(conf["update"]["token"], entropy)
+    for u in users.values():
+        if u.get("totp"):
+            u["totp"] = secretbox.reveal(u["totp"], entropy)
+    return {**out, "config.json": json.dumps(conf).encode(), "users.json": json.dumps(users).encode()}
+
+
+def _veche(lume) -> Path:
+    """O copie făcută de o versiune veche a panoului: cu datele AI Hub și, dacă există, ale eSurvey Dosare."""
+    man, items = safecopy.collect()
+    man.update(panel_version="1.48.1", hub_version="0.10.1", hub_accounts=["ana", "dan"], hub_chats=1, hub_docs=0, note="", dosare_version="", dosare_accounts=[])
+    items.update({f"hub/{n}": b for n, b in _plain(lume["hub"], safecopy.HUB_ENTROPY).items()})
+    if "dosare" in lume:
+        man.update(dosare_version="1.2.0", dosare_accounts=["igm"])
+        items.update({f"dosare/{n}": b for n, b in _plain(lume["dosare"], safecopy.DOSARE_ENTROPY).items()
+                      if not n.startswith("copii/") and n != "public.json"})
+    f = lume["dest"] / "setari_2026-12-01_033000.smsafe"
+    f.write_bytes(safecopy.seal(safecopy._pack(man, items), PW))
+    return f
+
+
 def test_criptata_si_completa(lume):
     f = _one(lume)
     raw = f.read_bytes()
-    for s in (b"secret-idrac", b"TOTPPANOU", b"TOKENHUB", b"igm", b"manifest"):
+    for s in (b"secret-idrac", b"TOTPPANOU", b"igm", b"manifest"):
         assert s not in raw
     man, items = safecopy._unpack(raw, PW)
-    assert man["accounts"] == ["igm"] and man["hub_accounts"] == ["ana", "dan"] and man["hub_chats"] == 1
-    assert {"panou/config.json", "panou/users.json", "panou/backup_jobs.json", "hub/chats/ana/1.json"} <= set(items)
-    assert not any(n.endswith("hub.log") or n.endswith("crash.log") for n in items)
+    assert man["accounts"] == ["igm"]
+    assert {"panou/config.json", "panou/users.json", "panou/backup_jobs.json"} <= set(items)
+    assert all(n.startswith("panou/") for n in items) and not any(n.endswith("crash.log") for n in items)
     assert json.loads(items["panou/config.json"])["idrac"]["password"] == "secret-idrac"
     assert b"dpapi:" not in b"".join(items.values())
 
@@ -92,15 +119,23 @@ def test_parola_gresita_si_fisier_modificat(lume):
             safecopy.inspect(bad, PW)
 
 
+def test_optiunile_vechi_sunt_ignorate(lume):
+    CONFIG["safecopy"].update(hub=True, dosare=True)
+    assert not {"hub", "dosare"} & set(safecopy.cfg())
+    assert all(n.startswith("panou/") for n in safecopy._unpack(_one(lume).read_bytes(), PW)[1])
+    safecopy.save_cfg({"hub": True, "dosare": True})
+    assert not {"hub", "dosare"} & set(CONFIG["safecopy"])
+
+
 def test_restaurare_pe_alt_windows(lume):
-    f = _one(lume)
+    f = _veche(lume)
     # Windows reinstalat: altă cheie DPAPI, alt cont, alt port, Hub gol cu o conversație nouă
     lume["machine"]["id"] = "blade-nou"
     dest = CONFIG["safecopy"]["dest"]
     CONFIG.clear()
     CONFIG.update(file_roots=[str(lume["dest"])], port=9443, tls=True, safecopy={"dest": dest}, nou=1)
     (lume["data"] / "users.json").write_text('{"temp": {}}', encoding="utf-8")
-    (lume["hub"] / "config.json").write_text('{"port": 8700}', encoding="utf-8")
+    (lume["hub"] / "config.json").write_text('{"port": 8700, "backup": {"enabled": true, "time": "02:30"}}', encoding="utf-8")
     (lume["hub"] / "chats" / "ana" / "1.json").unlink()
     (lume["hub"] / "chats" / "ana" / "2.json").write_text("nouă", encoding="utf-8")
     assert safecopy.restore(f.name, PW, True, True) == {"panel": True, "hub": True, "dosare": False}
@@ -112,6 +147,7 @@ def test_restaurare_pe_alt_windows(lume):
     assert list(users) == ["igm"] and secretbox.reveal(users["igm"]["totp"]) == "TOTPPANOU"
     hc = json.loads((lume["hub"] / "config.json").read_text(encoding="utf-8"))
     assert hc["port"] == 8700 and hc["name"] == "hub.x"
+    assert hc["backup"] == {"enabled": True, "time": "02:30"}          # copia pe care și-o face Hub-ul rămâne pornită
     assert secretbox.reveal(hc["update"]["token"], safecopy.HUB_ENTROPY) == "TOKENHUB"
     hu = json.loads((lume["hub"] / "users.json").read_text(encoding="utf-8"))
     assert secretbox.reveal(hu["ana"]["totp"], safecopy.HUB_ENTROPY) == "TOTPHUB"
@@ -120,7 +156,7 @@ def test_restaurare_pe_alt_windows(lume):
     assert not hub._watch["paused"] and not safecopy._state["running"]
     assert lume["tasks"] == ["Stop", "Start"]
     # copia de dinainte nu intră în următoarea copie
-    assert not any("inainte_de" in n for n in safecopy.collect(True)[1])
+    assert not any("inainte_de" in n for n in safecopy.collect()[1])
 
 
 def test_secret_nedecriptabil_opreste_copia(lume):
@@ -131,7 +167,7 @@ def test_secret_nedecriptabil_opreste_copia(lume):
 
 
 def test_hub_care_nu_se_opreste(lume, monkeypatch):
-    f = _one(lume)
+    f = _veche(lume)
     monkeypatch.setattr(hub, "overview", lambda: {"running": True})
     monkeypatch.setattr(safecopy, "_hub_wait_stopped", lambda sec=0, w=safecopy._hub_wait_stopped: w(0))
     (lume["hub"] / "users.json").write_text('{"x": {}}', encoding="utf-8")
@@ -175,31 +211,34 @@ def _baza(lume, n):
 
 
 def test_documentele_hubului(lume):
-    con = _baza(lume, 1)
-    (lume["hub"] / "documente" / "_primire").mkdir(parents=True)
-    (lume["hub"] / "documente" / "_primire" / "x").write_text("pe jumătate", encoding="utf-8")
+    _baza(lume, 1).close()
+    (lume["hub"] / "documente").mkdir()
     (lume["hub"] / "documente" / "a.pdf").write_text("pdf", encoding="utf-8")
-    con.execute("INSERT INTO t VALUES (99)")            # scriere neterminată în timpul copiei: nu intră
-    f = _one(lume)
-    con.rollback()
-    con.close()
-    items = safecopy._unpack(f.read_bytes(), PW)[1]
-    assert "hub/documente/a.pdf" in items and not any("_primire" in n or "-journal" in n for n in items)
+    f = _veche(lume)
+    (lume["hub"] / "documente" / "a.pdf").unlink()
     _baza(lume, 2).close()
     (lume["hub"] / "documente.db-journal").write_text("vechi", encoding="utf-8")
     safecopy.restore(f.name, PW, False, True)
-    assert not (lume["hub"] / "documente.db-journal").exists()
+    assert not (lume["hub"] / "documente.db-journal").exists() and (lume["hub"] / "documente" / "a.pdf").exists()
     import sqlite3
     con = sqlite3.connect(lume["hub"] / "documente.db")
     assert con.execute("SELECT x FROM t").fetchall() == [(1,)]
     con.close()
-    assert not list(lume["data"].glob("copie_*"))
 
 
-def test_documente_prea_mari(lume, monkeypatch):
-    _baza(lume, 1).close()
-    monkeypatch.setattr(safecopy, "MAX_DOCS", 10)
-    r = safecopy.run()
-    assert r["status"] == "ok" and "fără documentele" in r["note"]
-    items = safecopy._unpack((lume["dest"] / r["file"]).read_bytes(), PW)[1]
-    assert "hub/documente.db" not in items and "hub/chats/ana/1.json" in items
+def test_nu_restaureaza_peste_o_copie_in_curs(lume):
+    f = _veche(lume)
+    (lume["hub"] / "backup_history.json").write_text(json.dumps([{"kind": "copie", "status": "running", "ts": time.time()}]), encoding="utf-8")
+    with pytest.raises(safecopy.SafeError, match="copia de siguranță"):
+        safecopy.restore(f.name, PW, False, True)
+    assert lume["tasks"] == [] and not safecopy._state["running"]
+
+
+def test_copia_noua_nu_are_datele_aplicatiilor(lume):
+    f = _one(lume)
+    i = safecopy.inspect(f.name, PW)
+    assert not i["has_hub"] and not i["has_dosare"]
+    with pytest.raises(safecopy.SafeError, match="nu conține datele eSurvey AI Hub"):
+        safecopy.restore(f.name, PW, False, True)
+    with pytest.raises(safecopy.SafeError, match="nu conține datele eSurvey Dosare"):
+        safecopy.restore(f.name, PW, False, False, True)

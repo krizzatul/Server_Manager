@@ -313,12 +313,15 @@ def install(admin: str, password: str, token: str = "", name: str = "", update: 
     """Pornește instalarea în fundal. Parola primului administrator ajunge la instalare.ps1 doar prin mediul
     procesului (nu în linia de comandă și nu în jurnal) și nu se păstrează în panou.
     update=True: actualizare la ultima versiune; conturile și datele rămân, nu se cere administrator."""
+    from . import hubbackup
     if _inst["running"]:
         raise HubError("Instalarea rulează deja.")
     if _watch["paused"]:
         raise HubError("Datele Hub-ului se mută sau se restaurează acum; încearcă după ce termină.")
     found = find_dir()
     if update:
+        if hubbackup.copying():
+            raise HubError("eSurvey AI Hub își face acum copia de siguranță; actualizează-l după ce termină.")
         if not found or Path(found) != INSTALL_DIR:
             raise HubError(f"Actualizarea din panou merge doar pentru Hub-ul instalat în {INSTALL_DIR}.")
     elif found:
@@ -350,6 +353,8 @@ def install(admin: str, password: str, token: str = "", name: str = "", update: 
             z, prefix = _check_zip(_gh(f"zipball/{sha}", tok, timeout=180))
             ver = z.read(prefix + "VERSION").decode("utf-8", "replace").strip()
             say(f"✔ Descărcat eSurvey AI Hub {ver} (commit {sha[:10]})")
+            if update and hubbackup.copying():        # a început cât se descărca arhiva
+                raise HubError("eSurvey AI Hub își face acum copia de siguranță; actualizează-l după ce termină.")
             _inst["step"] = "Copiez fișierele…"
             INSTALL_DIR.mkdir(parents=True, exist_ok=True)
             _extract(z, prefix, INSTALL_DIR)

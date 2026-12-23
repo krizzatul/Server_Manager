@@ -1,5 +1,12 @@
 # Noutăți Server Manager
 
+## 1.49.0 — AI Hub și eSurvey Dosare își fac singure copiile
+- **Copia setărilor** cuprinde de acum doar panoul: setări, conturi, jurnal, inclusiv ce știe panoul despre aplicații (dosarul lor, tokenul GitHub, accesul din internet). AI Hub (de la 0.11.0) și eSurvey Dosare (de la 1.3.0) își salvează singure datele, complet și criptat. **Înainte de această versiune, actualizează cele două aplicații și fă în fiecare câte o copie.**
+- Backup → „Setări” arată starea copiei făcute de AI Hub: programul, dosarul, ultima copie și eroarea. Avertizează dacă Hub-ul sau eSurvey Dosare au o versiune care nu își face copia, ori dacă în Hub copia nu e pornită.
+- Copia Hub-ului intră în alertele de backup eșuat sau ratat. Un eșec se anunță abia după ce Hub-ul nu mai încearcă singur.
+- Hub-ul nu mai e oprit (actualizare, mutarea documentelor, restaurare) cât își face copia.
+- Datele celor două aplicații din copiile vechi ale panoului se pot restaura în continuare. O astfel de restaurare nu mai schimbă setările copiilor pe care și le fac aplicațiile.
+
 ## 1.48.1
 - Reparat: actualizarea sau repornirea panoului închidea și eSurvey AI Hub și eSurvey Dosare, care reveneau abia după câteva minute. Acum se oprește doar panoul.
 - Sarcini programate: codul 0xFFFFFFFF apare ca „Închisă forțat”.

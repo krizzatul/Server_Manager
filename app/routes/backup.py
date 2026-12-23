@@ -43,7 +43,7 @@ def api_run_job(job_id: str, s=Depends(require_user)):
         _err(e)
 
 
-# ------------------------------------------------ copia criptată a setărilor panoului și a datelor AI Hub
+# ------------------------------------------------ copia criptată a setărilor panoului (AI Hub și eSurvey Dosare: doar restaurarea din copiile vechi)
 @router.get("/api/safecopy")
 def api_safe(s=Depends(require_user)):
     return safecopy.status()

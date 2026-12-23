@@ -67,6 +67,10 @@ def _backup_items() -> list[dict]:
     if h or c["enabled"]:
         out.append({"key": "setari", "name": "setărilor", "job": c, "last": h.get("time"),
                     "error": h.get("error") or "eroare necunoscută" if h.get("status") == "error" else ""})
+    from . import hubbackup
+    it = hubbackup.alert_item()
+    if it:
+        out.append(it)
     return out
 
 
@@ -80,9 +84,9 @@ def backups(st: dict, cond):
              f"Ultima încercare: {_when(it['last'])}. Motiv: {it['error'][:400]}", "crit",
              resolved=f"Backup-ul {it['name']} a reușit din nou.")
         due = None if it.get("running") else missed(it["job"], it["last"], now)
-        cond(st, k + ":ratat", bool(due), "backup_fail", f"Backup-ul {it['name']} nu a rulat",
+        cond(st, k + ":ratat", _count(st, k + ":n", bool(due), it.get("patience", 1)), "backup_fail", f"Backup-ul {it['name']} nu a rulat",
              (f"Trebuia să ruleze la {due:%Y-%m-%d %H:%M}, dar ultima rulare: {_when(it['last'])}. "
-              "Serverul era poate oprit la ora aceea; îl poți porni manual din aplicația Backup.") if due else "",
+              f"Serverul era poate oprit la ora aceea; îl poți porni manual din {it.get('where') or 'aplicația Backup'}.") if due else "",
              resolved=f"Backup-ul {it['name']} a rulat din nou.")
     for k in [k for k in st["active"] if k.startswith("backup:") and k not in keys]:
         st["active"].pop(k)     # lucrarea a fost ștearsă

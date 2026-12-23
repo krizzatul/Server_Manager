@@ -173,27 +173,35 @@ def cu_dosare(lume, monkeypatch, tmp_path):
     return lume
 
 
-def test_copia_include_dosarele(cu_dosare):
+def test_copia_pastreaza_doar_setarile_despre_aplicatie(cu_dosare):
+    """Datele nu mai intră; dosarul, tokenul GitHub și accesul din internet sunt setări ale panoului și rămân."""
+    CONFIG["dosare"] = {"dir": "C:\\eSurveyDosare", "token": "TOKENDOSARE", "public": {"domain": DOM}}
+    from app.config import save_config
+    save_config(CONFIG)
     r = safecopy.run()
-    assert r["status"] == "ok" and r["dosare"], r
-    man, items = safecopy._unpack((cu_dosare["dest"] / r["file"]).read_bytes(), PW)
-    assert man["dosare_version"] == "1.0.0" and man["dosare_accounts"] == ["igm"]
-    assert {"dosare/dosare.db", "dosare/config.json", "dosare/users.json"} <= set(items)
-    assert not any(n.startswith("dosare/copii/") or n == "dosare/public.json" for n in items)
-    assert json.loads(items["dosare/users.json"])["igm"]["totp"] == "TOTPDOSARE"
-    assert b"Popescu Ion" in items["dosare/dosare.db"]
+    assert r["status"] == "ok", r
+    items = safecopy._unpack((cu_dosare["dest"] / r["file"]).read_bytes(), PW)[1]
+    assert all(n.startswith("panou/") for n in items)
+    assert json.loads(items["panou/config.json"])["dosare"] == CONFIG["dosare"]
+
+
+def test_avertisment_versiune_veche(cu_dosare):
+    assert "1.3.0" in safecopy.status()["dosare_warn"]
+    (cu_dosare["dosare"].parent / "VERSION").write_text("1.3.0", encoding="utf-8")
+    assert safecopy.status()["dosare_warn"] == ""
 
 
 def test_restaurare_dosare(cu_dosare):
     import sqlite3
-    r = safecopy.run()
+    f = test_copie_setari._veche(cu_dosare)
     dd = cu_dosare["dosare"]
+    (dd / "config.json").write_text('{"port": 8700, "backup": {"passphrase": "dpapi:acum"}}', encoding="utf-8")
     c = sqlite3.connect(dd / "dosare.db")
     c.execute("DELETE FROM revizii")
     c.commit()
     c.close()
-    assert safecopy.inspect(r["file"], PW)["has_dosare"]
-    assert safecopy.restore(r["file"], PW, False, False, True) == {"panel": False, "hub": False, "dosare": True}
+    assert safecopy.inspect(f.name, PW)["has_dosare"]
+    assert safecopy.restore(f.name, PW, False, False, True) == {"panel": False, "hub": False, "dosare": True}
     c = sqlite3.connect(dd / "dosare.db")
     assert c.execute("SELECT data FROM revizii").fetchone()[0] == "Popescu Ion"
     c.close()
@@ -201,3 +209,5 @@ def test_restaurare_dosare(cu_dosare):
     assert (dd / "inainte_de_restaurare" / "dosare.db").exists()
     u = json.loads((dd / "users.json").read_text(encoding="utf-8"))
     assert secretbox.reveal(u["igm"]["totp"], safecopy.DOSARE_ENTROPY) == "TOTPDOSARE"
+    conf = json.loads((dd / "config.json").read_text(encoding="utf-8"))
+    assert conf["name"] == "dosare.x" and conf["backup"] == {"passphrase": "dpapi:acum"}     # parola copiilor ei nu se pierde

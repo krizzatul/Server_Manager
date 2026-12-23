@@ -1,5 +1,7 @@
-"""Copia de siguranță a setărilor panoului și a datelor eSurvey AI Hub și eSurvey Dosare, criptată cu o parolă aleasă
-de utilizator.
+"""Copia de siguranță a setărilor panoului, criptată cu o parolă aleasă de utilizator.
+
+eSurvey AI Hub (de la 0.11.0, starea: hubbackup.py) și eSurvey Dosare (de la 1.3.0) își fac singure copiile. Datele lor din
+copiile vechi ale panoului se pot restaura în continuare de aici.
 
 De ce e separată de backup-urile obișnuite: pe disc, secretele (parole, 2FA, tokenuri) sunt criptate cu cheia acestui
 Windows (DPAPI), deci o simplă copiere a dosarelor nu ar mai putea fi folosită după o reinstalare. Aici secretele sunt
@@ -28,7 +30,6 @@ MAGIC = b"SMSAFE1\n"
 NAME_RE = re.compile(r"setari_\d{4}-\d\d-\d\d_\d{6}\.smsafe")
 MIN_PASS = 12
 MAX_BYTES = 2 * 1024 ** 3 - 2 ** 20       # datele sunt ținute în memorie, iar AES-GCM primește cel mult 2 GB deodată
-MAX_DOCS = 1024 ** 3                      # documentele AI Hub peste 1 GB rămân în afara copiei (cu mențiune)
 HUB_ENTROPY = b"eSurveyAIHub/secrets/v1"
 HUB_SECRETS = [("update", "token")]
 # fișierele panoului care intră în copie, pe lângă config.json și users.json (restul se refac singure)
@@ -38,11 +39,12 @@ PANEL_FILES = ["backup_jobs.json", "backup_history.json", "db_backup_history.jso
 PANEL_RE = re.compile(r"wallpaper\.[a-z0-9]{2,5}")
 # ce rămâne de pe serverul actual la restaurare: altfel panoul ar putea porni la o adresă la care nu mai ajungi
 KEEP_PANEL = ["host", "port", "tls", "cert_file", "key_file", "secure_cookies", "public", "acl_version"]
-KEEP_HUB = ["host", "port", "tls", "cert_file", "key_file", "docs_dir"]
+KEEP_HUB = ["host", "port", "tls", "cert_file", "key_file", "docs_dir", "backup"]      # backup: altfel o copie veche ar opri copia pe care și-o face aplicația
 # eSurvey Dosare: dosarele OCPI, programările, evidența lucrărilor, RGI (data\\dosare.db, cu toate versiunile)
 DOSARE_ENTROPY = b"eSurveyDosare/secrets/v1"
 DOSARE_SECRETS = [("update", "token")]
-KEEP_DOSARE = ["host", "port", "tls", "cert_file", "key_file"]
+KEEP_DOSARE = ["host", "port", "tls", "cert_file", "key_file", "backup"]
+MIN_DOSARE = "1.3.0"
 
 _lock = threading.Lock()
 _state = {"running": False, "what": ""}
@@ -54,8 +56,10 @@ class SafeError(Exception):
 
 # ============================================================ setări
 def cfg() -> dict:
-    c = {"enabled": False, "dest": "", "time": "03:30", "days": list(range(7)), "keep": 30, "hub": True, "dosare": True, "passphrase": ""}
+    c = {"enabled": False, "dest": "", "time": "03:30", "days": list(range(7)), "keep": 30, "passphrase": ""}
     c.update(CONFIG.get("safecopy", {}))
+    for k in ("hub", "dosare"):           # opțiuni vechi: aplicațiile își fac singure copiile
+        c.pop(k, None)
     return c
 
 
@@ -86,7 +90,7 @@ def save_cfg(d: dict) -> None:
     if not pw:
         raise SafeError("Alege o parolă pentru copii: fără ea, copiile nu pot fi criptate.")
     c.update(enabled=bool(d.get("enabled", c["enabled"])), dest=str(_dest(str(d.get("dest", c["dest"])))), time=at, days=days,
-             keep=max(1, min(int(d.get("keep", c["keep"])), 365)), hub=bool(d.get("hub", c["hub"])), dosare=bool(d.get("dosare", c["dosare"])), passphrase=pw,
+             keep=max(1, min(int(d.get("keep", c["keep"])), 365)), passphrase=pw,
              changed=datetime.now().isoformat(timespec="seconds"))
     CONFIG["safecopy"] = c
     save_config(CONFIG)
@@ -107,12 +111,24 @@ def archives() -> list[dict]:
             for p in sorted(found, key=lambda p: p.name, reverse=True)][:400]
 
 
+def _dosare_warn() -> str:
+    from .dosare import APP
+    from .updater import newer
+    d = APP.find_dir()
+    v = APP.version_on_disk(d) if d else ""
+    if not d or (v and not newer(MIN_DOSARE, v)):
+        return ""
+    return (f"Datele eSurvey Dosare nu sunt salvate: versiunea instalată ({v or 'necunoscută'}) nu își face singură copia completă, iar panoul nu o mai "
+            f"face. Actualizează aplicația la {MIN_DOSARE} sau mai nou și alege parola copiilor în Administrare → Copii de siguranță.")
+
+
 def status() -> dict:
+    from . import hubbackup
     c = cfg()
     pw = c.pop("passphrase")              # nu ajunge niciodată în browser
     same = bool(c["dest"]) and os.path.splitdrive(c["dest"])[0].lower() == os.path.splitdrive(str(DATA_DIR))[0].lower()
-    return {"config": c, "has_passphrase": bool(pw), "same_disk": same, "archives": archives(), "history": history()[:30],
-            "state": dict(_state), "min_pass": MIN_PASS}
+    return {"config": c, "has_passphrase": bool(pw), "same_disk": same, "archives": archives(), "history": history()[:30], "hub_copy": hubbackup.read(),
+            "dosare_warn": _dosare_warn(), "state": dict(_state), "min_pass": MIN_PASS}
 
 
 # ============================================================ criptare
@@ -150,19 +166,19 @@ def _load(path: Path):
         raise SafeError(f"Nu pot citi {path.name}: {e}")
 
 
-def _reveal(value, what: str, entropy: bytes | None = None):
-    out = secretbox.reveal(value, entropy)
+def _reveal(value, what: str):
+    out = secretbox.reveal(value)
     if value and not out:
         raise SafeError(f"Nu pot decripta {what}; copia ar fi incompletă. Salvează din nou acel secret în setări.")
     return out
 
 
-def _open_secrets(conf: dict, users: dict, paths: list, who: str, entropy: bytes | None = None):
-    for p in paths:
-        secretbox._walk(conf, p, lambda v, p=p: _reveal(v, f"{who}: {'.'.join(p)}", entropy))
+def _open_secrets(conf: dict, users: dict):
+    for p in secretbox.CONFIG_SECRETS:
+        secretbox._walk(conf, p, lambda v, p=p: _reveal(v, f"panou: {'.'.join(p)}"))
     for name, u in users.items():
         if isinstance(u, dict) and u.get("totp"):
-            u["totp"] = _reveal(u["totp"], f"{who}: codul 2FA al lui {name}", entropy)
+            u["totp"] = _reveal(u["totp"], f"panou: codul 2FA al lui {name}")
 
 
 def _dump(d) -> bytes:
@@ -173,117 +189,24 @@ def _dump(d) -> bytes:
 _DB_SIDE = ("-journal", "-wal", "-shm")
 
 
-def _hub_skip(rel: Path) -> bool:
-    return (rel.suffix in (".log", ".tmp") and rel.name != "audit.log") or rel.parts[0] == "inainte_de_restaurare" \
-        or rel.name.endswith(_DB_SIDE) or rel.parts[:2] == ("documente", "_primire")
-
-
 def _is_docs(rel: Path) -> bool:
     return rel.parts[0] == "documente" or rel.parts[0].startswith("documente.db")
 
 
-def _read_db(p: Path) -> bytes:
-    """Copie coerentă a unei baze SQLite folosite chiar acum de Hub (o citire simplă ar putea prinde o scriere la jumătate)."""
-    import sqlite3
-    tmp = DATA_DIR / f"copie_{secrets.token_hex(4)}.tmp"
-    try:
-        src, dst = sqlite3.connect(p, timeout=60), sqlite3.connect(tmp)
-        try:
-            src.backup(dst)
-        finally:
-            dst.close()
-            src.close()
-        return tmp.read_bytes()
-    except sqlite3.Error as e:
-        raise SafeError(f"Nu pot copia baza {p.name} a Hub-ului: {e}")
-    finally:
-        tmp.unlink(missing_ok=True)
-
-
-def _dosare_skip(rel: Path) -> bool:
-    # copiile zilnice din data\\copii sunt deja în baza de date (toate versiunile); public.json îl rescrie panoul
-    return _hub_skip(rel) or rel.parts[0] == "copii" or rel.name in ("public.json", "crash.log")
-
-
-def _collect_dosare(out: dict, man: dict) -> int:
-    from .dosare import APP
-    d = APP.find_dir()
-    if not d:
-        return 0
-    data, total = Path(d) / "data", 0
-    conf, users = _load(data / "config.json"), _load(data / "users.json")
-    _open_secrets(conf, users, DOSARE_SECRETS, "eSurvey Dosare", DOSARE_ENTROPY)
-    for p in sorted(data.rglob("*")):
-        rel = p.relative_to(data)
-        if not p.is_file() or p.is_symlink() or _dosare_skip(rel) or rel.name in ("config.json", "users.json"):
-            continue
-        try:
-            out[f"dosare/{rel.as_posix()}"] = b = _read_db(p) if rel.suffix == ".db" else p.read_bytes()
-        except FileNotFoundError:
-            continue
-        total += len(b)
-    out["dosare/config.json"], out["dosare/users.json"] = _dump(conf), _dump(users)
-    man.update(dosare_version=APP.version_on_disk(d), dosare_accounts=sorted(users))
-    return total
-
-
-def collect(with_hub: bool, with_dosare: bool = False) -> tuple[dict, dict]:
+def collect() -> tuple[dict, dict]:
     """(manifest, {cale în arhivă: conținut}) — secretele sunt în clar, deci rezultatul rămâne doar în memorie."""
-    from . import hub, updater
-    out, total = {}, 0
+    from . import updater
+    out = {}
     conf, users = _load(CONFIG_FILE), _load(USERS_FILE)
     if not users:
         raise SafeError("Nu am găsit conturile panoului (users.json).")
-    _open_secrets(conf, users, secretbox.CONFIG_SECRETS, "panou")
+    _open_secrets(conf, users)
     out["panou/config.json"], out["panou/users.json"] = _dump(conf), _dump(users)
     for p in sorted(DATA_DIR.iterdir()):
         if p.is_file() and (p.name in PANEL_FILES or PANEL_RE.fullmatch(p.name)):
             out[f"panou/{p.name}"] = p.read_bytes()
     man = {"format": 1, "created": datetime.now().isoformat(timespec="seconds"), "panel_version": updater.current_version(),
-           "accounts": sorted(users), "hub_version": "", "hub_accounts": [], "hub_chats": 0, "hub_docs": 0, "note": "",
-           "dosare_version": "", "dosare_accounts": []}
-    d = hub.find_dir() if with_hub else None
-    if d:
-        data = Path(d) / "data"
-        hconf, husers = _load(data / "config.json"), _load(data / "users.json")
-        _open_secrets(hconf, husers, HUB_SECRETS, "AI Hub", HUB_ENTROPY)
-        found = [(p, p.relative_to(data)) for p in sorted(data.rglob("*")) if p.is_file() and not p.is_symlink()]
-        docs = hub.docs_root(d)
-        if docs != data:                  # documentele stau în alt dosar: în copie au aceleași nume ca în data\\
-            found = [x for x in found if not _is_docs(x[1])]
-            if not docs.is_dir():
-                raise SafeError(f"Dosarul documentelor din AI Hub nu e disponibil: {docs}")
-            found += [(p, p.relative_to(docs)) for p in [docs / "documente.db", *sorted((docs / "documente").rglob("*"))] if p.is_file() and not p.is_symlink()]
-        found = [(p, rel) for p, rel in found if not _hub_skip(rel)]
-        size = 0
-        for p, rel in found:
-            try:
-                size += p.stat().st_size if _is_docs(rel) else 0
-            except FileNotFoundError:
-                pass
-        # documentele prea mari nu opresc copia conturilor și a conversațiilor; lipsa lor apare lângă copie
-        with_docs = size <= MAX_DOCS
-        man["hub_docs"] = size if with_docs else 0
-        if not with_docs:
-            man["note"] = f"fără documentele din AI Hub ({size / 1024 ** 3:.1f} GB, peste limita de {MAX_DOCS // 1024 ** 3} GB)"
-        # baza înaintea fișierelor: un document încărcat între timp e cel mult un fișier în plus, nu unul lipsă
-        for p, rel in sorted(found, key=lambda x: x[1].suffix != ".db"):
-            if _is_docs(rel) and not with_docs:
-                continue
-            try:
-                out[f"hub/{rel.as_posix()}"] = b = _read_db(p) if rel.suffix == ".db" else p.read_bytes()
-            except FileNotFoundError:
-                continue                  # șters chiar acum
-            total += len(b)
-            if total > MAX_BYTES:
-                raise SafeError("Datele eSurvey AI Hub depășesc 2 GB; copia setărilor nu e potrivită pentru atât.")
-        out["hub/config.json"], out["hub/users.json"] = _dump(hconf), _dump(husers)
-        man.update(hub_version=(Path(d) / "VERSION").read_text(encoding="utf-8").strip(), hub_accounts=sorted(husers),
-                   hub_chats=sum(1 for k in out if k.startswith("hub/chats/") and k.endswith(".json")))
-    if with_dosare:
-        total += _collect_dosare(out, man)
-        if total > MAX_BYTES:
-            raise SafeError("Datele depășesc 2 GB; copia setărilor nu e potrivită pentru atât.")
+           "accounts": sorted(users)}
     return man, out
 
 
@@ -330,7 +253,7 @@ def _create(trigger: str) -> dict:
             raise SafeError("Nu este setată parola copiilor (sau nu mai poate fi decriptată). Scrie-o din nou.")
         dest = _dest(c["dest"])
         dest.mkdir(parents=True, exist_ok=True)
-        man, items = collect(c["hub"], c["dosare"])
+        man, items = collect()
         target = dest / f"setari_{datetime.now():%Y-%m-%d_%H%M%S}.smsafe"
         tmp = target.with_suffix(".partial")
         with open(tmp, "wb") as f:
@@ -344,8 +267,7 @@ def _create(trigger: str) -> dict:
         os.replace(tmp, target)
         for old in archives()[c["keep"]:]:
             (dest / old["name"]).unlink(missing_ok=True)
-        entry.update(status="ok", file=target.name, size=target.stat().st_size, files=len(items), hub=bool(man["hub_version"]),
-                     dosare=bool(man["dosare_version"]), note=man["note"])
+        entry.update(status="ok", file=target.name, size=target.stat().st_size, files=len(items))
     except Exception as e:  # noqa: BLE001 — orice motiv trebuie să ajungă în istoric și în alertă
         entry["error"] = str(e) or type(e).__name__
         if tmp:
@@ -537,7 +459,7 @@ def _restore_dosare(items: dict, d: str):
 
 def restore(name: str, passphrase: str, panel: bool, with_hub: bool, with_dosare: bool = False) -> dict:
     """Restaurează ce s-a cerut. Întoarce {panel, hub, dosare}; după panou, ruta repornește procesul."""
-    from . import hub
+    from . import hub, hubbackup
     from .dosare import APP
     if not panel and not with_hub and not with_dosare:
         raise SafeError("Alege ce restaurezi: setările panoului, datele Hub-ului, ale eSurvey Dosare sau mai multe.")
@@ -553,6 +475,8 @@ def restore(name: str, passphrase: str, panel: bool, with_hub: bool, with_dosare
                 raise SafeError("eSurvey AI Hub nu e instalat. Instalează-l din AI → eSurvey AI Hub, apoi restaurează-i datele.")
             if hub.busy():
                 raise SafeError("eSurvey AI Hub se instalează sau se actualizează acum; încearcă după ce termină.")
+            if hubbackup.copying():
+                raise SafeError("eSurvey AI Hub își face acum copia de siguranță; încearcă după ce termină.")
         dd = None
         if with_dosare:
             if not man.get("dosare_version"):

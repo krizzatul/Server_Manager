@@ -260,7 +260,7 @@ function companionApp(o) {
           <div class="sh-main"><b style="font-size:16px">${esc(o.title)}</b>${v.version ? ` <span class="muted">${esc(v.version)}</span>` : ""}
             <div class="muted"><span class="pill ok">rulează</span> · ${v.url ? `<span class="mono">${esc(v.url)}</span>` : `portul ${v.port}`} · adresa din birou${v.public_url ? ` · din internet <span class="mono">${esc(v.public_url)}</span>` : ""}</div></div>
           <button class="primary" id="${id("open")}">Deschide în tab nou ↗</button></div>
-        <p class="muted" style="margin-top:14px">${o.about} Conturile se administrează din aplicație (Administrare), separat de cele ale acestui panou. Datele intră în copia setărilor (Backup). Dosar: <span class="mono">${esc(v.dir)}</span>${v.auto_restart ? `<br>Panoul a repornit aplicația automat ultima dată la ${esc(v.auto_restart)} (se oprise).` : ""}</p>
+        <p class="muted" style="margin-top:14px">${o.about} Conturile se administrează din aplicație (Administrare), separat de cele ale acestui panou. Aplicația își face singură copiile: Administrare → Copii de siguranță. Dosar: <span class="mono">${esc(v.dir)}</span>${v.auto_restart ? `<br>Panoul a repornit aplicația automat ultima dată la ${esc(v.auto_restart)} (se oprise).` : ""}</p>
         <div class="box" style="margin-top:12px"><h2>Acces din internet</h2><div id="${id("pub")}"><span class="muted">Se încarcă…</span></div></div>
         <div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Actualizare<button class="small" id="${id("chk")}" style="margin-left:auto">Verifică acum</button></h2>
           <div id="${id("av")}"><span class="muted">Verific versiunea de pe GitHub…</span></div><div id="${id("inst")}"></div></div>`;
@@ -383,5 +383,5 @@ function companionApp(o) {
 apps.dosare = companionApp({
   key: "dosare", title: "eSurvey Dosare", icon: "dosare", task: "eSurveyDosare",
   about: "Tracker-ul firmei: dosare OCPI, programarea lucrărilor, evidența lucrărilor și numerele CP, registrul RGI.",
-  after: "După instalare: în aplicație, Administrare → Import date, cu pagina Dosare OCPI salvată din Claude.",
+  after: "După instalare: în aplicație, Administrare → Import date, cu pagina Dosare OCPI salvată din Claude. Dacă ai o copie .esdos, restaureaz-o din Administrare → Copii de siguranță.",
 });
