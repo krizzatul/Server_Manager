@@ -81,10 +81,10 @@ apps.backup = {
     });
   },
 
-  // ---------- setările panoului; starea copiei făcute de AI Hub
+  // ---------- setările panoului; starea copiilor făcute de AI Hub și Dosare
   init_setari() {
     this.$("#body").innerHTML = `<div class="toolbar"><button class="primary" id="s_run" disabled>Fă o copie acum</button><button id="s_cfg" disabled>Program și parolă</button></div>
-      <div id="s_info"></div><div id="s_hub"></div>
+      <div id="s_info"></div><div id="s_apps"></div>
       <h2>Copii disponibile</h2><div class="table-wrap" id="s_arch"></div>
       <h2>Istoric</h2><div class="table-wrap" id="s_hist" style="max-height:260px"></div>`;
     this.ta = makeTable([
@@ -118,20 +118,21 @@ apps.backup = {
         : `<div class="notice ${c.enabled ? "ok" : ""}">${c.enabled ? `Rulează la <b>${esc(c.time)}</b>, ${c.days.length === 7 ? "zilnic" : "în " + c.days.length + " zile pe săptămână"}` : "<b>Programul este oprit</b>; copiile se fac doar manual"} · dosar <span class="mono">${esc(c.dest)}</span> · păstrează ultimele ${c.keep}</div>`}
       ${ready && d.same_disk ? '<div class="notice">Dosarul ales e pe același disc cu panoul: dacă discul cade, se pierd și copiile. Alege alt disc sau un NAS.</div>' : ""}
       ${d.state.running ? `<div class="notice info">Rulează acum: ${esc(d.state.what)}…</div>` : ""}`;
-    this.$("#s_hub").innerHTML = (d.dosare_warn ? `<div class="notice">${esc(d.dosare_warn)}</div>` : "") + this.hubCopy(d.hub_copy);
+    this.$("#s_apps").innerHTML = d.apps.map((a) => this.appCopy(a)).join("");
     this.ta.render(this.$("#s_arch"), d.archives);
     this.tsh.render(this.$("#s_hist"), d.history);
   },
-  hubCopy(h) {
-    if (!h?.found) return "";
-    const l = h.last, res = !l ? "încă nu s-a făcut nicio copie" : h.running ? `<span class="pill warn">în curs</span> din ${fmtTime(l.time)}`
+  appCopy(a) {
+    if (!a.found) return "";
+    const l = a.last, res = !l ? "încă nu s-a făcut nicio copie" : a.running ? `<span class="pill warn">în curs</span> din ${fmtTime(l.time)}`
       : l.status === "ok" ? `<span class="pill ok">reușită</span> ${fmtTime(l.time)} · ${bytes(l.size)} · <span class="mono">${esc(l.file)}</span>`
-        : `<span class="pill bad">eșuată</span> ${fmtTime(l.time)}: ${esc(l.error)}${h.last_ok ? ` · ultima bună: ${fmtTime(h.last_ok)}` : " · nicio copie bună"}`;
-    return `<div class="box" style="margin-top:12px"><h2>Copia eSurvey AI Hub</h2>
-      ${h.warn ? `<div class="notice" style="margin:0 0 8px">${esc(h.warn)}</div>` : ""}
-      ${h.supported ? `<div class="kv2"><span>Program</span><span>${h.enabled ? `zilnic la <b>${esc(h.time)}</b>, păstrează ultimele ${esc(h.keep)}` : "oprit"}</span>
-        ${h.dest ? `<span>Dosar</span><span class="mono">${esc(h.dest)}</span>` : ""}<span>Ultima copie</span><span>${res}</span></div>` : ""}
-      <p class="muted" style="margin:8px 0 0">Hub-ul își face singur copia; aici vezi doar starea. O setezi și o restaurezi din Hub: Administrare → Setări → Copie de siguranță.</p></div>`;
+        : `<span class="pill bad">eșuată</span> ${fmtTime(l.time)}: ${esc(l.error)}${a.last_ok ? ` · ultima bună: ${fmtTime(a.last_ok)}` : " · nicio copie bună"}`;
+    const days = a.days?.length === 7 ? "zilnic" : (a.days || []).map((d) => ["Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du"][d]).join(", ");
+    return `<div class="box" style="margin-top:12px"><h2>Copia ${esc(a.name)}</h2>
+      ${a.warn ? `<div class="notice" style="margin:0 0 8px">${esc(a.warn)}</div>` : ""}
+      ${a.supported ? `<div class="kv2"><span>Program</span><span>${a.enabled ? `${days} la <b>${esc(a.times.join(", "))}</b>${a.keep ? `, păstrează ultimele ${a.keep}` : ""}` : "oprit"}</span>
+        ${a.dest ? `<span>Dosar</span><span class="mono">${esc(a.dest)}</span>` : ""}<span>Ultima copie</span><span>${res}</span></div>` : ""}
+      <p class="muted" style="margin:8px 0 0">Aplicația își face singură copia; aici vezi doar starea. O setezi și o restaurezi din ${esc(a.where)}.</p></div>`;
   },
   safeEdit() {
     const d = this.safe, c = d.config;

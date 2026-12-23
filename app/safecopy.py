@@ -1,6 +1,6 @@
 """Copia de siguranță a setărilor panoului, criptată cu o parolă aleasă de utilizator.
 
-eSurvey AI Hub (de la 0.11.0, starea: hubbackup.py) și eSurvey Dosare (de la 1.3.0) își fac singure copiile. Datele lor din
+eSurvey AI Hub (de la 0.11.0) și eSurvey Dosare (de la 1.3.0) își fac singure copiile; starea lor: appbackup.py. Datele lor din
 copiile vechi ale panoului se pot restaura în continuare de aici.
 
 De ce e separată de backup-urile obișnuite: pe disc, secretele (parole, 2FA, tokenuri) sunt criptate cu cheia acestui
@@ -44,7 +44,6 @@ KEEP_HUB = ["host", "port", "tls", "cert_file", "key_file", "docs_dir", "backup"
 DOSARE_ENTROPY = b"eSurveyDosare/secrets/v1"
 DOSARE_SECRETS = [("update", "token")]
 KEEP_DOSARE = ["host", "port", "tls", "cert_file", "key_file", "backup"]
-MIN_DOSARE = "1.3.0"
 
 _lock = threading.Lock()
 _state = {"running": False, "what": ""}
@@ -111,24 +110,13 @@ def archives() -> list[dict]:
             for p in sorted(found, key=lambda p: p.name, reverse=True)][:400]
 
 
-def _dosare_warn() -> str:
-    from .dosare import APP
-    from .updater import newer
-    d = APP.find_dir()
-    v = APP.version_on_disk(d) if d else ""
-    if not d or (v and not newer(MIN_DOSARE, v)):
-        return ""
-    return (f"Datele eSurvey Dosare nu sunt salvate: versiunea instalată ({v or 'necunoscută'}) nu își face singură copia completă, iar panoul nu o mai "
-            f"face. Actualizează aplicația la {MIN_DOSARE} sau mai nou și alege parola copiilor în Administrare → Copii de siguranță.")
-
-
 def status() -> dict:
-    from . import hubbackup
+    from . import appbackup
     c = cfg()
     pw = c.pop("passphrase")              # nu ajunge niciodată în browser
     same = bool(c["dest"]) and os.path.splitdrive(c["dest"])[0].lower() == os.path.splitdrive(str(DATA_DIR))[0].lower()
-    return {"config": c, "has_passphrase": bool(pw), "same_disk": same, "archives": archives(), "history": history()[:30], "hub_copy": hubbackup.read(),
-            "dosare_warn": _dosare_warn(), "state": dict(_state), "min_pass": MIN_PASS}
+    return {"config": c, "has_passphrase": bool(pw), "same_disk": same, "archives": archives(), "history": history()[:30], "apps": [x.read() for x in appbackup.ALL.values()],
+            "state": dict(_state), "min_pass": MIN_PASS}
 
 
 # ============================================================ criptare
@@ -459,7 +447,7 @@ def _restore_dosare(items: dict, d: str):
 
 def restore(name: str, passphrase: str, panel: bool, with_hub: bool, with_dosare: bool = False) -> dict:
     """Restaurează ce s-a cerut. Întoarce {panel, hub, dosare}; după panou, ruta repornește procesul."""
-    from . import hub, hubbackup
+    from . import appbackup, hub
     from .dosare import APP
     if not panel and not with_hub and not with_dosare:
         raise SafeError("Alege ce restaurezi: setările panoului, datele Hub-ului, ale eSurvey Dosare sau mai multe.")
@@ -475,7 +463,7 @@ def restore(name: str, passphrase: str, panel: bool, with_hub: bool, with_dosare
                 raise SafeError("eSurvey AI Hub nu e instalat. Instalează-l din AI → eSurvey AI Hub, apoi restaurează-i datele.")
             if hub.busy():
                 raise SafeError("eSurvey AI Hub se instalează sau se actualizează acum; încearcă după ce termină.")
-            if hubbackup.copying():
+            if appbackup.HUB.copying():
                 raise SafeError("eSurvey AI Hub își face acum copia de siguranță; încearcă după ce termină.")
         dd = None
         if with_dosare:
@@ -486,6 +474,8 @@ def restore(name: str, passphrase: str, panel: bool, with_hub: bool, with_dosare
                 raise SafeError("eSurvey Dosare nu e instalat. Instalează-l din Aplicații → eSurvey Dosare, apoi restaurează-i datele.")
             if APP.busy():
                 raise SafeError("eSurvey Dosare se instalează sau se actualizează acum; încearcă după ce termină.")
+            if appbackup.DOSARE.copying():
+                raise SafeError("eSurvey Dosare își face acum copia de siguranță; încearcă după ce termină.")
         if with_hub:
             _restore_hub(items, d)
         if with_dosare:

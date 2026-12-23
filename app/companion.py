@@ -295,6 +295,7 @@ class Companion:
             raise AppError(f"Datele {self.name} se restaurează acum; încearcă după ce termină.")
         found = self.find_dir()
         if update:
+            self._not_copying()
             if not found or Path(found) != self.install_dir:
                 raise AppError(f"Actualizarea din panou merge doar pentru aplicația instalată în {self.install_dir}.")
         elif found:
@@ -315,6 +316,12 @@ class Companion:
         self._inst.update(running=True, step=f"Descarc {self.name} de pe GitHub…", log=[], error=None, done=False, update=update)
         threading.Thread(target=self._run_install, args=(admin, password, name, update, tok), daemon=True, name=f"{self.key}-install").start()
 
+    def _not_copying(self):
+        from . import appbackup
+        b = appbackup.ALL.get(self.key)
+        if b and b.copying():
+            raise AppError(f"{self.name} își face acum copia de siguranță; actualizează după ce termină.")
+
     def _run_install(self, admin, password, name, update, tok):
         say = lambda line: self._inst["log"].append(line.rstrip())  # noqa: E731
         try:
@@ -325,6 +332,8 @@ class Companion:
             z, prefix = self.check_zip(self._gh(f"zipball/{sha}", tok, timeout=180))
             ver = z.read(prefix + "VERSION").decode("utf-8", "replace").strip()
             say(f"✔ Descărcat {self.name} {ver} (commit {sha[:10]})")
+            if update:                               # copia putea începe cât se descărca arhiva
+                self._not_copying()
             self._inst["step"] = "Copiez fișierele…"
             self.install_dir.mkdir(parents=True, exist_ok=True)
             self.extract(z, prefix, self.install_dir)

@@ -1,11 +1,12 @@
-"""Starea copiei pe care și-o face singur AI Hub: citire fără parole, avertismente, alerte, blocarea opririi Hub-ului."""
+"""Starea copiilor pe care și le fac singure AI Hub și eSurvey Dosare: citire fără parole, avertismente, alerte, blocarea opririi lor."""
 import json
 import time
 from datetime import datetime
 
 import pytest
 
-from app import alerts, alerts_services as A, backup, database, hub, hubbackup, safecopy
+from app import alerts, alerts_services as A, backup, companion, database, dosare, hub, safecopy
+from app.appbackup import DOSARE, HUB
 
 
 @pytest.fixture
@@ -13,6 +14,7 @@ def h(tmp_path, monkeypatch):
     d = tmp_path / "hub"
     (d / "data").mkdir(parents=True)
     monkeypatch.setattr(hub, "find_dir", lambda: str(d))
+    monkeypatch.setattr(dosare.APP, "find_dir", lambda: None)
 
     def scrie(version="0.11.0", hist=(), **b):
         (d / "VERSION").write_text(version, encoding="utf-8")
@@ -32,31 +34,31 @@ def _c(status="ok", ago=0.0, **k):
 
 def test_stare_fara_parole(h):
     h(hist=[_c(kind="restaurare", status="error"), _c(ago=1)])
-    s = hubbackup.read()
+    s = HUB.read()
     assert s["enabled"] and s["last"]["status"] == "ok" and s["last"]["size"] == 5 and s["warn"] == s["error"] == ""
     assert "SECRET" not in json.dumps(safecopy.status()) and "nas_password" not in json.dumps(s)
 
 
 def test_avertismente(h, monkeypatch):
     h(version="0.10.1")
-    assert "0.10.1" in hubbackup.read()["warn"] and "0.11.0" in hubbackup.read()["warn"] and hubbackup.alert_item() is None
+    assert "0.10.1" in HUB.read()["warn"] and "0.11.0" in HUB.read()["warn"] and HUB.alert_item() is None
     h(enabled=False)
-    assert "nu e pornită" in hubbackup.read()["warn"] and hubbackup.alert_item() is None
+    assert "nu e pornită" in HUB.read()["warn"] and HUB.alert_item() is None
     monkeypatch.setattr(hub, "find_dir", lambda: None)
-    assert hubbackup.read() == {"found": False} and not hubbackup.copying() and hubbackup.alert_item() is None
+    assert HUB.read()["found"] is False and not HUB.copying() and HUB.alert_item() is None
 
 
 def test_fisiere_stricate(h, tmp_path):
     for t in ("{", "[1, null]", '{"a": 1}', ""):
         (tmp_path / "hub" / "data" / "backup_history.json").write_text(t, encoding="utf-8")
         (tmp_path / "hub" / "data" / "config.json").write_text(t, encoding="utf-8")
-        assert hubbackup.read()["warn"] and not hubbackup.copying()
+        assert HUB.read()["warn"] and not HUB.copying()
 
 
 def test_esec_anuntat_dupa_ce_hubul_renunta(h):
     def e(*hist):
         h(hist=hist)
-        return hubbackup.alert_item()["error"]
+        return HUB.alert_item()["error"]
     assert e(_c("error", 0.1), _c(ago=24)) == ""                                   # mai încearcă peste o oră
     assert e(_c("running"), _c("error", 1.5), _c(ago=24)) == ""                    # chiar acum reia
     assert e(_c("error", 0.1), _c("error", 1.1), _c("error", 2.1), _c(ago=24)) == "disc plin"
@@ -93,10 +95,70 @@ def test_alerta_ratat_si_esuat(h, tmp_path, monkeypatch):
 
 def test_hubul_nu_e_oprit_in_timpul_copiei(h, monkeypatch, tmp_path):
     h(hist=[_c("running", 13)])
-    assert not hubbackup.copying()                                # rămasă de la un Hub oprit la mijloc
+    assert not HUB.copying()                                # rămasă de la un Hub oprit la mijloc
     h(hist=[_c("running", kind="restaurare")])
-    assert hubbackup.copying()
+    assert HUB.copying()
     monkeypatch.setattr(hub, "INSTALL_DIR", tmp_path / "hub")
     with pytest.raises(hub.HubError, match="copia de siguranță"):
         hub.install("", "", update=True)
     assert not hub._inst["running"]
+
+
+# ------------------------------------------------------------ eSurvey Dosare
+@pytest.fixture
+def ds(tmp_path, monkeypatch):
+    d = tmp_path / "dosare"
+    (d / "data").mkdir(parents=True)
+    monkeypatch.setattr(hub, "find_dir", lambda: None)
+    monkeypatch.setattr(dosare.APP, "find_dir", lambda: str(d))
+
+    def scrie(version="1.3.2", hist=(), **b):
+        (d / "VERSION").write_text(version, encoding="utf-8")
+        b = {"enabled": True, "time": "12:00", "times": ["20:00", "12:00"], "days": [0, 1, 2, 3, 4], "dest": "D:\\Backup Dosare", "keep": 60,
+             "changed": int(time.time()) - 9 * 86400, "passphrase": "dpapi:SECRET1", **b}
+        (d / "data" / "config.json").write_text(json.dumps({"backup": b}), encoding="utf-8")
+        (d / "data" / "backup_history.json").write_text(json.dumps(list(hist)), encoding="utf-8")
+    scrie()
+    return scrie
+
+
+def _d(status="ok", ago=0.0, **k):
+    return _c(status, ago, **{"trigger": "program", "file": "dosare_backup_2026-12-23_1200.esdos", "slot": "x", "tries": 1, **k})
+
+
+def test_dosare_stare(ds):
+    ds(hist=[_d(ago=1)])
+    s = DOSARE.read()
+    assert s["times"] == ["12:00", "20:00"] and s["days"] == [0, 1, 2, 3, 4] and s["keep"] == 60
+    assert s["last"]["status"] == "ok" and s["warn"] == s["error"] == "" and "SECRET" not in json.dumps(safecopy.status())
+    ds(hist=[_d(file="dosare_backup_2026-12-23_1200.json.gz")])
+    assert "nu sunt criptate" in DOSARE.read()["warn"]
+    ds(enabled=False)
+    assert "nu e pornită" in DOSARE.read()["warn"] and DOSARE.alert_item() is None
+
+
+def test_dosare_esec(ds):
+    def e(*hist):
+        ds(hist=hist)
+        return DOSARE.alert_item()["error"]
+    assert e(_d("error", 0.1), _d(ago=24)) == ""                       # reia peste 15 minute
+    assert e(_d("error", 0.1, tries=3), _d(ago=24)) == "disc plin"     # reluările stau pe aceeași linie
+    assert e(_d("running"), _d("error", 0.3), _d(ago=24)) == ""
+    assert e(_d("error", 1), _d(ago=24)) == "disc plin"                # nu a mai reluat
+    assert e(_d("error", 0.1, trigger="manual"), _d(ago=24)) == "disc plin"
+
+
+def test_mai_multe_ore():
+    now = datetime(2026, 12, 22, 15, 0)      # marți
+    job = {"enabled": True, "days": [0, 1, 2, 3, 4], "time": ["12:00", "20:00"], "changed": "2026-12-01T00:00:00"}
+    assert A.missed(job, "2026-12-21T20:00:10", now) == datetime(2026, 12, 22, 12, 0)
+    assert A.missed(job, "2026-12-22T12:00:10", now) is None
+    assert A.missed(job, "2026-12-21T20:00:10", now.replace(hour=13)) is None
+
+
+def test_dosare_nu_e_oprita_in_timpul_copiei(ds, monkeypatch, tmp_path):
+    ds(hist=[_d("running")])
+    monkeypatch.setattr(dosare.APP, "install_dir", tmp_path / "dosare")
+    with pytest.raises(companion.AppError, match="copia de siguranță"):
+        dosare.APP.install("", "", update=True)
+    assert not dosare.APP._inst["running"]

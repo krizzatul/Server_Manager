@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.50.0 — starea copiilor eSurvey Dosare
+- Backup → „Setări” arată și copia eSurvey Dosare, la fel ca pe cea a AI Hub: zilele și orele, dosarul, ultima copie și eroarea. Avertizează dacă e oprită sau dacă nu ai ales parola copiilor. E nevoie de eSurvey Dosare 1.3.1 sau mai nou.
+- Copia eSurvey Dosare intră în alertele de backup eșuat sau ratat. Un eșec se anunță de la a treia încercare la rând.
+- eSurvey Dosare nu mai e oprit (actualizare, restaurare) cât își face copia.
+
 ## 1.49.0 — AI Hub și eSurvey Dosare își fac singure copiile
 - **Copia setărilor** cuprinde de acum doar panoul: setări, conturi, jurnal, inclusiv ce știe panoul despre aplicații (dosarul lor, tokenul GitHub, accesul din internet). AI Hub (de la 0.11.0) și eSurvey Dosare (de la 1.3.0) își salvează singure datele, complet și criptat. **Înainte de această versiune, actualizează cele două aplicații și fă în fiecare câte o copie.**
 - Backup → „Setări” arată starea copiei făcute de AI Hub: programul, dosarul, ultima copie și eroarea. Avertizează dacă Hub-ul sau eSurvey Dosare au o versiune care nu își face copia, ori dacă în Hub copia nu e pornită.

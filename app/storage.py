@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import ai, files, hub, hubbackup, safecopy
+from . import ai, appbackup, files, hub, safecopy
 from .config import BASE_DIR, IS_WINDOWS
 from .folders import fixed_drives, has_models
 
@@ -275,7 +275,7 @@ def move_docs(target: str):
         raise StorageError(f"Actualizează întâi eSurvey AI Hub la {MIN_HUB} sau mai nou.")
     if hub.busy():
         raise StorageError("eSurvey AI Hub se instalează, se actualizează sau se restaurează; încearcă după ce termină.")
-    if hubbackup.copying():
+    if appbackup.HUB.copying():
         raise StorageError("eSurvey AI Hub își face acum copia de siguranță; mută documentele după ce termină.")
     src = hub.docs_root(d)
     data = Path(d) / "data"

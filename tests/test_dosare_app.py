@@ -186,9 +186,11 @@ def test_copia_pastreaza_doar_setarile_despre_aplicatie(cu_dosare):
 
 
 def test_avertisment_versiune_veche(cu_dosare):
-    assert "1.3.0" in safecopy.status()["dosare_warn"]
+    def warn():
+        return safecopy.status()["apps"][1]["warn"]
+    assert "nu sunt salvate" in warn()
     (cu_dosare["dosare"].parent / "VERSION").write_text("1.3.0", encoding="utf-8")
-    assert safecopy.status()["dosare_warn"] == ""
+    assert "1.3.1" in warn() and "nu sunt salvate" not in warn()
 
 
 def test_restaurare_dosare(cu_dosare):

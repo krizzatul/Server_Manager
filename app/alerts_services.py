@@ -16,8 +16,10 @@ GRACE = timedelta(hours=2)      # cât poate întârzia un backup programat îna
 CERT_DAYS = 14                  # Let's Encrypt se reînnoiește cu 30 de zile înainte; sub 14 înseamnă că nu reușește
 
 
-def last_due(days: list, at: str, now: datetime) -> datetime | None:
-    """Ultima oră la care trebuia să ruleze un program (zile 0–6, HH:MM), trecută de cel puțin GRACE."""
+def last_due(days: list, at: str | list, now: datetime) -> datetime | None:
+    """Ultima oră la care trebuia să ruleze un program (zile 0–6, HH:MM sau mai multe ore), trecută de cel puțin GRACE."""
+    if isinstance(at, list):
+        return max(filter(None, (last_due(days, x, now) for x in at)), default=None)
     try:
         hh, mm = map(int, at.split(":"))
     except ValueError:
@@ -67,11 +69,8 @@ def _backup_items() -> list[dict]:
     if h or c["enabled"]:
         out.append({"key": "setari", "name": "setărilor", "job": c, "last": h.get("time"),
                     "error": h.get("error") or "eroare necunoscută" if h.get("status") == "error" else ""})
-    from . import hubbackup
-    it = hubbackup.alert_item()
-    if it:
-        out.append(it)
-    return out
+    from . import appbackup
+    return out + [it for it in (x.alert_item() for x in appbackup.ALL.values()) if it]
 
 
 def backups(st: dict, cond):
