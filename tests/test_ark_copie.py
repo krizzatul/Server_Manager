@@ -67,7 +67,17 @@ def test_criptat_de_alt_windows(m, monkeypatch):
     monkeypatch.setattr(arksetup, "IS_WINDOWS", True)
     monkeypatch.setattr(secretbox, "opens_here", lambda v: True)
     assert not arkcopy.needed()                                 # același Windows: totul merge ca înainte
+    monkeypatch.setattr(arksetup.time, "sleep", lambda s: None)
+    raspuns = iter([False, False, True])                        # o eroare trecătoare nu înseamnă alt Windows
+    monkeypatch.setattr(secretbox, "opens_here", lambda v: next(raspuns))
+    assert not arkcopy.needed()
     monkeypatch.setattr(secretbox, "opens_here", lambda v: False)
+    monkeypatch.setattr(secretbox, "works", lambda: False)      # nici DPAPI nu merge: nu știm nimic despre chei
+    assert not arkcopy.needed()
+    monkeypatch.setattr(secretbox, "works", lambda: True)
+    assert not arksetup.locked({"secretKeys": {}}) and not arksetup.locked({})
+    monkeypatch.setattr(secretbox, "opens_here", lambda v: v == "dpapi:BUN")
+    assert not arksetup.locked({"secretKeys": {"1": "dpapi:STRAIN", "2": "dpapi:BUN"}})
     assert arkcopy.needed() and arkcopy.default_dir() == str(c)
     with pytest.raises(arksetup.SetupError, match="altui Windows"):
         arksetup.start("igm", False)
@@ -89,7 +99,7 @@ def test_cheia_facuta_de_ark_manager():
     b64 = subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName System.Security; [Convert]::ToBase64String("
                           "[Security.Cryptography.ProtectedData]::Protect([byte[]](1..32), $null, [Security.Cryptography.DataProtectionScope]::LocalMachine))"],
                          capture_output=True, text=True, check=True).stdout.strip()
-    assert secretbox.opens_here("dpapi:" + b64)
+    assert secretbox.opens_here("dpapi:" + b64) and secretbox.works()
     raw = bytearray(base64.b64decode(b64))
     raw[-20] ^= 1
     assert not secretbox.opens_here("dpapi:" + base64.b64encode(bytes(raw)).decode()) and not secretbox.opens_here("dpapi:QUJD")

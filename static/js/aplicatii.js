@@ -4,7 +4,7 @@ apps.ark = {
   title: "ARK Server Manager", icon: "ark", w: 1180, h: 760, tab: "srv", every: 5000,
   // Panoul ARK nu se afișează în fereastră: are alt certificat pe aceeași adresă, iar Chrome ar retrage
   // atunci acceptul dat certificatului acestui panou (toate cererile ar eșua cu „Failed to fetch”).
-  tabs: [["srv", "Servere"]],
+  tabs: [["srv", "Servere"], ["net", "Acces din internet"]],
   tick() { if (this.tab === "srv") return this.refresh(); },
   init() {
     this.root.classList.add("split");
@@ -15,6 +15,8 @@ apps.ark = {
   },
   url() {
     const o = this.ov;
+    // panoul deschis pe un nume public (din afara biroului): portul ARK nu e deschis în router, doar adresa lui publică
+    if (o?.public_url && /[a-z]/i.test(location.hostname) && location.hostname.includes(".")) return o.public_url;
     return o?.found ? `${o.panel.https ? "https" : "http"}://${location.hostname}:${o.panel.port}/` : null;
   },
   switchTab(k) {
@@ -100,6 +102,45 @@ apps.ark = {
       <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="ark_save">Salvează</button></div></div>`;
     this.$("#ark_save").addEventListener("click", async () => {
       try { await act(() => post("/api/ark/dir", { dir: this.$("#ark_dir").value }), "Salvat."); this.$("#body").innerHTML = ""; this.refresh(); } catch {}
+    });
+  },
+  async refresh_net() {
+    let d; try { d = await api("/api/ark/public"); } catch (e) { d = { problem: e.message }; }
+    const el = this.$("#body"); if (!el || this.tab !== "net") return;
+    const m = d.manager, err = d.error || d.problem ? `<div class="notice" style="margin:0 0 10px">${esc(d.error || d.problem)}</div>` : "";
+    const box = (h) => { el.innerHTML = `<div class="box"><h2>Acces din internet</h2>${err}${h}</div>`; };
+    if (d.running) {
+      box(`<div class="notice info" style="margin:0">${esc(d.step)}</div>`);
+      clearTimeout(this.pubTimer); this.pubTimer = setTimeout(() => this.root.isConnected && this.tab === "net" && this.refresh_net(), 3000);
+      return;
+    }
+    const no2fa = m?.no2fa.length ? `<div class="notice" style="margin:10px 0 0">Fără cod 2FA în ARK Manager: <b>${esc(m.no2fa.join(", "))}</b>. Din internet, conturile acestea sunt apărate doar de parolă.</div>` : "";
+    if (d.domain) {
+      const c = d.cert || {};
+      box(`<div class="kv2"><span>Adresă</span><span><a href="${esc(d.url)}" target="_blank" rel="noopener"><b>${esc(d.url)}</b></a></span>
+          <span>Certificat</span><span>${c.real ? `<span class="pill ok">valid</span> expiră ${esc(c.expires)} (se reînnoiește singur)` : `<span class="pill warn">${esc(c.error || "indisponibil")}</span>`}</span>
+          <span>Trimite spre</span><span class="mono">https://127.0.0.1:${m?.port ?? "?"}</span>
+          <span>IP-ul proxy-ului</span><span><span class="mono">${esc(d.proxy_ip)}</span> <span class="muted">(acceptat din start de ARK Manager)</span></span></div>${no2fa}
+        <p class="muted" style="margin:10px 0 0">După ce adresa se deschide de pe telefon, cu datele mobile, poți scoate din router regula pentru portul ${m?.port ?? "managerului"}. Porturile 80 și 443 rămân.</p>
+        <div class="toolbar" style="justify-content:flex-end;margin:10px 0 0"><button class="danger" id="ark_poff">Oprește accesul din internet</button></div>`);
+      this.$("#ark_poff").addEventListener("click", async () => {
+        const code = await askCode("Opresc accesul din internet la <b>ARK Manager</b>. În rețeaua locală rămâne la fel.", { critical: true }); if (!code) return;
+        try { await act(() => post("/api/ark/public", { enable: false, code }), "Oprit."); this.refresh(); } catch {}
+      });
+      return;
+    }
+    if (!d.panel) return box('<p class="muted" style="margin:0">Activează întâi adresa publică a panoului din Setări: ARK Manager folosește același server web.</p>');
+    if (!m) return box("");
+    const old = m.aware ? "" : '<div class="notice" style="margin:0 0 10px">Versiunea instalată de ARK Manager nu știe să lucreze în spatele serverului web: ar vedea toți vizitatorii cu aceeași adresă, iar câteva parole greșite ale unui străin te-ar bloca și pe tine. Actualizează-l întâi.</div>';
+    box(`${old}<p class="muted" style="margin:0 0 10px">Oprit. După activare, ARK Manager se deschide din internet fără port, cu certificat Let's Encrypt, prin serverul web al panoului (porturile 80 și 443). Conturile, parolele și codurile 2FA rămân ale lui.</p>
+      <div class="form-row"><label>Adresa publică</label><input id="ark_dom" value="${esc(this.pubDom ?? d.suggest)}" placeholder="ex: ark.esurvey.ro"></div>
+      <p class="muted" style="margin:6px 0 0;font-size:12.5px">În ClouDNS, numele trebuie să aibă o înregistrare A spre <b>${esc(d.public_ip || "IP-ul public al serverului")}</b>.</p>${no2fa}
+      <div class="toolbar" style="justify-content:flex-end;margin:10px 0 0"><button class="primary" id="ark_pon" ${m.aware ? "" : "disabled"}>Activează</button></div>`);
+    this.$("#ark_dom").addEventListener("input", (e) => { this.pubDom = e.target.value; });
+    this.$("#ark_pon").addEventListener("click", async () => {
+      const domain = this.$("#ark_dom").value.trim();
+      const code = await askCode(`<b>ARK Manager</b> va fi accesibil din internet la <b>${esc(domain)}</b>.`, { critical: true }); if (!code) return;
+      try { await act(() => post("/api/ark/public", { enable: true, domain, code }), "Se cere certificatul…"); this.refresh(); } catch {}
     });
   },
   refresh_srv() {

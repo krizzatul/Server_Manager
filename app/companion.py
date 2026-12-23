@@ -600,6 +600,8 @@ def used_domains(exclude: str = "") -> dict:
     out = {d: "panou" for d in [pub.get("domain"), *pub.get("extra", [])] if d}
     if (pub.get("hub") or {}).get("domain"):
         out[pub["hub"]["domain"]] = "eSurvey AI Hub"
+    if (pub.get("ark") or {}).get("domain"):
+        out[pub["ark"]["domain"]] = "ARK Manager"
     for a in apps():
         if a.key != exclude and (pub.get(a.key) or {}).get("domain"):
             out[pub[a.key]["domain"]] = a.name
@@ -607,8 +609,8 @@ def used_domains(exclude: str = "") -> dict:
 
 
 def any_public_running() -> bool:
-    from . import hubpublic
-    return bool(hubpublic._st.get("running")) or any(a._pub["running"] for a in apps())
+    from . import arkpublic, hubpublic
+    return bool(hubpublic._st.get("running") or arkpublic._st["running"]) or any(a._pub["running"] for a in apps())
 
 
 def caddy_blocks() -> str:

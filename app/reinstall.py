@@ -116,7 +116,7 @@ def _kit_text(inv: dict) -> str:
         "     readuce conturile, setările și site-ul. Intri cu parola și codul 2FA de dinainte.",
         f"  5. Deschide https://localhost:{pub.get('port') or CONFIG.get('port', 8443)} pe server și urmează lista din Backup -> Reinstalare:",
         "     accesul din internet, AI Hub, eSurvey Dosare, ARK, Ollama și ce lipsește din Windows.", "",
-        "ADRESE", f"  Panou: {pub.get('domain') or '-'}   AI Hub: {(pub.get('hub') or {}).get('domain') or '-'}   Dosare: {(pub.get('dosare') or {}).get('domain') or '-'}",
+        "ADRESE", f"  Panou: {pub.get('domain') or '-'}   AI Hub: {(pub.get('hub') or {}).get('domain') or '-'}   Dosare: {(pub.get('dosare') or {}).get('domain') or '-'}   ARK: {(pub.get('ark') or {}).get('domain') or '-'}",
         f"  Dosare instalate în: panou {BASE_DIR}, AI Hub {hub.find_dir() or '-'}, eSurvey Dosare {APP.find_dir() or '-'}", ""]
     return "\r\n".join(rows)
 
@@ -160,7 +160,7 @@ def restored(old: dict, conf: dict, created: str, fresh: bool = False):
     pub = conf.get("public") if isinstance(conf.get("public"), dict) else {}
     CONFIG["reinstall"] = {"time": datetime.now().isoformat(timespec="seconds"), "from": created,
                            "public": {k: pub[k] for k in ("domain", "extra") if pub.get(k)}
-                           | {k: pub[k]["domain"] for k in ("hub", "dosare") if isinstance(pub.get(k), dict) and pub[k].get("domain")} if pub.get("active") else {}}
+                           | {k: pub[k]["domain"] for k in ("hub", "dosare", "ark") if isinstance(pub.get(k), dict) and pub[k].get("domain")} if pub.get("active") else {}}
     if old:
         write_json(OLD_FILE, old)
     save_config(CONFIG)
@@ -384,7 +384,7 @@ def _current(force=False) -> dict:
 
 def after(force: bool = False) -> dict | None:
     """Pașii rămași după o restaurare pe alt Windows; None dacă nu e cazul."""
-    from . import ai, appbackup, ark, arkcopy, arksetup, hub, hubpublic, website
+    from . import ai, appbackup, ark, arkcopy, arkpublic, arksetup, hub, hubpublic, website
     from .dosare import APP
     from .winops import WinOpsError
     r = CONFIG.get("reinstall")
@@ -435,6 +435,10 @@ def after(force: bool = False) -> dict | None:
             ok, text = False, ("Programul e la loc, dar datele lui nu pot fi folosite pe acest Windows. Deschide-l și restaurează-le din copia lui (.arkbak)." if arkcopy.needed()
                                else f"{e} Programul se pune la loc din copia panoului (Panou și aplicații → Restaurează).")
         rows.append(_row("ark", "ARK Manager", "ok" if ok else "bad", text, None if ok else {"label": "Deschide", "app": "ark"}))
+        if pub.get("ark"):
+            there = arkpublic.url() != ""
+            rows.append(_row("ark_public", "ARK Manager din internet", "ok" if there else "bad", pub["ark"] if there else f"Era pe {pub['ark']}." + ("" if on and ok else " Se pornește după panou și după ce managerul rulează."),
+                             None if there or not (on and ok) else {"label": "Pornește", "public": "ark", "domain": pub["ark"]}))
     if old.get("models"):
         miss = sorted(set(old["models"]) - set(_models()))
         rows.append(_row("modele", "Ollama și modelele AI", "bad" if miss else "ok", ("Lipsesc: " + ", ".join(miss) + ". Instalează Ollama; dacă modelele au rămas pe disc, apar singure.") if miss

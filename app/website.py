@@ -144,7 +144,7 @@ def _panel_block() -> str:
     pub = CONFIG.get("public", {})
     if not pub.get("active"):
         return ""
-    from . import companion, hubpublic
+    from . import arkpublic, companion, hubpublic
     panel, tls_skip = _panel_upstream()
     port = int(pub["port"])
     proxy = f"""\t@intern path /public/*
@@ -164,7 +164,7 @@ def _panel_block() -> str:
     return f"""
 {", ".join(f"{d}:{port}" for d in names)} {{
 {proxy}}}
-{lan_block}{hubpublic.caddy_block()}{companion.caddy_blocks()}"""
+{lan_block}{hubpublic.caddy_block()}{companion.caddy_blocks()}{arkpublic.caddy_block()}"""
 
 
 def caddyfile() -> str:
@@ -210,6 +210,9 @@ def save_settings(d: dict):
     email = (d.get("email") or "").strip()
     if not dom_re.match(domain) or any(not dom_re.match(a) for a in aliases + direct):
         raise SiteError("Domeniu invalid (ex: www.esurvey.ro).")
+    taken = (CONFIG.get("public", {}).get("ark") or {}).get("domain")
+    if taken and taken in [domain, *aliases, *direct]:
+        raise SiteError(f"{taken} e folosit de ARK Manager.")
     if not re.match(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$", email, re.I):
         raise SiteError("Email invalid.")
     pip = (d.get("public_ip") or "").strip()

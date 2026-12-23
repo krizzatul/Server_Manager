@@ -96,9 +96,17 @@ def _config(d: Path) -> dict:
 
 
 def locked(cfg: dict) -> bool:
-    """Din 8db65a7, managerul criptează secretele cu o cheie protejată de Windows (secretKeys). După reinstalare nu se mai deschide."""
+    """Din 8db65a7, managerul criptează secretele cu o cheie protejată de Windows (secretKeys). După reinstalare nu se mai deschide.
+    Fără chei, secretele sunt în clar; dacă se deschide măcar una, managerul se descurcă singur. „Criptat de alt Windows” înseamnă
+    că Windows refuză toate cheile, de trei ori, deși DPAPI funcționează."""
     keys = cfg.get("secretKeys")
-    return IS_WINDOWS and isinstance(keys, dict) and bool(keys) and not any(secretbox.opens_here(k) for k in keys.values())
+    if not IS_WINDOWS or not isinstance(keys, dict) or not keys:
+        return False
+    for i in range(3):
+        if any(secretbox.opens_here(k) for k in keys.values()):
+            return False
+        time.sleep(0.4 * (i < 2))
+    return secretbox.works()
 
 
 def _port(v, default=0) -> int:

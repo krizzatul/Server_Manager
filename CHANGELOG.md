@@ -1,5 +1,12 @@
 # Noutăți Server Manager
 
+## 1.54.0 — ARK Manager din internet, fără port
+- Aplicații → ARK → **Acces din internet**: ARK Manager se deschide la un nume al lui (ex. ark.esurvey.ro), fără port, cu certificat Let's Encrypt, prin serverul web al panoului. Cere ARK Manager d96713e sau mai nou, care vede adresa reală a vizitatorului în spatele serverului web.
+- Legătura dintre serverul web și ARK Manager verifică certificatul acestuia. Dacă o restaurare aduce alt `ca.crt` sau alt port, regula se actualizează singură în cel mult un minut.
+- Fereastra arată conturile ARK fără cod 2FA. Adresa intră în alerta de expirare a certificatelor și în pașii de după o reinstalare.
+- „Deschide în tab nou” folosește adresa publică atunci când panoul e deschis pe un nume public.
+- Panoul consideră datele ARK criptate de alt Windows doar dacă toate cheile sunt refuzate de trei ori și DPAPI funcționează. O eroare trecătoare nu mai poate duce la cererea unei restaurări.
+
 ## 1.53.1 — ARK Manager cu parole criptate, după o reinstalare
 - ARK Manager criptează de la versiunea 8db65a7 parolele și codurile 2FA cu cheia Windows-ului. După o reinstalare, dosarul lui de pe alt disc rămâne, dar secretele nu se mai pot citi. Panoul recunoaște acum situația, nu mai pornește managerul așa și îți cere copia `.arkbak`, în fereastra ARK.
 

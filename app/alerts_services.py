@@ -146,7 +146,7 @@ def _pem_days(path: Path) -> int | None:
 
 def _cert_list() -> list[tuple]:
     """(cheie, ce certificat, zile rămase, ce e de făcut)"""
-    from . import hub, publicaccess, website
+    from . import arkpublic, hub, publicaccess, website
     out = []
     le = ("Reînnoirea automată nu reușește: verifică în router că portul 80 e redirecționat spre server și că domeniul "
           "trimite spre IP-ul public actual.")
@@ -163,6 +163,10 @@ def _cert_list() -> list[tuple]:
         c = website.cert_info()
         if c.get("ok"):
             out.append(("site", f"site-ului ({website.cfg()['domain']})", c["days"], le))
+    if arkpublic.url():
+        c = publicaccess.cert_for(arkpublic.cfg()["domain"], 443)
+        if c.get("ok"):
+            out.append(("ark", f"ARK Manager ({arkpublic.cfg()['domain']})", (datetime.fromisoformat(c["expires"]) - datetime.now()).days, le))
     d = hub.find_dir()
     if d:
         out.append(("hub", "eSurvey AI Hub", _pem_days(Path(d) / "data" / "cert.pem"),

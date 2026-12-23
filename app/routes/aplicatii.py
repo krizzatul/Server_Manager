@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
-from .. import ark, arkcopy, arksetup, dosare, hub, hubpublic
+from .. import ark, arkcopy, arkpublic, arksetup, dosare, hub, hubpublic
 from ..auth import audit, require_user
 from ..monitor import monitor
 from ..winops import WinOpsError
@@ -15,7 +15,7 @@ router = APIRouter()
 @router.get("/api/ark/overview")
 def api_ark(s=Depends(require_user)):
     stats = {p["pid"]: p for p in monitor.get_processes()}
-    return ark.overview(stats)
+    return {**ark.overview(stats), "public_url": arkpublic.url()}
 
 
 @router.post("/api/ark/dir")
@@ -75,6 +75,26 @@ async def api_ark_restore(request: Request, s=Depends(require_user)):
         _err(e)
     audit(s["user"], "ARK: restaurarea datelor", f"{name}: {r['servers']} servere", s["ip_now"])
     return r
+
+
+@router.get("/api/ark/public")
+async def api_ark_public(s=Depends(require_user)):
+    return await run_in_threadpool(arkpublic.status)
+
+
+@router.post("/api/ark/public")
+async def api_ark_public_set(request: Request, s=Depends(require_user)):
+    d = await _body(request)
+    _need_code(s, d, critical=True)
+    try:
+        if d.get("enable"):
+            await run_in_threadpool(arkpublic.enable, str(d.get("domain", "")), s["user"])
+        else:
+            await run_in_threadpool(arkpublic.disable, s["user"])
+    except ark.ArkError as e:
+        _err(e)
+    audit(s["user"], "ARK: acces din internet", f"pornire {d.get('domain')}" if d.get("enable") else "oprire", s["ip_now"])
+    return {"ok": True}
 
 
 # ============================ eSURVEY AI HUB ============================

@@ -66,6 +66,14 @@ def opens_here(value: str) -> bool:
         return False
 
 
+def works() -> bool:
+    """Merge acum DPAPI pe acest Windows? O defecțiune trecătoare nu trebuie luată drept cheie străină."""
+    try:
+        return _call(False, _call(True, b"proba", NO_ENTROPY), NO_ENTROPY) == b"proba"
+    except (OSError, ValueError):
+        return False
+
+
 def protect(value, entropy: bytes | None = None):
     if not isinstance(value, str) or not value or value.startswith(PREFIX) or not available():
         return value
