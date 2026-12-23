@@ -170,7 +170,7 @@ apps.hub = {
     this.root.innerHTML = `<div class="content" id="body"></div>`;
     this.refresh();
   },
-  url() { const o = this.ov; return o?.found ? o.url || `${o.https ? "https" : "http"}://${location.hostname}:${o.port}/` : null; },
+  url() { const o = this.ov; return o?.found ? o.open_url || `${o.https ? "https" : "http"}://${location.hostname}:${o.port}/` : null; },
   async refresh() {
     if (document.activeElement?.id === "hub_dom") return;      // scrie adresa publică: nu redesenăm peste
     this.ov = await api("/api/hub/overview");
@@ -310,7 +310,7 @@ function companionApp(o) {
     title: o.title, icon: o.icon, w: 760, h: 480, every: 10000,
     tick() { return this.refresh(); },
     init() { this.root.innerHTML = `<div class="content" id="body"></div>`; this.refresh(); },
-    url() { const v = this.ov; return v?.found ? v.url || `${v.https ? "https" : "http"}://${location.hostname}:${v.port}/` : null; },
+    url() { const v = this.ov; return v?.found ? v.open_url || `${v.https ? "https" : "http"}://${location.hostname}:${v.port}/` : null; },
     async refresh() {
       if (document.activeElement?.id === id("dom")) return;      // scrie adresa publică: nu redesenăm peste
       this.ov = await api(`/api/${k}/overview`);

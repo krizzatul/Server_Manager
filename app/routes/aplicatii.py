@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
-from .. import ark, arkcopy, arkpublic, arksetup, dosare, hub, hubpublic
+from .. import ark, arkcopy, arkpublic, arksetup, dosare, hub, hubpublic, webguard
 from ..auth import audit, require_user
 from ..monitor import monitor
 from ..winops import WinOpsError
@@ -98,9 +98,14 @@ async def api_ark_public_set(request: Request, s=Depends(require_user)):
 
 
 # ============================ eSURVEY AI HUB ============================
+def _with_open(overview, public, ip: str) -> dict:
+    o = overview()
+    return {**o, "open_url": webguard.open_url(o.get("url") or "", public(), ip)}
+
+
 @router.get("/api/hub/overview")
 async def api_hub(s=Depends(require_user)):
-    return await run_in_threadpool(hub.overview)
+    return await run_in_threadpool(_with_open, hub.overview, hubpublic.cfg, s["ip_now"])
 
 
 @router.post("/api/hub/dir")
@@ -164,7 +169,7 @@ D = dosare.APP
 
 @router.get("/api/dosare/overview")
 async def api_dosare(s=Depends(require_user)):
-    return await run_in_threadpool(D.overview)
+    return await run_in_threadpool(_with_open, D.overview, D.public_cfg, s["ip_now"])
 
 
 @router.post("/api/dosare/dir")

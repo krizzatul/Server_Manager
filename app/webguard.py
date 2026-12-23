@@ -101,6 +101,23 @@ def url(domain: str) -> str:
     return f"https://{domain}/" if p == FRONT else f"https://{domain}:{p}/"
 
 
+def from_outside(ip: str) -> bool:
+    """Cel care folosește panoul e în afara biroului? Din birou, numele public poate ajunge la noi și cu IP-ul public al firmei."""
+    from . import website
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    a = getattr(a, "ipv4_mapped", None) or a
+    return not (a.is_private or a.is_loopback) and str(a) != website.public_ip()
+
+
+def open_url(local: str, public: dict, ip: str) -> str:
+    """Adresa pentru „Deschide în tab nou”: cea din birou sau, din afară, cea publică a aplicației (dacă are)."""
+    domain = public.get("domain") if not public.get("pending") else ""
+    return url(domain) if domain and from_outside(ip) else local
+
+
 # ============================================================ la zi
 def write_geo():
     from . import geoblock

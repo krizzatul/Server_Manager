@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.56.2 — „Deschide în tab nou” merge și din afara biroului
+- eSurvey AI Hub și eSurvey Dosare: din birou, butonul deschide adresa locală, ca până acum; din afară, adresa publică (ex. https://ai.esurvey.ro).
+
 ## 1.56.1 — aplicația AI se numește eSurvey AI Hub
 - Aplicația „AI” se numește acum **eSurvey AI Hub**. Se deschide direct la Hub, primul în listă; Ollama, Modele, Acces din rețea și Stocare sunt dedesubt.
 - Setări → Acces: textul de sub „Alte domenii pentru panou” nu mai e înghesuit în stânga.

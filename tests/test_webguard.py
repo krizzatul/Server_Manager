@@ -95,6 +95,20 @@ def test_sincronizare(pub, monkeypatch):
     assert not webguard.sync() and pub["allowed"] == "LocalSubnet"      # o eroare nu șterge ce știam
 
 
+@pytest.mark.parametrize("ip,afara", [("192.168.50.20", False), ("127.0.0.1", False), ("82.76.0.1", False), ("::ffff:192.168.50.20", False), ("fd00::5", False),
+                                      ("?", False), ("5.14.201.1", True), ("2a02:2f00::1", True)])
+def test_deschide_in_tab_nou(pub, login, monkeypatch, ip, afara):
+    from app import auth, dosare, hub
+    monkeypatch.setattr(auth, "client_ip", lambda r: ip)
+    monkeypatch.setattr(hub, "overview", lambda: {"found": True, "url": "https://hub.x.ro:8600/"})
+    monkeypatch.setattr(dosare.APP, "overview", lambda: {"found": True, "url": "https://dosare.x.ro:8700/"})
+    assert webguard.from_outside(ip) is afara
+    for local, nume, public in (("https://hub.x.ro:8600/", "hub", "https://ai.x.ro/"), ("https://dosare.x.ro:8700/", "dosare", "https://ocpi.x.ro/")):
+        assert webguard.open_url(local, pub[nume], ip) == (public if afara else local)
+        assert webguard.open_url(local, {**pub[nume], "pending": True}, ip) == webguard.open_url(local, {}, ip) == local
+    assert login.get("/api/hub/overview").json()["open_url"] and login.get("/api/dosare/overview").json()["open_url"]
+
+
 def test_starea_arata_adresa_fara_port(pub, monkeypatch):
     monkeypatch.setattr(publicaccess, "cert_for", lambda *a: {"ok": True})
     s = publicaccess.status()
