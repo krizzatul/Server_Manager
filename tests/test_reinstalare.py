@@ -60,33 +60,44 @@ def test_copia_e_buna_si_fara_kit(blade, monkeypatch):
     assert r["status"] == "ok" and "disc plin" in r["note"] and "inventarul" in r["note"]
 
 
+def _cu_date(blade, f) -> str:
+    """O copie făcută de panou până la 1.52, cu tot cu datele ARK."""
+    man, items = safecopy._unpack((blade["dest"] / f).read_bytes(), PW)
+    items["ark/data/config.json"] = (blade["ark"] / "data" / "config.json").read_bytes()
+    out = blade["dest"] / "setari_2026-12-01_033000.smsafe"
+    out.write_bytes(safecopy.seal(safecopy._pack(man, items), PW))
+    return out.name
+
+
 def test_ark_in_copie_si_inapoi(blade):
     f = safecopy.run()["file"]
     items = safecopy._unpack((blade["dest"] / f).read_bytes(), PW)[1]
-    assert {n for n in items if n.startswith("ark/")} == {"ark/src/index.js", "ark/public/index.html", "ark/package.json", "ark/service.bat", "ark/data/tls/ca.key", "ark/data/config.json"}
+    assert {n for n in items if n.startswith("ark/")} == {"ark/src/index.js", "ark/public/index.html", "ark/package.json", "ark/service.bat"}
     a = blade["ark"]
+    veche = _cu_date(blade, f)
     import shutil
     shutil.rmtree(a)                                       # discul Windows-ului a fost șters
     CONFIG.pop("ark")
-    assert safecopy.inspect(f, PW)["ark_servers"] == 1
+    i = safecopy.inspect(f, PW)
+    assert i["has_ark"] and not i["has_ark_data"] and safecopy.inspect(veche, PW)["has_ark_data"]
     assert safecopy.restore(f, PW, False, False, False, True)["ark"]
-    assert (a / "src" / "index.js").read_text() == "// cod" and "https://secret" in (a / "data" / "config.json").read_text(encoding="utf-8")
+    assert (a / "src" / "index.js").read_text() == "// cod" and not (a / "data").exists()
+    # o copie veche a panoului (până la 1.52) are și datele
+    safecopy.restore(veche, PW, False, False, False, True)
+    assert "https://secret" in (a / "data" / "config.json").read_text(encoding="utf-8")
     assert CONFIG["ark"]["dir"] == str(a)
     # managerul e la loc și mai nou: programul nu se suprascrie, datele da, iar cele de acum rămân alături
     (a / "src" / "index.js").write_text("// mai nou")
     (a / "data" / "config.json").write_text("{}")
-    safecopy.restore(f, PW, False, False, False, True)
+    safecopy.restore(veche, PW, False, False, False, True)
     assert (a / "src" / "index.js").read_text() == "// mai nou" and (a / "data" / "inainte_de_restaurare" / "config.json").read_text() == "{}"
 
 
-def test_ark_pornit_sau_stricat(blade, monkeypatch):
+def test_ark_pornit(blade, monkeypatch):
     f = safecopy.run()["file"]
     monkeypatch.setattr(arksetup, "listening", lambda port: True)
     with pytest.raises(safecopy.SafeError, match="rulează"):
         safecopy.restore(f, PW, True, False, False, True)
-    (blade["ark"] / "data" / "config.json").write_text("{stricat", encoding="utf-8")
-    r = safecopy.run()
-    assert r["status"] == "ok" and not r["ark"] and "ARK Manager nu a fost inclus" in r["note"]
 
 
 def _alt_windows(blade, monkeypatch):
@@ -142,9 +153,9 @@ def test_verificarea_de_dinainte(blade, monkeypatch, login):
     assert r["panou"] == r["kit"] == r["ark"] == "bad" and r["hub"] == "bad"
     safecopy.run()
     d = login.get("/api/reinstall").json()
-    assert "Actualizează managerul" in next(x["text"] for x in d["rows"] if x["key"] == "arkcopie")
+    assert "Actualizează managerul" in next(x["text"] for x in d["rows"] if x["key"] == "arkcopie")       # fără copie proprie, datele s-ar pierde
     r = {x["key"]: x["level"] for x in d["rows"]}
-    assert r["arkcopie"] == "info" and r["panou"] == r["kit"] == r["ark"] == r["site"] == "ok" and d["after"] is None and d["level"] == "bad"
+    assert r["arkcopie"] == "bad" and r["panou"] == r["kit"] == r["ark"] == r["site"] == "ok" and d["after"] is None and d["level"] == "bad"
     assert PW not in json.dumps(d) and "secret" not in json.dumps(d)
 
 

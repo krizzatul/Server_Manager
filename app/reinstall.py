@@ -83,13 +83,13 @@ def _models() -> list:
 def inventory() -> dict:
     if not IS_WINDOWS:
         return {}
-    from . import hub
+    from . import appbackup, hub
     from .dosare import APP
     from .winops import ps
     v = ps(_INVENTORY, timeout=180)
     if not isinstance(v, dict):
         raise RuntimeError("inventarul Windows nu a putut fi citit")
-    return {**v, "machine": machine_id(), "models": _models(), "apps": [k for k, x in (("hub", hub), ("dosare", APP)) if x.find_dir()], "time": datetime.now().isoformat(timespec="seconds")}
+    return {**v, "machine": machine_id(), "models": _models(), "ark_backup": appbackup.ARK.read().get("dest") or "", "apps": [k for k, x in (("hub", hub), ("dosare", APP)) if x.find_dir()], "time": datetime.now().isoformat(timespec="seconds")}
 
 
 # ============================================================ kitul de lângă copii
@@ -103,9 +103,9 @@ def _kit_text(inv: dict) -> str:
         f"Scris de Server Manager {updater.current_version()} la {datetime.now():%d.%m.%Y %H:%M}. Se rescrie la fiecare copie.", "",
         "ÎNAINTE DE REINSTALARE",
         "  1. În panou, Backup -> Reinstalare: toate verificările trebuie să fie verzi.",
-        "  2. Fă o copie nouă în Panou și aplicații, în AI Hub și în eSurvey Dosare.",
+        "  2. Fă o copie nouă în Panou și aplicații, în AI Hub, în eSurvey Dosare și în ARK Manager.",
         "  3. Copiază dosarele cu copii și pe un disc extern. La instalarea Windows șterge DOAR partiția sistemului.",
-        "  4. Ai nevoie de: parola copiilor panoului, a copiilor AI Hub, a copiilor Dosare și telefonul cu codurile 2FA.", "",
+        "  4. Ai nevoie de: parola copiilor panoului, a copiilor AI Hub, a copiilor Dosare, a copiilor ARK Manager și telefonul cu codurile 2FA.", "",
         "DUPĂ INSTALAREA WINDOWS-ULUI",
         f"  1. Numele calculatorului: {inv.get('computer') or '-'}. Fusul orar: {inv.get('timezone') or '-'}.",
         f"  2. Rețeaua: IP {', '.join(net.get('ip') or []) or '-'}, gateway {net.get('gateway') or '-'}, DNS {', '.join(net.get('dns') or []) or '-'}"
@@ -288,13 +288,9 @@ def _ark_rows() -> list:
     if not d:
         return []
     good = next((h for h in safecopy.history() if h.get("status") == "ok"), {})
-    out = [_row("ark", "ARK Manager", "ok" if good.get("ark") else "bad", "Programul, conturile și setările lui sunt în copia panoului." if good.get("ark")
-                else "Setările lui nu sunt în ultima copie a panoului; fă o copie nouă.", None if good.get("ark") else {"label": "Deschide", "tab": "setari"})]
-    s = appbackup.ARK.read()
-    if s["warn"]:
-        out.append(_row("arkcopie", "Copia proprie ARK Manager", "info", s["warn"]))
-    else:
-        out.append({**_app_row(appbackup.ARK), "key": "arkcopie", "name": "Copia proprie ARK Manager"})
+    out = [_row("ark", "Programul ARK Manager", "ok" if good.get("ark") else "bad", "E în copia panoului; conturile și setările sunt în copia lui proprie." if good.get("ark")
+                else "Nu e în ultima copie a panoului; fă o copie nouă.", None if good.get("ark") else {"label": "Deschide", "tab": "setari"})]
+    out.insert(0, {**_app_row(appbackup.ARK), "key": "arkcopie"})
     try:
         c = json.loads((Path(d) / "data" / "config.json").read_text(encoding="utf-8-sig"))
         dest, servers = str(c.get("backupDir") or ""), [s for s in c.get("servers") or [] if isinstance(s, dict)]
@@ -342,7 +338,7 @@ def _other_rows() -> list:
     if apps:
         out.append(_row("github", "Accesul la GitHub", "warn" if bad else "ok", f"Nu merge pentru {' și '.join(bad)}: după reinstalare de acolo se instalează. Verifică tokenul." if bad
                         else "Tokenul merge; după reinstalare, aplicațiile se instalează de acolo din panou."))
-    out.append(_row("parole", "De verificat de tine", "info", "Parolele celor trei feluri de copii și codurile 2FA sunt notate și în afara serverului, iar dosarele cu copii sunt și pe un disc extern."))
+    out.append(_row("parole", "De verificat de tine", "info", "Parolele celor patru feluri de copii și codurile 2FA sunt notate și în afara serverului, iar dosarele cu copii sunt și pe un disc extern."))
     return out
 
 
@@ -388,7 +384,7 @@ def _current(force=False) -> dict:
 
 def after(force: bool = False) -> dict | None:
     """Pașii rămași după o restaurare pe alt Windows; None dacă nu e cazul."""
-    from . import ai, appbackup, ark, arksetup, hub, hubpublic, website
+    from . import ai, appbackup, ark, arkcopy, arksetup, hub, hubpublic, website
     from .dosare import APP
     from .winops import WinOpsError
     r = CONFIG.get("reinstall")
@@ -436,7 +432,8 @@ def after(force: bool = False) -> dict | None:
         except WinOpsError as e:
             ok, text = False, f"Nu am putut verifica: {str(e)[:200]}"
         except ark.ArkError as e:
-            ok, text = False, f"{e} Setările lui se restaurează din copia panoului (Panou și aplicații → Restaurează)."
+            ok, text = False, ("Programul e la loc. Deschide-l și restaurează conturile și setările din copia lui (.arkbak)." if arkcopy.needed()
+                               else f"{e} Programul se pune la loc din copia panoului (Panou și aplicații → Restaurează).")
         rows.append(_row("ark", "ARK Manager", "ok" if ok else "bad", text, None if ok else {"label": "Deschide", "app": "ark"}))
     if old.get("models"):
         miss = sorted(set(old["models"]) - set(_models()))

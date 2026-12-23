@@ -38,7 +38,7 @@ Alt port sau acces doar de la anumite IP-uri:
 
 1. Înainte: **Backup → Reinstalare** trebuie să fie fără puncte roșii. Fă câte o copie nouă în panou, AI Hub și eSurvey Dosare. La instalarea Windows-ului șterge doar partiția sistemului.
 2. După: dublu clic pe `REINSTALARE.cmd` din `<dosarul copiilor>\Reinstalare` și scrie parola copiilor panoului. Intri cu contul și codul 2FA de dinainte.
-3. **Backup → Reinstalare** arată pașii rămași: accesul din internet, AI Hub și eSurvey Dosare (instalare din panou, apoi restaurare din copia lor), ARK Manager, Ollama.
+3. **Backup → Reinstalare** arată pașii rămași: accesul din internet, AI Hub și eSurvey Dosare (instalare din panou, apoi restaurare din copia lor), ARK Manager, Ollama. Dacă și dosarul ARK a dispărut, programul se pune la loc din copia panoului, iar datele din fișierul `.arkbak`, direct în fereastra ARK.
 
 Proba rulează pe două calculatoare Windows Server 2025 la fiecare modificare a acestei părți (`tools/proba_reinstalare.ps1`).
 

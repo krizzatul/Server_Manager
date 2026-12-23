@@ -3,7 +3,7 @@ name: Reinstalare pe Windows nou
 on:
   workflow_dispatch:
   pull_request:
-    paths: [app/reinstall.py, app/safecopy.py, app/secretbox.py, configurare.py, instalare.ps1, "tools/kit/**", tools/restart.ps1, tools/proba_reinstalare.py, .github/workflows/reinstalare-windows.yml]
+    paths: [app/reinstall.py, app/arkcopy.py, app/safecopy.py, app/secretbox.py, configurare.py, instalare.ps1, "tools/kit/**", tools/restart.ps1, tools/proba_reinstalare.py, .github/workflows/reinstalare-windows.yml]
 
 permissions:
   contents: read

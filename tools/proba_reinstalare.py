@@ -128,7 +128,15 @@ def nou():
     shutil.copy(src, DEST)
     time.sleep(31 - time.time() % 30)
     r = c("/api/safecopy/restore", {"name": src.name, "ark": True, "code": pyotp.TOTP(SECRET).now()})
-    ok(r["ark"] and json.loads((ARK / "data" / "config.json").read_text(encoding="utf-8"))["servers"][0]["name"] == "Insula", "ARK Manager, pus la loc din copie")
+    ok(r["ark"] and (ARK / "src" / "index.js").exists() and not (ARK / "data").exists(), "programul ARK Manager, pus la loc din copia panoului")
+    from arkbak_proba import PW, arkbak
+    bak = Path("C:\\Copii ARK")
+    bak.mkdir()
+    (bak / "ark-manager_1.arkbak").write_bytes(arkbak({"config.json": json.dumps({"panel": {"port": 65000}, "servers": [{"id": "a1", "name": "Insula"}]}).encode()}))
+    ok(c("/api/ark/setup?force=1")["nodata"], "fereastra ARK cere copia .arkbak")
+    time.sleep(31 - time.time() % 30)
+    r = c("/api/ark/restore", {"dir": str(bak), "name": "ark-manager_1.arkbak", "password": PW, "code": pyotp.TOTP(SECRET).now()})
+    ok(r["servers"] == 1 and not c("/api/ark/setup?force=1").get("nodata"), "conturile și setările ARK, din copia .arkbak")
     acl = subprocess.run(["icacls", str(ARK / "data")], capture_output=True, text=True).stdout
     ok("BUILTIN\\Users" not in acl, "datele ARK sunt închise pentru conturile obișnuite")
     r = c("/api/safecopy/run", {})

@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.53.0 — ARK Manager își face singur copia
+- Copia panoului nu mai cuprinde conturile și setările ARK Manager: și le salvează el, criptat (Panel settings → Backup). În copia panoului rămâne programul, ca să poată fi pus la loc pe un Windows nou.
+- Nou: dacă ARK Manager e la loc, dar fără date, fereastra ARK le restaurează direct din fișierul `.arkbak`, cu parola copiei. Backup → Reinstalare arată pasul acesta.
+- Backup avertizează dacă ARK Manager nu are copia pornită sau are o versiune care nu și-o face.
+- Copiile mai vechi ale panoului, care conțin și datele ARK, se pot restaura în continuare.
+
 ## 1.52.0 — starea copiei proprii a ARK Manager
 - Backup → „Panou și aplicații” arată și copia pe care și-o face ARK Manager (de la versiunea 932df42): programul, dosarul, ultima copie și eroarea. Intră și în alertele de backup eșuat sau ratat.
 - Conturile și setările ARK rămân și în copia panoului, până e probată pe server copia proprie.

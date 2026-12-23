@@ -210,7 +210,7 @@ def test_ark_stare(am, monkeypatch):
 
 def test_ark_fara_copie_proprie(am):
     d = am(enabled=False)
-    assert "nu e pornită" in ARK.read()["warn"] and "rămân în copia panoului" in ARK.read()["warn"] and ARK.alert_item() is None
+    assert "nu e pornită" in ARK.read()["warn"] and ARK.alert_item() is None
     (d / "src" / "appbackup.js").unlink()
     am()
     s = ARK.read()

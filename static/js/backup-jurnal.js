@@ -112,8 +112,8 @@ apps.backup = {
     const c = d.config, ready = c.dest && d.has_passphrase;
     this.$("#s_run").disabled = !ready || d.state.running;
     this.$("#s_cfg").disabled = false;
-    this.$("#s_info").innerHTML = `<div class="notice info">Copia cuprinde setările, conturile și jurnalul panoului, site-ul firmei și ARK Manager (programul și setările lui). Lângă ea, în „Reinstalare”, stă kitul care pune panoul la loc pe un Windows nou.
-        E criptată cu parola ta și se poate restaura și după reinstalarea Windows-ului. eSurvey AI Hub și eSurvey Dosare își fac singure copiile; datele lor din copiile vechi se restaurează tot de aici.</div>
+    this.$("#s_info").innerHTML = `<div class="notice info">Copia cuprinde setările, conturile și jurnalul panoului, site-ul firmei și programul ARK Manager. Lângă ea, în „Reinstalare”, stă kitul care pune panoul la loc pe un Windows nou.
+        E criptată cu parola ta și se poate restaura și după reinstalarea Windows-ului. eSurvey AI Hub, eSurvey Dosare și ARK Manager își fac singure copiile; datele lor din copiile vechi se restaurează tot de aici.</div>
       ${!ready ? '<div class="notice"><b>Nu este configurată.</b> Apasă „Program și parolă” și alege dosarul, ora și parola.</div>'
         : `<div class="notice ${c.enabled ? "ok" : ""}">${c.enabled ? `Rulează la <b>${esc(c.time)}</b>, ${c.days.length === 7 ? "zilnic" : "în " + c.days.length + " zile pe săptămână"}` : "<b>Programul este oprit</b>; copiile se fac doar manual"} · dosar <span class="mono">${esc(c.dest)}</span> · păstrează ultimele ${c.keep}</div>`}
       ${ready && d.same_disk ? '<div class="notice">Dosarul ales e pe același disc cu panoul: dacă discul cade, se pierd și copiile. Alege alt disc sau un NAS.</div>' : ""}
@@ -216,7 +216,7 @@ apps.backup = {
           const hub = info.has_hub && info.hub_installed, dos = info.has_dosare && info.dosare_installed;
           $("#r_info", m).innerHTML = `<div class="notice ok">Copia e bună: făcută ${fmtTime(info.created)} cu versiunea ${esc(info.panel_version)}, ${info.files} fișiere.</div>
             <div class="form-row"><label>Setările panoului</label><label style="text-align:left"><input type="checkbox" id="r_panel"> conturi: ${esc(info.accounts.join(", "))}${info.has_site ? "; cu site-ul firmei" : ""}</label></div>
-            ${info.has_ark ? `<div class="form-row"><label>ARK Manager</label><label style="text-align:left"><input type="checkbox" id="r_ark"> ${info.ark_servers} servere, în ${esc(info.ark_dir)}. Oprește-l înainte, dacă rulează.</label></div>` : ""}
+            ${info.has_ark ? `<div class="form-row"><label>ARK Manager</label><label style="text-align:left"><input type="checkbox" id="r_ark"> ${info.has_ark_data ? "programul, conturile și setările" : "programul (datele vin apoi din copia lui, .arkbak)"}, în ${esc(info.ark_dir)}. Oprește-l înainte, dacă rulează.</label></div>` : ""}
             ${info.has_hub ? `<div class="form-row"><label>Datele AI Hub</label><label style="text-align:left"><input type="checkbox" id="r_hub" ${hub ? "" : "disabled"}> ${!info.hub_installed ? "Hub-ul nu e instalat; instalează-l întâi din AI" : `${info.hub_chats === 1 ? "o conversație" : info.hub_chats + " conversații"}${info.hub_docs ? `, documente ${bytes(info.hub_docs)}` : ""}, conturi: ${esc(info.hub_accounts.join(", "))}`}</label></div>` : ""}
             ${info.has_dosare ? `<div class="form-row"><label>Datele eSurvey Dosare</label><label style="text-align:left"><input type="checkbox" id="r_dos" ${dos ? "" : "disabled"}> ${!info.dosare_installed ? "aplicația nu e instalată; instaleaz-o întâi din Aplicații" : `versiunea ${esc(info.dosare_version)}, conturi: ${esc((info.dosare_accounts || []).join(", "))}`}</label></div>` : ""}
             ${info.note ? `<div class="notice">${esc(info.note)}</div>` : ""}
@@ -226,7 +226,7 @@ apps.backup = {
         }
         const panel = $("#r_panel", m).checked, hub = !!$("#r_hub", m)?.checked, dosare = !!$("#r_dos", m)?.checked, ark = !!$("#r_ark", m)?.checked;
         if (!panel && !hub && !dosare && !ark) return toast("Bifează ce vrei să restaurezi.", true);
-        const code = await askCode(`Înlocuiesc ${[panel && "setările și conturile panoului", hub && "datele eSurvey AI Hub", dosare && "datele eSurvey Dosare", ark && "setările ARK Manager"].filter(Boolean).join(" și ")} cu cele din copie.${dosare ? " Datele de acum ale eSurvey Dosare rămân în data\\inainte_de_restaurare." : ""}`);
+        const code = await askCode(`Înlocuiesc ${[panel && "setările și conturile panoului", hub && "datele eSurvey AI Hub", dosare && "datele eSurvey Dosare", ark && "ARK Manager"].filter(Boolean).join(" și ")} cu cele din copie.${dosare ? " Datele de acum ale eSurvey Dosare rămân în data\\inainte_de_restaurare." : ""}`);
         if (!code) return;
         await act(() => post("/api/safecopy/restore", { name, passphrase: pw, panel, hub, dosare, ark, code }), panel ? "Restaurat. Panoul repornește…" : "Datele au fost restaurate.");
         m.remove();

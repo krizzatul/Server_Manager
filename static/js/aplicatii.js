@@ -27,6 +27,7 @@ apps.ark = {
     this.ov = await api("/api/ark/overview");
     this.$("#ark_open").disabled = !this.ov.found;
     if (!this.ov.found) return this.showSetup();
+    if (this.$("#ark_rgo")) return;                          // alege copia și scrie parola: nu redesenăm peste
     // ce lipsește (după o reinstalare de Windows, de exemplu): se verifică la deschidere și cât managerul e oprit
     if (this.prep === undefined || this.prep?.state?.running || (!this.ov.manager && Date.now() - this.prepAt > 60000)) this.loadPrep();
     return this["refresh_" + this.tab]();
@@ -49,7 +50,7 @@ apps.ark = {
     if (st.running) { el.innerHTML = `<div class="box" style="margin-top:12px"><h2>Se pregătește</h2><b>${esc(st.step)}</b>${log}</div>`; return; }
     const err = st.error || p.error ? `<div class="notice" style="margin:0 0 10px;white-space:pre-wrap">${esc(st.error || p.error)}</div>` : "";
     const again = '<button class="small" id="ark_chk" style="margin-left:auto">Verifică din nou</button>';
-    if (!c) { el.innerHTML = `<div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Pregătire și pornire${again}</h2>${err}${log}</div>`; }
+    if (!c) { el.innerHTML = `<div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Pregătire și pornire${again}</h2>${err}${log}${p.nodata ? '<div id="ark_rst"></div>' : ""}</div>`; if (p.nodata) this.drawRestore(); }
     else {
       const miss = c.items.filter((i) => !i.ok);
       el.innerHTML = `<div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Pregătire și pornire${again}</h2>${err}
@@ -70,11 +71,30 @@ apps.ark = {
     }
     this.$("#ark_chk")?.addEventListener("click", (e) => { e.target.disabled = true; this.loadPrep(true); });
   },
+  // managerul e la loc, dar fără date (dosarul lui a dispărut la o reinstalare): conturile și setările vin din copia .arkbak
+  async drawRestore(dir = this.rstDir || "") {
+    let r; try { r = await api("/api/ark/copies?dir=" + encodeURIComponent(dir)); } catch (e) { r = { dir, files: [], error: e.message }; }
+    const el = this.$("#ark_rst"); if (!el) return;
+    this.rstDir = r.dir;
+    el.innerHTML = `<p style="margin:0 0 10px">Restaurează conturile, serverele și setările din copia pe care ARK Manager și-a făcut-o singur (.arkbak).</p>
+      <div class="form-row"><label>Dosarul copiilor</label>${dirField(`<input id="ark_rd" value="${esc(r.dir)}" placeholder="ex: D:\\Backup ARK Server">`, { mode: "exist" })}</div>
+      ${r.error ? `<div class="notice" style="margin:0 0 10px">${esc(r.error)}</div>` : ""}
+      <div class="form-row"><label>Copia</label><select id="ark_rf">${r.files.map((f) => `<option value="${esc(f.name)}">${fmtTime(f.time)} · ${bytes(f.size)} · ${esc(f.name)}</option>`).join("") || '<option value="">nicio copie .arkbak în acest dosar</option>'}</select></div>
+      <div class="form-row"><label>Parola copiei</label><input id="ark_rp" type="password" autocomplete="off"></div>
+      <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="ark_rgo" ${r.files.length ? "" : "disabled"}>Restaurează</button></div>`;
+    this.$("#ark_rd").addEventListener("change", (e) => this.drawRestore(e.target.value.trim()));
+    this.$("#ark_rgo").addEventListener("click", async () => {
+      const name = this.$("#ark_rf").value, password = this.$("#ark_rp").value;
+      if (!password) return toast("Scrie parola copiei.", true);
+      const code = await askCode(`Restaurez datele ARK Manager din <b>${esc(name)}</b>.`, { critical: true }); if (!code) return;
+      try { const x = await act(() => post("/api/ark/restore", { dir: this.rstDir, name, password, code }), "Datele au fost restaurate."); if (x) this.loadPrep(true); } catch {}
+    });
+  },
   showSetup() {
     if (this.$("#ark_dir")) return;
     this.$("#body").style.padding = "";
     this.$("#body").innerHTML = `<div class="sec-head"><div class="globe">${icon("ark")}</div><div style="flex:1"><b>Nu am găsit ARK Server Manager</b>
-      <div class="muted">L-am căutat după procesul care rulează, după sarcina Windows „ARK Ascended Manager” și în dosarele obișnuite.</div></div></div>
+      <div class="muted">L-am căutat după procesul care rulează, după sarcina Windows „ARK Ascended Manager” și în dosarele obișnuite. Dacă a dispărut la o reinstalare, programul e în copia panoului: Backup → Panou și aplicații → Restaurează.</div></div></div>
       <div class="box" style="margin-top:12px"><h2>Unde e instalat?</h2>
       <div class="form-row"><label>Dosarul managerului ARK</label>${dirField(`<input id="ark_dir" placeholder="ex: C:\\ArkManager\\panel (dosarul cu start.bat)">`, { mode: "exist" })}</div>
       <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="ark_save">Salvează</button></div></div>`;

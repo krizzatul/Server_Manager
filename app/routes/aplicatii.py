@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
-from .. import ark, arksetup, dosare, hub, hubpublic
+from .. import ark, arkcopy, arksetup, dosare, hub, hubpublic
 from ..auth import audit, require_user
 from ..monitor import monitor
 from ..winops import WinOpsError
@@ -38,7 +38,7 @@ async def api_ark_setup(force: int = 0, s=Depends(require_user)):
     try:
         return {"state": st, "check": await run_in_threadpool(arksetup.check, bool(force)), "error": None}
     except (ark.ArkError, WinOpsError) as e:
-        return {"state": st, "check": None, "error": str(e)}
+        return {"state": st, "check": None, "error": str(e), "nodata": arkcopy.needed()}
 
 
 @router.post("/api/ark/setup")
@@ -51,6 +51,30 @@ async def api_ark_setup_start(request: Request, s=Depends(require_user)):
         _err(e)
     audit(s["user"], "ARK: pregătire și pornire", "cu porturile de joc" if d.get("games") else "", s["ip_now"])
     return {"ok": True}
+
+
+@router.get("/api/ark/copies")
+async def api_ark_copies(dir: str = "", s=Depends(require_user)):
+    """Copiile .arkbak dintr-un dosar, pentru un manager care nu are încă date."""
+    folder = dir or await run_in_threadpool(arkcopy.default_dir)
+    try:
+        return {"dir": folder, "files": await run_in_threadpool(arkcopy.files, folder) if folder else []}
+    except ark.ArkError as e:
+        return {"dir": folder, "files": [], "error": str(e)}
+
+
+@router.post("/api/ark/restore")
+async def api_ark_restore(request: Request, s=Depends(require_user)):
+    d = await _body(request)
+    _need_code(s, d, critical=True)
+    name = str(d.get("name", ""))
+    try:
+        r = await run_in_threadpool(arkcopy.restore, str(d.get("dir", "")), name, str(d.get("password") or ""))
+    except (ark.ArkError, WinOpsError, OSError) as e:
+        audit(s["user"], "ARK: restaurarea datelor", f"{name}: {e}", s["ip_now"], ok=False)
+        _err(e)
+    audit(s["user"], "ARK: restaurarea datelor", f"{name}: {r['servers']} servere", s["ip_now"])
+    return r
 
 
 # ============================ eSURVEY AI HUB ============================

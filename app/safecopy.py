@@ -1,8 +1,8 @@
 """Copia de siguranță a panoului, criptată cu o parolă aleasă de utilizator: setări, conturi, site-ul firmei, un inventar
-al Windows-ului și ARK Manager (programul și setările; lumile au backup-ul lor). Lângă ea se scrie kitul de reinstalare.
+al Windows-ului și programul ARK Manager. Lângă ea se scrie kitul de reinstalare.
 
 eSurvey AI Hub (de la 0.11.0) și eSurvey Dosare (de la 1.3.0) își fac singure copiile; starea lor: appbackup.py. ARK Manager și-o face și el
-(de la 932df42), dar rămâne și în copia panoului până e probată pe server. Datele Hub-ului și Dosarelor din
+(de la 932df42); datele lui se pun pe un Windows nou cu arkcopy.py. Datele tuturor din
 copiile vechi ale panoului se pot restaura în continuare de aici.
 
 De ce e separată de backup-urile obișnuite: pe disc, secretele (parole, 2FA, tokenuri) sunt criptate cu cheia acestui
@@ -38,9 +38,8 @@ HUB_SECRETS = [("update", "token")]
 PANEL_FILES = ["backup_jobs.json", "backup_history.json", "db_backup_history.json", "oferte.json", "autoblock.json",
                "attacks.json", "traffic_daily.json", "audit.log", "alerts_history.json", "memtest_history.json",
                "speedtest.json"]
-# ARK Manager nu are copie proprie pentru conturi și setări; din dosarul lui se iau doar acestea (nu serverele de joc)
-ARK_DIRS, ARK_FILES = ("src", "public", "data"), ("package.json", "package-lock.json", "README.md", "version.txt", "service.bat", "start.bat", "start-as-admin.bat")
-ARK_SKIP = ("logs", "updates", "root", "inainte_de_restaurare", "restore-previous")   # din data\\: jurnale, versiuni descărcate, jocul, date puse deoparte
+# din dosarul ARK Manager se ia doar programul: datele le salvează el, iar fără program n-ar avea cine să le citească
+ARK_DIRS, ARK_FILES = ("src", "public"), ("package.json", "package-lock.json", "README.md", "version.txt", "service.bat", "start.bat", "start-as-admin.bat")
 MAX_PART = 200 * 1024 ** 2                                                # site-ul, respectiv ARK Manager
 PANEL_RE = re.compile(r"wallpaper\.[a-z0-9]{2,5}")
 # ce rămâne de pe serverul actual la restaurare: altfel panoul ar putea porni la o adresă la care nu mai ajungi
@@ -206,8 +205,7 @@ def _ark_files(d: Path) -> list:
     out = [d / f for f in ARK_FILES if (d / f).is_file()]
     for top in ARK_DIRS:
         for p in sorted((d / top).rglob("*")):
-            rel = p.relative_to(d / top)
-            if p.is_file() and not p.is_symlink() and p.suffix != ".tmp" and not (top == "data" and rel.parts[0] in ARK_SKIP):
+            if p.is_file() and not p.is_symlink() and p.suffix != ".tmp":
                 out.append(p)
     return out
 
@@ -222,11 +220,10 @@ def _collect_rest(out: dict, man: dict):
         man["site"] = "site/index.html" in out
     try:
         d = ark.find_dir()
-        if d and (Path(d) / "data" / "config.json").is_file():
-            conf = _load(Path(d) / "data" / "config.json")          # stricat? atunci nu se salvează peste cele bune, în tăcere
+        if d:
             notes.append(_collect_dir(out, "ark", _ark_files(Path(d)), Path(d)))
-            man.update(ark="ark/data/config.json" in out, ark_dir=d, ark_servers=len(conf.get("servers") or []))
-    except (SafeError, OSError) as e:
+            man.update(ark="ark/src/index.js" in out, ark_dir=d)
+    except OSError as e:
         notes.append(f"ARK Manager nu a fost inclus: {e}")
     try:
         inv = reinstall.inventory()
@@ -251,7 +248,7 @@ def collect() -> tuple[dict, dict]:
         if p.is_file() and (p.name in PANEL_FILES or PANEL_RE.fullmatch(p.name)):
             out[f"panou/{p.name}"] = p.read_bytes()
     man = {"format": 1, "created": datetime.now().isoformat(timespec="seconds"), "panel_version": updater.current_version(),
-           "accounts": sorted(users), "note": "", "site": False, "ark": False, "ark_dir": "", "ark_servers": 0}
+           "accounts": sorted(users), "note": "", "site": False, "ark": False, "ark_dir": ""}
     _collect_rest(out, man)
     return man, out
 
@@ -361,7 +358,7 @@ def inspect(name: str, passphrase: str = "") -> dict:
     from .dosare import APP
     man, items = _read_archive(name, passphrase)
     return {**man, "files": len(items), "hub_installed": bool(hub.find_dir()), "has_hub": bool(man.get("hub_version")),
-            "dosare_installed": bool(APP.find_dir()), "has_dosare": bool(man.get("dosare_version")), "has_site": bool(man.get("site")), "has_ark": bool(man.get("ark")),
+            "dosare_installed": bool(APP.find_dir()), "has_dosare": bool(man.get("dosare_version")), "has_site": bool(man.get("site")), "has_ark": bool(man.get("ark")), "has_ark_data": "ark/data/config.json" in items,
             "windows": json.loads(items.get("windows.json", b"{}"))}
 
 
@@ -443,25 +440,31 @@ def ark_running() -> bool:
     return bool(port) and arksetup.listening(arksetup._port(port, 8080))
 
 
-def _restore_ark(items: dict, d: Path):
-    """Pune la loc managerul ARK în dosarul în care era. Programul se scrie doar dacă lipsește; datele, întotdeauna."""
-    from . import ark
-    new = {n[4:]: b for n, b in items.items() if n.startswith("ark/")}
-    if "data/config.json" not in new or not all(_safe_rel(n) for n in new):
-        raise SafeError("Datele ARK Manager din copie nu sunt valide.")
+def write_ark_data(d: Path, new: dict):
+    """Scrie fișierele în data-ul managerului ARK; cele de acum rămân în data\\inainte_de_restaurare."""
     data = d / "data"
     data.mkdir(parents=True, exist_ok=True)
     if IS_WINDOWS:                        # înainte de a scrie: configurația are parole și chei necriptate
         from .hardening import ADMINS, SYSTEM, _icacls
         _icacls(str(data), "/inheritance:r", "/grant:r", f"{SYSTEM}:(OI)(CI)F", f"{ADMINS}:(OI)(CI)F", "/Q")
-    mine = {n[5:]: b for n, b in new.items() if n.startswith("data/")}
-    _set_aside([data / n for n in mine], data)
+    _set_aside([data / n for n in new], data)
+    for n, b in new.items():
+        _write(data / n, b)
+
+
+def _restore_ark(items: dict, d: Path):
+    """Pune la loc managerul ARK în dosarul în care era. Programul se scrie doar dacă lipsește; datele doar din copiile vechi (până la 1.52)."""
+    from . import ark
+    new = {n[4:]: b for n, b in items.items() if n.startswith("ark/")}
+    if not {"src/index.js", "data/config.json"} & set(new) or not all(_safe_rel(n) for n in new):
+        raise SafeError("ARK Manager din copie nu e valid.")
+    data = {n[5:]: b for n, b in new.items() if n.startswith("data/")}
     if not ark._valid(d):
         for n, b in new.items():
             if not n.startswith("data/"):
                 _write(d / n, b)
-    for n, b in mine.items():
-        _write(data / n, b)
+    if data:
+        write_ark_data(d, data)
     CONFIG["ark"] = {**CONFIG.get("ark", {}), "dir": str(d)}
     save_config(CONFIG)
     ark.forget()

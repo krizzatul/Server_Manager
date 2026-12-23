@@ -113,9 +113,9 @@ class AppBackup:
         return out
 
     def _warn(self, version: str, copies_itself: bool, s: dict, good: dict) -> str:
-        if self.key == "ark" and not s["enabled"]:       # nu se pierde nimic: panoul îi salvează încă datele
-            return "Copia proprie a ARK Manager nu e " + (f"pornită. O pornești din {self.where}." if copies_itself else
-                    "disponibilă în versiunea instalată. Actualizează managerul din Panel settings → Manager updates.") + " Până atunci, conturile și setările lui rămân în copia panoului."
+        if self.key == "ark" and not copies_itself:
+            return ("Conturile și setările ARK Manager nu sunt salvate: versiunea instalată nu își face singură copia, iar panoul nu o mai face. "
+                    f"Actualizează managerul din Panel settings → Manager updates, apoi pornește copia din {self.where}.")
         if not copies_itself:
             return (f"Datele {self.name} nu sunt salvate: versiunea instalată ({version or 'necunoscută'}) nu își face singură copia completă, iar "
                     f"panoul nu o mai face. Actualizează aplicația la {self.state_from} sau mai nou, apoi pornește copia din {self.where}.")
