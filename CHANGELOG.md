@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.58.2 — stilul autentificării, același în toate aplicațiile
+- Foaia de stil comună se potrivește fără modificări și în celelalte trei aplicații, iar câmpul „Cod 2FA” arată peste tot ca celelalte câmpuri. În panou nu se vede nicio schimbare.
+
 ## 1.58.1 — autentificarea pe o singură pagină
 - Utilizatorul, parola și codul 2FA se cer din nou împreună, pe aceeași pagină, iar mesajul de eroare nu spune care e greșit. Cine ghicește parola nu mai află că e bună. Aspectul nou rămâne.
 - Jurnalul de audit arată când parola a fost corectă, dar codul greșit.
