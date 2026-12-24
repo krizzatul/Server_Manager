@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.58.3 — culorile paginii de autentificare
+- Pagina de autentificare e albastru-închis, cu butonul albastru, după modelul ales de IGM. Aceeași foaie de stil merge în toate cele patru aplicații.
+
 ## 1.58.2 — stilul autentificării, același în toate aplicațiile
 - Foaia de stil comună se potrivește fără modificări și în celelalte trei aplicații, iar câmpul „Cod 2FA” arată peste tot ca celelalte câmpuri. În panou nu se vede nicio schimbare.
 

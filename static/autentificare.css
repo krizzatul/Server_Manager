@@ -1,27 +1,27 @@
 /* Pagina de autentificare, aceeași în Server Manager, eSurvey Dosare, eSurvey AI Hub și ARK Manager.
    Sursa: krizzatul/Server_Manager, static/autentificare.css. Se copiază neschimbată; vezi design/autentificare/README.md. */
 .auth-page { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box;
-  color: #f4f4f6; font: 15px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
-  background: radial-gradient(900px 520px at 50% -8%, rgba(226, 30, 18, .2), transparent 70%), #0b0c0f; }
+  color: #fff; font: 15px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  background: radial-gradient(1000px 560px at 50% -6%, #15243c, transparent 72%), #0a1328; }
 .auth-page [hidden] { display: none !important; }
-.auth { width: min(360px, 100%); box-sizing: border-box; padding: 34px 28px 26px; border-radius: 20px; border: 1px solid #2b2c33;
-  background: linear-gradient(180deg, #1b1c21, #121317); box-shadow: 0 24px 60px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .05); }
+.auth { width: min(360px, 100%); box-sizing: border-box; padding: 34px 28px 26px; border-radius: 20px; border: 1px solid #3f4e60;
+  background: #182437; box-shadow: 0 24px 60px rgba(3, 7, 18, .55); }
 .auth-logo { display: block; width: 104px; height: 104px; margin: 0 auto 14px; }
-.auth h1 { margin: 0 0 24px; font-size: 23px; line-height: 1.25; font-weight: 600; text-align: center; color: #f4f4f6; }
+.auth h1 { margin: 0 0 24px; font-size: 23px; line-height: 1.25; font-weight: 600; text-align: center; color: #fff; }
 .auth-step { display: grid; gap: 12px; }
 .auth-pw { position: relative; }
-.auth input { width: 100%; box-sizing: border-box; height: 46px; margin: 0; padding: 0 14px; border: 1px solid #34353d; border-radius: 10px; background: #0c0d10; color: #f4f4f6; font: inherit; font-size: 16px; }
-.auth input::placeholder { color: #8b8d97; opacity: 1; }
-.auth input:focus { outline: none; border-color: #f0382b; box-shadow: 0 0 0 3px rgba(240, 56, 43, .25); }
-.auth input:-webkit-autofill, .auth input:-webkit-autofill:focus { -webkit-text-fill-color: #f4f4f6; caret-color: #f4f4f6; transition: background-color 99999s; box-shadow: inset 0 0 0 60px #0c0d10; }
-.auth input:-webkit-autofill:focus { box-shadow: inset 0 0 0 60px #0c0d10, 0 0 0 3px rgba(240, 56, 43, .25); }
+.auth input { width: 100%; box-sizing: border-box; height: 46px; margin: 0; padding: 0 14px; border: 1px solid #3b495d; border-radius: 10px; background: #0c1320; color: #fff; font: inherit; font-size: 16px; }
+.auth input::placeholder { color: #a3abb8; opacity: 1; }
+.auth input:focus { outline: none; border-color: #64ace2; box-shadow: 0 0 0 3px rgba(60, 120, 200, .35); }
+.auth input:-webkit-autofill, .auth input:-webkit-autofill:focus { -webkit-text-fill-color: #fff; caret-color: #fff; transition: background-color 99999s; box-shadow: inset 0 0 0 60px #0c1320; }
+.auth input:-webkit-autofill:focus { box-shadow: inset 0 0 0 60px #0c1320, 0 0 0 3px rgba(60, 120, 200, .35); }
 .auth-pw input { padding-right: 48px; }
 .auth input::-ms-reveal { display: none; }
-.auth .auth-eye { position: absolute; right: 4px; top: 4px; width: 38px; height: 38px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: #8b8d97; cursor: pointer; }
-.auth .auth-eye:hover, .auth .auth-eye[aria-pressed="true"] { color: #f4f4f6; }
+.auth .auth-eye { position: absolute; right: 4px; top: 4px; width: 38px; height: 38px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: #b9c0cc; cursor: pointer; }
+.auth .auth-eye:hover, .auth .auth-eye[aria-pressed="true"] { color: #fff; }
 .auth-eye svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.auth-err { min-height: 20px; margin: 10px 0; font-size: 13.5px; text-align: center; color: #ff8b80; }
-.auth .auth-go { width: 100%; height: 46px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: linear-gradient(180deg, #dc2a1e, #b0140c); color: #fff; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
-.auth .auth-go:hover { background: linear-gradient(180deg, #e8362a, #bd1a11); }
+.auth-err { min-height: 20px; margin: 10px 0; font-size: 13.5px; text-align: center; color: #ff9d94; }
+.auth .auth-go { width: 100%; height: 46px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: #1e61b8; color: #fff; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.auth .auth-go:hover { background: #2870cd; }
 .auth .auth-go:disabled { opacity: .6; cursor: default; }
-.auth button:focus-visible { outline: 2px solid #f0382b; outline-offset: 2px; }
+.auth button:focus-visible { outline: 2px solid #64ace2; outline-offset: 2px; }
