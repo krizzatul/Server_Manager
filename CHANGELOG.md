@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.60.1 — ventilatoarele coboară sigur după liniște
+- Reparat: la anumite intervale între citirile temperaturii, controlul automat nu mai cobora turația niciodată.
+- Fila „Răcire” arată în câte minute urmează coborârea, turația medie a ventilatoarelor și consumul serverului.
+
 ## 1.60.0 — ventilatoarele după temperatura plăcii video
 - Hardware (iDRAC) → filă nouă, **Răcire**: panoul citește temperatura plăcii video și reglează singur „Fan Speed Offset” din iDRAC. Sub 60 °C fără turație suplimentară, de la 60 °C Low, de la 70 °C Medium, de la 78 °C High. Pragurile se pot schimba.
 - Urcă imediat și coboară doar după 5 minute de liniște. Dacă placa nu mai poate fi citită, ventilatoarele trec cel puțin pe Medium. La oprirea controlului revine treapta de dinainte.

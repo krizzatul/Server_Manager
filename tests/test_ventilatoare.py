@@ -183,6 +183,18 @@ def test_urca_imediat_si_coboara_dupa_liniste(sim, monkeypatch):
     assert len([c for c in sim.commands[n:] if " set " in c]) == 2        # scrie doar la schimbare
 
 
+@pytest.mark.parametrize("pas", [10, 10.05, 10.34, 10.7, 11.45, 14])
+def test_coboara_la_orice_ritm_al_citirilor(pas):
+    c, now, level, waits = fans.Control(), 0.0, 2, []
+    while level == 2 and now < 1000:
+        level = c.decide(now, 22, 2, [60, 70, 78])
+        if c.wait:
+            waits.append(c.wait[1])
+        now += pas
+    assert level == 0 and now <= 300 + 2 * pas
+    assert waits[0] == 300 and waits == sorted(waits, reverse=True)
+
+
 def test_un_varf_amana_coborarea(sim, monkeypatch):
     ck = _on(sim, monkeypatch, 72)
     ck.run(280, 40)

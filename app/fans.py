@@ -67,21 +67,32 @@ class Control:
 
     def __init__(self):
         self.hist: deque = deque()
+        self.since = None           # de când urmărim fără întrerupere temperatura la treapta de acum
+        self.wait = None            # (treapta următoare, secunde rămase), cât timp se pregătește coborârea
 
     def reset(self):
         self.hist.clear()
+        self.since = self.wait = None
 
     def decide(self, now: float, temp: float, level: int, thr: list) -> int:
+        if self.since is None:
+            self.since = now
         self.hist.append((now, temp))
-        while self.hist and self.hist[0][0] < now - QUIET - EVERY:
+        while self.hist[0][0] < now - QUIET:
             self.hist.popleft()
+        self.wait = None
         want = sum(temp >= x for x in thr)
         if want >= level:
             return want
-        if now - self.hist[0][0] < QUIET:
-            return level
-        peak = max(t for ts, t in self.hist if ts >= now - QUIET)
-        return min(level, sum(peak + MARGIN >= x for x in thr))
+        need = lambda t: min(level, sum(t + MARGIN >= x for x in thr))
+        if now - self.since >= QUIET:
+            down = need(max(t for _, t in self.hist))
+            if down < level:
+                return down
+        if need(temp) < level:      # liniștea se numără de la ultima citire care încă cerea treapta de acum
+            hot = max((ts for ts, t in self.hist if need(t) >= level), default=self.since)
+            self.wait = (need(temp), max(0, QUIET - (now - max(hot, self.since))))
+        return level
 
 
 _control = Control()
@@ -257,7 +268,12 @@ def disable(user: str) -> dict:
 def status() -> dict:
     c = cfg()
     v = _state["value"]
-    return {"enabled": c["enabled"], "restoring": c["restore"], "thresholds": c["thresholds"], "limits": LIMITS,
+    s = idrac.status()["summary"] or {}
+    rpm = [f["rpm"] for f in s.get("fans", []) if f.get("rpm")]
+    w = _control.wait if c["enabled"] and not _state["error"] else None
+    return {"next": {"level": idracssh.VALUES[LEVELS[w[0]]], "seconds": round(w[1])} if w else None,
+            "rpm": round(sum(rpm) / len(rpm)) if rpm else None, "power": s.get("power"), "sensors_at": s.get("time"),
+            "enabled": c["enabled"], "restoring": c["restore"], "thresholds": c["thresholds"], "limits": LIMITS,
             "original": idracssh.VALUES.get(c["original"]), "level": idracssh.VALUES.get(v), "temp": _state["temp"],
             "error": _state["error"], "error_since": _state["error_since"], "note": _state["note"],
             "quiet_minutes": QUIET // 60, "log": list(_log), "idrac": idrac.cfg()["enabled"]}
