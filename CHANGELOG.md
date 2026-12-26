@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.60.0 — ventilatoarele după temperatura plăcii video
+- Hardware (iDRAC) → filă nouă, **Răcire**: panoul citește temperatura plăcii video și reglează singur „Fan Speed Offset” din iDRAC. Sub 60 °C fără turație suplimentară, de la 60 °C Low, de la 70 °C Medium, de la 78 °C High. Pragurile se pot schimba.
+- Urcă imediat și coboară doar după 5 minute de liniște. Dacă placa nu mai poate fi citită, ventilatoarele trec cel puțin pe Medium. La oprirea controlului revine treapta de dinainte.
+- E oprit până îl pornești tu. Contul iDRAC folosit de panou are nevoie de rolul „Operator” sau „Administrator”; panoul trimite doar două comenzi fixe, iar cheia SSH a iDRAC-ului se confirmă la pornire.
+- Alertă nouă: „Ventilatoare: control automat”, dacă iDRAC refuză comenzile mai mult de 2 minute.
+
 ## 1.59.0 — comenzi Windows din panou
 - Aplicație nouă, Sistem → **Comenzi**: rulează direct din panou comenzi care doar citesc informații (powercfg, systeminfo, ipconfig, netstat, ping, tracert, nvidia-smi și altele), cu buton de copiere a rezultatului.
 - Lista e fixă: din browser nu se pot trimite comenzi scrise liber. Fiecare rulare apare în jurnalul de audit.

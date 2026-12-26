@@ -199,6 +199,13 @@ def summary(seconds: int = 180) -> list:
     return out
 
 
+def hottest() -> tuple:
+    """(temperatura celei mai calde plăci, momentul citirii), pentru reglarea ventilatoarelor."""
+    with _lock:
+        temps = [g["temperature.gpu"] for g in _state["gpus"] if g.get("temperature.gpu") is not None]
+        return (max(temps) if temps else None), _state["time"] or 0
+
+
 def minute_summary() -> dict:
     """Media ultimului minut, pentru istoricul lung (prima placă). Golește bufferul."""
     with _lock:

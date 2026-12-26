@@ -3,8 +3,8 @@
 const hpill = (h) => !h ? "" : h === "OK" ? '<span class="pill ok">OK</span>' : h === "Warning" ? '<span class="pill warn">Avertizare</span>'
   : h === "Critical" ? '<span class="pill bad">Critic</span>' : `<span class="pill muted">${esc(h)}</span>`;
 apps.idrac = {
-  title: "Hardware (iDRAC)", icon: "idrac", w: 1100, h: 740, tab: "stare", every: 60000,
-  tabs: [["stare", "Stare și senzori"], ["disc", "Discuri fizice"], ["sel", "Jurnal hardware"], ["conn", "Conexiune"]],
+  title: "Hardware (iDRAC)", icon: "idrac", w: 1100, h: 740, tab: "stare", every: 10000,
+  tabs: [["stare", "Stare și senzori"], ["racire", "Răcire"], ["disc", "Discuri fizice"], ["sel", "Jurnal hardware"], ["conn", "Conexiune"]],
   init() {
     this.root.classList.add("split");
     this.root.innerHTML = `<div class="side"><div class="sh">iDRAC</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}
@@ -18,7 +18,11 @@ apps.idrac = {
     this.root.querySelectorAll(".side a").forEach((a) => a.classList.toggle("active", a.dataset.tab === k));
     this.refresh();
   },
-  tick() { return this.tab === "stare" ? this.refresh() : null; },
+  tick() {
+    if (this.tab === "racire") return this.fansLive();
+    if (this.tab === "stare" && Date.now() - (this.readAt || 0) >= 60000) return this.refresh();
+    return null;
+  },
   loading(t) { this.$("#body").innerHTML = `<div class="upd-prog"><div class="spin"></div><div><b>${t}</b><div class="muted">iDRAC răspunde în câteva secunde.</div></div></div>`; },
   fail(e) {
     const cert = /certificat/i.test(e.message);
@@ -32,10 +36,11 @@ apps.idrac = {
   async refresh(force = false) {
     if (!this.info) return;
     if (this.tab === "conn") return this.renderConn();
+    if (this.tab === "racire") return this.renderFans();
     if (!this.info.config.enabled) return this.renderConn();
     const t = this.tab;
     try {
-      if (t === "stare") { if (!this.sum || force) this.loading("Citesc senzorii…"); this.sum = await api(`/api/idrac/summary?refresh=${force ? 1 : 0}`); if (this.tab === t) this.renderState(); }
+      if (t === "stare") { if (!this.sum || force) this.loading("Citesc senzorii…"); this.sum = await api(`/api/idrac/summary?refresh=${force ? 1 : 0}`); this.readAt = Date.now(); if (this.tab === t) this.renderState(); }
       if (t === "disc") { this.loading("Citesc discurile fizice…"); const d = await api(`/api/idrac/storage?refresh=${force ? 1 : 0}`); if (this.tab === t) this.renderDisks(d); }
       if (t === "sel") { this.loading("Citesc jurnalul hardware…"); const d = await api(`/api/idrac/sel?refresh=${force ? 1 : 0}`); if (this.tab === t) this.renderSel(d); }
     } catch (e) { if (this.tab === t) this.fail(e); }
@@ -70,6 +75,65 @@ apps.idrac = {
     this.$("#body").innerHTML = list.length ? `<div class="table-wrap fill"><table><thead><tr><th style="width:150px">Ora</th><th style="width:110px">Gravitate</th><th>Mesaj</th></tr></thead><tbody>${list.slice(0, 300).map((e) =>
       `<tr><td class="mono">${esc((e.time || "").replace("T", " ").slice(0, 19))}</td><td>${sev(e.severity)}</td><td>${esc(e.message || "")}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">Jurnalul hardware e gol.</div>`;
   },
+  // ------------------------------------------------------- Răcire: ventilatoarele după temperatura plăcii video
+  async renderFans() {
+    let d; try { d = await api("/api/fans"); } catch (e) { if (this.tab === "racire") this.$("#body").innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
+    if (this.tab !== "racire") return;
+    const [l, m, h] = d.thresholds;
+    const inp = (id, v, i) => `<input id="${id}" type="number" min="${d.limits[i][0]}" max="${d.limits[i][1]}" value="${v}" style="width:80px"> °C <span class="muted">(între ${d.limits[i][0]} și ${d.limits[i][1]})</span>`;
+    this.$("#body").innerHTML = `<div class="box"><h2>Ventilatoarele după temperatura plăcii video</h2>
+        <p class="muted" style="margin-top:0">Placa video nu are ventilator propriu, iar iDRAC nu îi vede temperatura. Când controlul e pornit, panoul o citește la câteva secunde și mărește turația din iDRAC (Fan Speed Offset) doar cât e nevoie. Urcă imediat și coboară după ${d.quiet_minutes} minute de liniște.</p>
+        <div id="fan_live"></div>
+        <div class="toolbar" style="margin:12px 0 0">${d.enabled ? '<button class="danger" id="fan_off">Oprește controlul automat</button>' : `<button class="primary" id="fan_on" ${d.idrac ? "" : "disabled"}>Pornește controlul automat…</button>`}</div>
+        ${d.idrac ? "" : '<p class="hint">Conectează întâi panoul la iDRAC, în fila „Conexiune”.</p>'}</div>
+      <div class="box" style="margin-top:12px"><h2>Praguri</h2>
+        <div class="form-row"><label>Low, de la</label><span>${inp("fan_l", l, 0)}</span></div>
+        <div class="form-row"><label>Medium, de la</label><span>${inp("fan_m", m, 1)}</span></div>
+        <div class="form-row"><label>High, de la</label><span>${inp("fan_h", h, 2)}</span></div>
+        <div class="form-row"><span></span><div class="hint">Sub primul prag, turația suplimentară e oprită și rămâne cea calculată de iDRAC. Tesla T4 lucrează normal până la 85 °C.</div></div>
+        ${d.enabled ? '<div class="toolbar" style="margin:8px 0 0"><button id="fan_thr">Salvează pragurile</button></div>' : ""}</div>
+      <div class="box" style="margin-top:12px"><h2>Ultimele schimbări</h2><div id="fan_log"></div></div>
+      <div class="notice info" style="margin-top:12px">Dacă panoul nu mai poate citi placa, ventilatoarele trec cel puțin pe Medium. Dacă panoul e oprit de tot, rămâne ultima treaptă: înainte de o oprire lungă a panoului, oprește controlul de aici, iar treapta ta inițială e pusă la loc.</div>`;
+    const thr = () => ["#fan_l", "#fan_m", "#fan_h"].map((x) => +this.$(x).value);
+    this.$("#fan_on")?.addEventListener("click", (e) => this.fansEnable(e.target, thr()));
+    this.$("#fan_off")?.addEventListener("click", async () => {
+      const code = await askCode(`Oprești controlul automat. Ventilatoarele revin la treapta de dinainte${d.original ? ` (${esc(d.original)})` : ""}.`);
+      if (!code) return;
+      try { await act(() => post("/api/fans/disable", { code }), "Control oprit."); } catch {}
+      this.renderFans();
+    });
+    this.$("#fan_thr")?.addEventListener("click", async () => {
+      const code = await askCode("Schimbi pragurile de temperatură.");
+      if (!code) return;
+      try { await act(() => post("/api/fans/thresholds", { thresholds: thr(), code }), "Praguri salvate."); this.renderFans(); } catch {}
+    });
+    this.fansShow(d);
+  },
+  async fansEnable(btn, thresholds) {
+    const label = btn.textContent;
+    btn.disabled = true; btn.textContent = "Vorbesc cu iDRAC…";
+    try {
+      const k = await act(() => post("/api/fans/check", {}));
+      const fp = `<span class="mono" style="font-size:11px;word-break:break-all">${esc(k.fingerprint.match(/.{2}/g).join(":"))}</span>`;
+      const code = await askCode(`${k.changed ? "<b>Cheia SSH a iDRAC-ului s-a schimbat</b> față de cea confirmată. Continuă doar dacă știi de ce (iDRAC resetat sau actualizat).<br><br>" : ""}Panoul va regla ventilatoarele prin SSH-ul iDRAC-ului, cu contul din fila „Conexiune”. Cheia SSH pe care o va accepta de acum înainte:<br><br>${fp}`);
+      if (code) await act(() => post("/api/fans/enable", { fingerprint: k.fingerprint, thresholds, code }), "Control automat pornit.");
+      if (code) return this.renderFans();
+    } catch {}
+    btn.disabled = false; btn.textContent = label;
+  },
+  async fansLive() {
+    try { const d = await api("/api/fans"); if (this.tab === "racire" && this.$("#fan_live")) this.fansShow(d); } catch {}
+  },
+  fansShow(d) {
+    const st = d.enabled ? (d.error ? '<span class="pill bad">nu poate regla</span>' : '<span class="pill ok">pornit</span>') : d.restoring ? '<span class="pill warn">se oprește</span>' : '<span class="pill muted">oprit</span>';
+    this.$("#fan_live").innerHTML = `<div class="cards">
+        <div class="card"><div class="label">Control automat</div><div class="value">${st}</div><div class="sub">${d.enabled && d.original ? "la oprire revine la " + esc(d.original) : ""}</div></div>
+        <div class="card"><div class="label">Placa video</div><div class="value">${d.temp == null ? "—" : Math.round(d.temp) + " °C"}</div><div class="sub">${d.temp == null ? "temperatură necunoscută" : "acum"}</div></div>
+        <div class="card"><div class="label">Turație suplimentară</div><div class="value">${esc(d.level || "—")}</div><div class="sub">${d.level ? "citită din iDRAC" : "se citește după pornire"}</div></div></div>
+      ${d.error ? `<div class="notice" style="margin-top:10px">${esc(d.error)}</div>` : ""}${d.enabled && d.note ? `<div class="notice warn" style="margin-top:10px">${esc(d.note)}</div>` : ""}`;
+    this.$("#fan_log").innerHTML = d.log.length ? `<table class="tbl"><thead><tr><th>Ora</th><th>Treapta</th><th class="num">Placa video</th><th>De ce</th></tr></thead><tbody>${d.log.map((x) =>
+      `<tr><td class="mono">${new Date(x.time * 1000).toLocaleString("ro-RO")}</td><td>${esc(x.from)} → <b>${esc(x.to)}</b></td><td class="num">${x.temp == null ? "—" : Math.round(x.temp) + " °C"}</td><td>${esc(x.why)}</td></tr>`).join("")}</tbody></table>` : '<p class="muted">Nicio schimbare de la pornirea panoului.</p>';
+  },
   renderConn() {
     const c = this.info.config;
     this.$("#body").innerHTML = `<div class="box"><h2>Conectare la iDRAC</h2>
@@ -77,7 +141,7 @@ apps.idrac = {
       <div class="form-row"><label>Adresă iDRAC</label><input id="i_host" placeholder="ex: 192.168.50.120" value="${esc(c.host)}"></div>
       <div class="form-row"><label>Utilizator</label><input id="i_user" placeholder="ex: root" value="${esc(c.user)}" autocomplete="off"></div>
       <div class="form-row"><label>Parolă</label><input id="i_pass" type="password" autocomplete="new-password" placeholder="${c.has_password ? "•••••• (salvată — scrie alta doar ca s-o schimbi)" : ""}"></div>
-      <div class="form-row"><span></span><div class="hint">Recomandat: creează în iDRAC un utilizator separat cu rolul „Read Only”, doar pentru panou. Parola se păstrează doar pe server.</div></div>
+      <div class="form-row"><span></span><div class="hint">Recomandat: creează în iDRAC un utilizator separat, doar pentru panou. Pentru citire ajunge rolul „Read Only”; pentru controlul ventilatoarelor (fila „Răcire”) are nevoie de rolul „Operator” sau „Administrator”. Parola se păstrează doar pe server.</div></div>
       ${!c.fingerprint ? `<div class="form-row"><label>Amprentă SHA-256 (opțional)</label><input id="i_fp" class="mono" placeholder="copiată din iDRAC: iDRAC Settings → Network → SSL"></div>
       <div class="form-row"><span></span><div class="hint">Dacă o completezi, panoul trimite parola doar dacă certificatul iDRAC are exact această amprentă (protecție la prima conectare).</div></div>` : ""}
       ${c.fingerprint ? `<div class="form-row"><label>Certificat fixat</label><span class="mono" style="font-size:11px;word-break:break-all">${esc(c.fingerprint.match(/.{2}/g).join(":"))}</span></div>` : ""}

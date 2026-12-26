@@ -30,7 +30,8 @@ class IdracError(Exception):
 
 
 def cfg() -> dict:
-    c = {"enabled": False, "host": "", "user": "", "password": "", "fingerprint": "", "system": "", "chassis": "", "manager": ""}
+    c = {"enabled": False, "host": "", "user": "", "password": "", "fingerprint": "", "system": "", "chassis": "", "manager": "",
+         "ssh_key": ""}
     c.update(CONFIG.get("idrac", {}))
     return c
 
@@ -140,12 +141,15 @@ def save(d: dict, user: str) -> dict:
     if host and not _valid_host(host):
         raise IdracError("Adresă iDRAC invalidă.")
     c = cfg()
+    from . import fans
+    if fans.cfg()["enabled"] and (host != c["host"] or not d.get("enabled", True)):
+        raise IdracError("Controlul ventilatoarelor folosește această conexiune. Oprește-l întâi, în fila „Răcire”.")
     new = dict(c, enabled=bool(d.get("enabled", True)) and bool(host), host=host,
                user=str(d.get("user", c["user"])).strip()[:64])
     if d.get("password"):
         new["password"] = str(d["password"])[:128]
     if host != c["host"]:
-        new.update(fingerprint="", system="", chassis="", manager="")
+        new.update(fingerprint="", system="", chassis="", manager="", ssh_key="")
     if new["enabled"]:
         if not new["user"] or not new["password"]:
             raise IdracError("Completează utilizatorul și parola iDRAC.")

@@ -2,9 +2,9 @@
 from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
-from .. import idrac
+from .. import fans, idrac
 from ..auth import require_user
-from ..web import _body, _code_ok, _err
+from ..web import _body, _code_ok, _err, _need_code
 
 router = APIRouter()
 
@@ -58,3 +58,42 @@ async def api_idrac_cert(request: Request, s=Depends(require_user)):
         return await run_in_threadpool(idrac.accept_new_cert, s["user"])
     except idrac.IdracError as e:
         _err(e)
+
+
+# ----------------------------------------------------------------- ventilatoarele după temperatura plăcii video
+@router.get("/api/fans")
+def api_fans(s=Depends(require_user)):
+    return fans.status()
+
+
+async def _fans(request: Request, s, fn):
+    d = await _body(request)
+    _need_code(s, d, critical=True)
+    try:
+        return await run_in_threadpool(fn, d, s["user"])
+    except idrac.IdracError as e:
+        _err(e)
+
+
+@router.post("/api/fans/check")
+async def api_fans_check(request: Request, s=Depends(require_user)):
+    await _body(request)
+    try:
+        return await run_in_threadpool(fans.check)
+    except idrac.IdracError as e:
+        _err(e)
+
+
+@router.post("/api/fans/enable")
+async def api_fans_enable(request: Request, s=Depends(require_user)):
+    return await _fans(request, s, fans.enable)
+
+
+@router.post("/api/fans/thresholds")
+async def api_fans_thresholds(request: Request, s=Depends(require_user)):
+    return await _fans(request, s, fans.set_thresholds)
+
+
+@router.post("/api/fans/disable")
+async def api_fans_disable(request: Request, s=Depends(require_user)):
+    return await _fans(request, s, lambda d, user: fans.disable(user))

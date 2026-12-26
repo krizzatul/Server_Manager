@@ -50,6 +50,7 @@ EVENTS = {
     "rdp_login": ("Conectare Remote Desktop din internet", True, "Cineva s-a conectat prin Remote Desktop de pe o adresă din afara rețelei locale."),
     "power": ("Repornire / oprire din panou", True, "Cineva a repornit sau a oprit serverul din panou (sau a programat asta)."),
     "gpu_temp": ("Placa video: temperatură", True, "Placa video (ex. Tesla T4) a stat peste prag 2 minute sau își reduce viteza din cauza căldurii."),
+    "fan_control": ("Ventilatoare: control automat", True, "Panoul nu mai poate regla ventilatoarele din iDRAC după temperatura plăcii video."),
     "gpu_lost": ("Placa video nu mai răspunde", True, "nvidia-smi nu mai poate citi placa (driver căzut sau placa a dispărut de pe magistrală)."),
     "backup_fail": ("Backup eșuat sau ratat", True, "O copie de siguranță (dosare, baze de date sau setările panoului) a eșuat ori nu a rulat la ora ei."),
     "hub_down": ("eSurvey AI Hub oprit", True, "Hub-ul nu răspunde de peste 5 minute, deși panoul încearcă să-l repornească."),
@@ -361,6 +362,7 @@ def _check(st: dict):
     _check_rdp(st)
     _check_idrac(st)
     _check_gpu(st)
+    _check_fans(st)
     from . import alerts_services
     alerts_services.check(st)
 
@@ -377,6 +379,10 @@ def _check_gpu(st: dict):
     _cond(st, "gpu_lost", bool(stale), "gpu_lost", "Placa video nu mai răspunde", s.get("error") or "nvidia-smi nu mai citește placa.",
           "crit", resolved="Placa video răspunde din nou.")
     thr = cfg()["gpu_threshold"]
+    from . import fans
+    f = fans.status()
+    advice = (f"Ventilatoarele sunt reglate automat, acum pe {f['level']}." if f["enabled"] and f["level"] else
+              "Mărește turația ventilatoarelor din iDRAC (Hardware → Fans → Setup → Fan Speed Offset).")
     for g in s["gpus"]:
         i = int(g.get("index") or 0)
         t = g.get("temperature.gpu")
@@ -389,9 +395,20 @@ def _check_gpu(st: dict):
         thermal = any(r["key"] in ("sw_thermal", "hw_thermal", "hw_slowdown") for r in g.get("reasons", []))
         _cond(st, f"gpu_temp:{i}", hot or thermal, "gpu_temp",
               f"Placa video {g.get('name') or i}: {t:.0f} °C" + (" (își reduce viteza)" if thermal else ""),
-              f"Prag {thr} °C. Încărcare {g.get('utilization.gpu') or 0:.0f}%, consum {g.get('power.draw') or 0:.0f} W. "
-              "Mărește turația ventilatoarelor din iDRAC (Thermal → Fan Speed Offset).", "crit" if (t or 0) >= thr + 5 or thermal else "warn",
+              f"Prag {thr} °C. Încărcare {g.get('utilization.gpu') or 0:.0f}%, consum {g.get('power.draw') or 0:.0f} W. {advice}", "crit" if (t or 0) >= thr + 5 or thermal else "warn",
               resolved=f"Placa video a revenit la {t:.0f} °C." if t is not None else "Placa video s-a răcit.")
+
+
+def _check_fans(st: dict):
+    from . import fans
+    s = fans.status()
+    if not s["enabled"] and not s["restoring"]:
+        st["active"].pop("fan_control", None)
+        return
+    bad = bool(s["error"]) and time.time() - s["error_since"] >= 120
+    _cond(st, "fan_control", bad, "fan_control", "Ventilatoarele nu mai pot fi reglate automat",
+          f"{s['error']} Ultima treaptă cunoscută: {s['level'] or 'necunoscută'}. Până se rezolvă, pune de mână Medium din iDRAC "
+          "(Hardware → Fans → Setup → Fan Speed Offset).", "crit", resolved="Panoul reglează din nou ventilatoarele.")
 
 
 def _check_ports(st: dict):
