@@ -4,7 +4,7 @@ const hpill = (h) => !h ? "" : h === "OK" ? '<span class="pill ok">OK</span>' : 
   : h === "Critical" ? '<span class="pill bad">Critic</span>' : `<span class="pill muted">${esc(h)}</span>`;
 apps.idrac = {
   title: "Hardware (iDRAC)", icon: "idrac", w: 1100, h: 740, tab: "stare", every: 10000,
-  tabs: [["stare", "Stare și senzori"], ["racire", "Răcire"], ["disc", "Discuri fizice"], ["sel", "Jurnal hardware"], ["conn", "Conexiune"]],
+  tabs: [["stare", "Stare și senzori"], ["racire", "Răcire"], ["setari", "Alimentare și termic"], ["disc", "Discuri fizice"], ["sel", "Jurnal hardware"], ["conn", "Conexiune"]],
   init() {
     this.root.classList.add("split");
     this.root.innerHTML = `<div class="side"><div class="sh">iDRAC</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}
@@ -37,6 +37,7 @@ apps.idrac = {
     if (!this.info) return;
     if (this.tab === "conn") return this.renderConn();
     if (this.tab === "racire") return this.renderFans();
+    if (this.tab === "setari") return this.loadSettings(force);
     if (!this.info.config.enabled) return this.renderConn();
     const t = this.tab;
     try {
@@ -135,6 +136,71 @@ apps.idrac = {
     this.$("#fan_log").innerHTML = d.log.length ? `<table class="tbl"><thead><tr><th>Ora</th><th>Treapta</th><th class="num">Placa video</th><th>De ce</th></tr></thead><tbody>${d.log.map((x) =>
       `<tr><td class="mono">${new Date(x.time * 1000).toLocaleString("ro-RO")}</td><td>${esc(x.from)} → <b>${esc(x.to)}</b></td><td class="num">${x.temp == null ? "—" : Math.round(x.temp) + " °C"}</td><td>${esc(x.why)}</td></tr>`).join("")}</tbody></table>` : '<p class="muted">Nicio schimbare de la pornirea panoului.</p>';
   },
+  // ------------------------------------------------------- Alimentare și termic: setările din iDRAC
+  async loadSettings(force = false) {
+    this.loading("Citesc setările din iDRAC…");
+    let d, sum = null;
+    try { d = await api(`/api/idrac/settings?refresh=${force ? 1 : 0}`); if (!d.need_key) sum = await api(`/api/idrac/summary?refresh=${force ? 1 : 0}`).catch(() => null); }
+    catch (e) { if (this.tab === "setari") this.fail(e); return; }
+    if (this.tab === "setari") this.renderSettings(d, sum);
+  },
+  renderSettings(d, sum) {
+    if (d.need_key) {
+      this.$("#body").innerHTML = `<div class="box"><h2>Alimentare și termic</h2><p class="muted" style="margin-top:0">Panoul citește și schimbă aceste setări prin SSH-ul iDRAC-ului. Prima dată confirmi cheia lui.</p><div class="toolbar" style="margin:0"><button class="primary" id="set_key">Confirmă cheia SSH…</button></div></div>`;
+      this.$("#set_key").addEventListener("click", async (e) => {
+        e.target.disabled = true;
+        try {
+          const k = await act(() => post("/api/fans/check", {}));
+          const code = await askCode(`Cheia SSH a iDRAC-ului, pe care panoul o va accepta de acum înainte:<br><br><span class="mono" style="font-size:11px;word-break:break-all">${esc(k.fingerprint.match(/.{2}/g).join(":"))}</span>`);
+          if (code) { const r = await act(() => post("/api/idrac/ssh-key", { fingerprint: k.fingerprint, code }), "Cheie confirmată."); return this.renderSettings(r, sum); }
+        } catch {}
+        e.target.disabled = false;
+      });
+      return;
+    }
+    const L = d.limits, hints = {
+      redundancy: "Cu redundanță, o sursă trebuie să poată duce singură serverul, iar iDRAC avertizează când nu mai e așa.",
+      hotspare: "Cât consumul e mic, a doua sursă stă în repaus și intră singură dacă e nevoie.",
+      primary: "Sursa care duce sarcina când Hot Spare e pornit.",
+      pfc: "Fără efect vizibil la consumul zilnic; o poți lăsa oprită.",
+      cap: L.watts_min && L.watts_max ? `Peste limită, iDRAC încetinește procesoarele. Recomandat între ${L.watts_min} și ${L.watts_max} W.` : "iDRAC nu spune limitele recomandate, deci limitarea nu poate fi pornită de aici.",
+      profile: "Cum alege iDRAC între turație și consumul procesoarelor. După o schimbare, repornește serverul ca să se aplice.",
+      exhaust: "Cât de cald poate fi aerul la ieșire. O limită mai mică înseamnă ventilatoare mai rapide.",
+      offset: d.fans_auto ? "Reglată automat după placa video, din fila „Răcire”." : "Se adaugă peste turația calculată de iDRAC.",
+      minfan: L.fan_max ? `Ventilatoarele nu coboară sub ea. Între ${L.fan_min} și ${L.fan_max}%.` : "Ventilatoarele nu coboară sub ea.",
+    };
+    const row = (k) => {
+      const x = d.items[k], off = (k === "offset" && d.fans_auto) || (x.value == null && !x.raw);
+      let ctl;
+      if (off) ctl = k === "offset" && d.fans_auto ? '<span class="pill ok">automat</span>' : '<span class="muted">nu e disponibilă</span>';
+      else if (k === "minfan") ctl = `<select data-k="minfan"><option value="255" ${x.value === 255 ? "selected" : ""}>Implicită</option><option value="c" ${x.value !== 255 ? "selected" : ""}>Aleasă de mine</option></select> <input type="number" data-n="minfan" min="${L.fan_min ?? 0}" max="${L.fan_max ?? 100}" value="${x.value !== 255 && x.value != null ? x.value : L.fan_min ?? ""}" style="width:76px" ${x.value === 255 ? "hidden" : ""}>`;
+      else if (k === "cap") ctl = `<select data-k="cap"><option value="0" ${x.value !== 1 ? "selected" : ""}>Oprită</option><option value="c" ${x.value === 1 ? "selected" : ""} ${L.watts_max ? "" : "disabled"}>Pornită, la</option></select> <input type="number" data-n="cap" min="${L.watts_min ?? 0}" max="${L.watts_max ?? 0}" value="${x.value === 1 && L.watts ? L.watts : L.watts_max ?? ""}" style="width:76px" ${x.value === 1 ? "" : "hidden"}>`;
+      else ctl = `<select data-k="${k}">${x.value == null ? `<option value="" selected>${esc(x.raw)}</option>` : ""}${x.values.map(([v, t]) => `<option value="${v}" ${v === x.value ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+      return `<div class="form-row"><label>${esc(x.label)}</label><div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${ctl} <button class="primary small" data-apply="${k}" hidden>Aplică</button></div><div class="hint" style="margin:4px 0 0">${esc(hints[k])}</div></div></div>`;
+    };
+    const psus = (sum?.psus || []).map((p) => `<tr><td>${esc(p.name)}</td><td class="num">${p.output_w != null ? p.output_w + " W" : "—"}</td><td class="num">${p.watts ? p.watts + " W" : ""}</td><td class="num">${p.input_v != null ? p.input_v + " V" : ""}</td><td>${hpill(p.health)}</td></tr>`).join("");
+    this.$("#body").innerHTML = `<div class="box"><h2>Alimentare</h2>${["redundancy", "hotspare", "primary", "pfc", "cap"].map(row).join("")}
+        ${psus ? `<table class="tbl" style="margin-top:10px"><thead><tr><th>Sursă</th><th class="num">Ieșire acum</th><th class="num">Capacitate</th><th class="num">Intrare</th><th>Stare</th></tr></thead><tbody>${psus}</tbody></table>` : ""}</div>
+      <div class="box" style="margin-top:12px"><h2>Termic</h2>${["profile", "exhaust", "offset", "minfan"].map(row).join("")}</div>
+      <p class="muted" style="font-size:12px;margin-top:10px">Citite din iDRAC la ${new Date(d.time * 1000).toLocaleTimeString("ro-RO")}. „Citește din nou” le reîmprospătează.</p>`;
+    const val = (k) => { const v = this.$(`[data-k="${k}"]`).value; return v === "c" ? parseInt(this.$(`[data-n="${k}"]`).value, 10) : parseInt(v, 10); };
+    const cur = (k) => k === "cap" ? (d.items.cap.value === 1 ? L.watts : 0) : d.items[k].value;
+    this.$("#body").querySelectorAll("[data-k],[data-n]").forEach((el) => el.addEventListener("input", () => {
+      const k = el.dataset.k || el.dataset.n, n = this.$(`[data-n="${k}"]`);
+      if (n) n.hidden = this.$(`[data-k="${k}"]`).value !== "c";
+      const v = val(k);
+      this.$(`[data-apply="${k}"]`).hidden = Number.isNaN(v) || v === cur(k);
+    }));
+    this.$("#body").querySelectorAll("[data-apply]").forEach((b) => b.addEventListener("click", async () => {
+      const k = b.dataset.apply, v = val(k), sel = this.$(`[data-k="${k}"]`);
+      const what = sel.value === "c" ? `${v}${k === "cap" ? " W" : "%"}` : sel.selectedOptions[0].textContent;
+      const code = await askCode(`${esc(d.items[k].label)}: <b>${esc(what)}</b>.<br><br>${esc(hints[k])}`);
+      if (!code) return;
+      b.disabled = true; b.textContent = "Scriu în iDRAC…";
+      try { await act(() => post("/api/idrac/settings", { key: k, value: v, code }), "iDRAC a confirmat setarea."); if (this.tab === "setari") this.loadSettings(); }
+      catch { if (this.tab === "setari") this.loadSettings(true); }
+    }));
+  },
   renderConn() {
     const c = this.info.config;
     this.$("#body").innerHTML = `<div class="box"><h2>Conectare la iDRAC</h2>
@@ -142,7 +208,7 @@ apps.idrac = {
       <div class="form-row"><label>Adresă iDRAC</label><input id="i_host" placeholder="ex: 192.168.50.120" value="${esc(c.host)}"></div>
       <div class="form-row"><label>Utilizator</label><input id="i_user" placeholder="ex: root" value="${esc(c.user)}" autocomplete="off"></div>
       <div class="form-row"><label>Parolă</label><input id="i_pass" type="password" autocomplete="new-password" placeholder="${c.has_password ? "•••••• (salvată — scrie alta doar ca s-o schimbi)" : ""}"></div>
-      <div class="form-row"><span></span><div class="hint">Recomandat: creează în iDRAC un utilizator separat, doar pentru panou. Pentru citire ajunge rolul „Read Only”; pentru controlul ventilatoarelor (fila „Răcire”) are nevoie de rolul „Operator” sau „Administrator”. Parola se păstrează doar pe server.</div></div>
+      <div class="form-row"><span></span><div class="hint">Recomandat: creează în iDRAC un utilizator separat, doar pentru panou. Pentru citire ajunge rolul „Read Only”; pentru ventilatoare și pentru setările de alimentare are nevoie de rolul „Operator” sau „Administrator”. Parola se păstrează doar pe server.</div></div>
       ${!c.fingerprint ? `<div class="form-row"><label>Amprentă SHA-256 (opțional)</label><input id="i_fp" class="mono" placeholder="copiată din iDRAC: iDRAC Settings → Network → SSL"></div>
       <div class="form-row"><span></span><div class="hint">Dacă o completezi, panoul trimite parola doar dacă certificatul iDRAC are exact această amprentă (protecție la prima conectare).</div></div>` : ""}
       ${c.fingerprint ? `<div class="form-row"><label>Certificat fixat</label><span class="mono" style="font-size:11px;word-break:break-all">${esc(c.fingerprint.match(/.{2}/g).join(":"))}</span></div>` : ""}

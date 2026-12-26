@@ -1,13 +1,14 @@
-"""Turația suplimentară a ventilatoarelor („Fan Speed Offset”), citită și schimbată cu racadm, prin SSH la iDRAC.
+"""Setările de răcire și de alimentare din iDRAC, citite și schimbate cu racadm, prin SSH.
 
-iDRAC 8 nu oferă setările termice prin Redfish (doar prin importul unui profil întreg de configurare), dar are comanda
-racadm în propriul SSH. De aici pleacă doar două comenzi fixe: citirea și schimbarea acestei singure setări, cu o
-valoare dintr-o listă fixă. Cheia SSH a iDRAC-ului se fixează la activare; parola nu pleacă spre altă cheie.
+iDRAC 8 nu le oferă prin Redfish (doar prin importul unui profil întreg de configurare), dar are comanda racadm în
+propriul SSH. De aici pleacă doar „racadm get” și „racadm set” pentru obiectele din listele de mai jos, cu un număr întreg
+ca valoare. Cheia SSH a iDRAC-ului se confirmă o dată; parola nu pleacă spre altă cheie.
 """
 import hashlib
 import logging
 import re
 import socket
+import threading
 import time
 
 from . import idrac
@@ -15,8 +16,14 @@ from . import idrac
 OBJ = "system.thermalsettings.FanSpeedOffset"
 VALUES = {255: "Oprit", 0: "Low", 2: "Medium", 1: "High", 3: "Max"}
 _NAMES = {"off": 255, "none": 255, "low": 0, "medium": 2, "high": 1, "max": 3}
+GROUPS = ("system.thermalsettings", "system.power")            # doar citire, toată grupa odată
+OBJECTS = (OBJ, "system.thermalsettings.ThermalProfile", "system.thermalsettings.AirExhaustTemp",
+           "system.thermalsettings.MinimumFanSpeed", "system.power.RedundancyPolicy", "system.power.Hotspare.Enable",
+           "system.power.Hotspare.PrimaryPSU", "system.power.PFCEnable", "system.power.PFC.Enable",
+           "system.power.Cap.Enable", "system.power.Cap.Watts", "system.power.Cap.MinThreshold", "system.power.Cap.MaxThreshold")
 PORT = 22
 TIMEOUT = 25
+_lock = threading.RLock()       # iDRAC are puține sesiuni: o singură discuție odată
 
 logging.getLogger("paramiko").setLevel(logging.CRITICAL)   # erorile ajung oricum în panou, cu text clar
 
@@ -118,43 +125,74 @@ def _parse(out: str) -> int:
 def _error(out: str) -> idrac.IdracError:
     line = next((x.strip() for x in out.splitlines() if "ERROR" in x.upper() or "RAC" in x), "") or out.strip()[:200]
     if re.search(r"privilege|permission|denied|not authorized", out, re.I):
-        return LoginRefused("Contul iDRAC folosit de panou nu are dreptul să schimbe ventilatoarele. Dă-i în iDRAC rolul „Operator” "
+        return LoginRefused("Contul iDRAC folosit de panou nu are dreptul să schimbe această setare. Dă-i în iDRAC rolul „Operator” "
                             f"sau „Administrator”. (iDRAC: {line[:160]})")
     return idrac.IdracError(f"iDRAC nu a acceptat comanda: {line[:200] or 'nu a răspuns nimic'}")
 
 
-def _talk(c: dict, value: int | None) -> int:
-    import paramiko
-    got = lambda s: re.search(r"FanSpeedOffset\s*=\s*\S+[^\r\n]*[\r\n]|ERROR", s)
-    ok = lambda s: re.search(r"modified successfully|ERROR", s, re.I)
-    t = _login(c)
-    try:
-        if value is not None:
-            out = _exec(t, f"racadm set {OBJ} {value}", ok)
-            if not re.search(r"success", out, re.I) or re.search(r"\bERROR\b", out):
-                raise _error(out)
+class Session:
+    """O conexiune la racadm. Dacă iDRAC o închide după prima comandă, următoarea merge pe una nouă."""
+
+    def __init__(self, c: dict | None = None):
+        self.c, self.t, self.used = c or idrac.cfg(), None, False
+
+    def __enter__(self):
+        _lock.acquire()
         try:
-            out = _exec(t, f"racadm get {OBJ}", got)
-        except (paramiko.SSHException, OSError, EOFError):
-            t.close()                      # iDRAC a închis conexiunea după prima comandă: citim pe una nouă
-            t = _login(c)
-            out = _exec(t, f"racadm get {OBJ}", got)
-        return _parse(out)
-    except (paramiko.SSHException, OSError, EOFError) as e:
-        raise idrac.IdracError(f"Conexiunea SSH cu iDRAC s-a întrerupt: {e or type(e).__name__}")
-    finally:
-        t.close()
+            self.t = _login(self.c)
+        except BaseException:
+            _lock.release()
+            raise
+        return self
+
+    def __exit__(self, *a):
+        try:
+            self.t.close()
+        finally:
+            _lock.release()
+
+    def _run(self, cmd: str, done) -> str:
+        import paramiko
+        broken = (paramiko.SSHException, OSError, EOFError)
+        try:
+            try:
+                return _exec(self.t, cmd, done)
+            except broken:
+                if not self.used:
+                    raise
+                self.t.close()
+                self.t = _login(self.c)
+                return _exec(self.t, cmd, done)
+        except broken as e:
+            raise idrac.IdracError(f"Conexiunea SSH cu iDRAC s-a întrerupt: {e or type(e).__name__}")
+        finally:
+            self.used = True
+
+    def get(self, name: str) -> str:
+        if name not in OBJECTS and name not in GROUPS:
+            raise idrac.IdracError("Setare iDRAC necunoscută.")
+        return self._run(f"racadm get {name}", lambda s: re.search(r"^[#!\w][^\[\r\n]*=[^\r\n]*[\r\n]|ERROR", s, re.M))
+
+    def set(self, name: str, value: int):
+        if name not in OBJECTS or type(value) is not int or not 0 <= value <= 5000:
+            raise idrac.IdracError("Setare iDRAC invalidă.")
+        out = self._run(f"racadm set {name} {value}", lambda s: re.search(r"modified successfully|ERROR", s, re.I))
+        if not re.search(r"success", out, re.I) or re.search(r"\bERROR\b", out):
+            raise _error(out)
 
 
 def read(c: dict | None = None) -> int:
-    return _talk(c or idrac.cfg(), None)
+    with Session(c) as s:
+        return _parse(s.get(OBJ))
 
 
 def write(value: int, c: dict | None = None) -> int:
     """Schimbă setarea și o citește înapoi; întoarce valoarea confirmată de iDRAC."""
     if type(value) is not int or value not in VALUES:
         raise idrac.IdracError("Treaptă de ventilatoare invalidă.")
-    now = _talk(c or idrac.cfg(), value)
+    with Session(c) as s:
+        s.set(OBJ, value)
+        now = _parse(s.get(OBJ))
     if now != value:
         raise idrac.IdracError(f"iDRAC a primit treapta {VALUES[value]}, dar arată în continuare {VALUES[now]}.")
     return now

@@ -99,6 +99,7 @@ După modificare: `Restart-ScheduledTask`, adică `Stop-ScheduledTask ServerMana
 - **Utilizator nou / telefon nou pentru 2FA:** din Setări → Utilizatori. **Parolă uitată sau telefon pierdut:** `.venv\Scripts\python.exe configurare.py` direct pe server (din dosarul panoului, ca Administrator).
 - **Pornire manuală, pentru test:** `.venv\Scripts\python.exe -m app.main`
 - **Ventilatoare după placa video:** Hardware (iDRAC) → Răcire. Panoul schimbă doar „Fan Speed Offset”, cu `racadm` prin SSH-ul iDRAC-ului (portul 22, doar de pe server). Contul iDRAC are nevoie de rolul „Operator” sau „Administrator”. Înainte de dezinstalare sau de o oprire lungă, oprește controlul din aceeași filă, ca să revină treapta de dinainte.
+- **Setările iDRAC din panou:** Hardware (iDRAC) → Alimentare și termic, prin aceeași conexiune SSH. Lista fixă de setări e în `app/idracset.py`, iar obiectele racadm permise în `app/idracssh.py`.
 - **Dezinstalare:** `powershell -ExecutionPolicy Bypass -File .\dezinstalare.ps1`
 
 ## Structură

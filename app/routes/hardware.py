@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
-from .. import fans, idrac
+from .. import fans, idrac, idracset
 from ..auth import require_user
 from ..web import _body, _code_ok, _err, _need_code
 
@@ -66,7 +66,7 @@ def api_fans(s=Depends(require_user)):
     return fans.status()
 
 
-async def _fans(request: Request, s, fn):
+async def _change(request: Request, s, fn):
     d = await _body(request)
     _need_code(s, d, critical=True)
     try:
@@ -86,14 +86,33 @@ async def api_fans_check(request: Request, s=Depends(require_user)):
 
 @router.post("/api/fans/enable")
 async def api_fans_enable(request: Request, s=Depends(require_user)):
-    return await _fans(request, s, fans.enable)
+    return await _change(request, s, fans.enable)
 
 
 @router.post("/api/fans/thresholds")
 async def api_fans_thresholds(request: Request, s=Depends(require_user)):
-    return await _fans(request, s, fans.set_thresholds)
+    return await _change(request, s, fans.set_thresholds)
 
 
 @router.post("/api/fans/disable")
 async def api_fans_disable(request: Request, s=Depends(require_user)):
-    return await _fans(request, s, lambda d, user: fans.disable(user))
+    return await _change(request, s, lambda d, user: fans.disable(user))
+
+
+# ----------------------------------------------------------------- setările de alimentare și de răcire din iDRAC
+@router.get("/api/idrac/settings")
+def api_idrac_settings(refresh: int = 0, s=Depends(require_user)):
+    try:
+        return idracset.get(bool(refresh))
+    except idrac.IdracError as e:
+        _err(e)
+
+
+@router.post("/api/idrac/settings")
+async def api_idrac_settings_change(request: Request, s=Depends(require_user)):
+    return await _change(request, s, idracset.change)
+
+
+@router.post("/api/idrac/ssh-key")
+async def api_idrac_ssh_key(request: Request, s=Depends(require_user)):
+    return await _change(request, s, idracset.trust)

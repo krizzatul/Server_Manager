@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.61.0 — setările de alimentare și termice din iDRAC, în panou
+- Hardware (iDRAC) → filă nouă, **Alimentare și termic**: politica de redundanță, Hot Spare, sursa principală, corecția factorului de putere, limita de consum, profilul termic, limita aerului evacuat, turația suplimentară și turația minimă.
+- Fiecare schimbare e citită înapoi din iDRAC: panoul spune „reușit” doar dacă iDRAC arată valoarea nouă. Schimbările apar în jurnal.
+- Protecții: setările surselor nu se schimbă dacă o sursă are probleme; limita de consum se acceptă doar în intervalul recomandat de iDRAC; turația suplimentară nu se poate schimba de mână cât e reglată automat.
+- Panoul trimite prin SSH doar citiri și scrieri pentru o listă fixă de setări, cu valori numerice.
+
 ## 1.60.1 — ventilatoarele coboară sigur după liniște
 - Reparat: la anumite intervale între citirile temperaturii, controlul automat nu mai cobora turația niciodată.
 - Fila „Răcire” arată în câte minute urmează coborârea, turația medie a ventilatoarelor și consumul serverului.
