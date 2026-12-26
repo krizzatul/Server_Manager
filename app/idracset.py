@@ -82,7 +82,23 @@ def _one(s: idracssh.Session, objs, group: dict | None = None):
     return None, None, err or "iDRAC nu oferă această setare."
 
 
-def _read(s: idracssh.Session) -> dict:
+def psu_load(out: str) -> dict:
+    """„PS1 Current 1   Ok   0.6Amps” → {"amps": {"1": 0.6}, ...}, plus starea redundanței surselor."""
+    red = re.search(r"PS Redundancy[ \t]+(\S[^\r\n]*)", out)
+    return {"amps": {m.group(1): float(m.group(2)) for m in re.finditer(r"^\s*PS(\d)\s+Current\s+\d+\s+.*?(\d+(?:\.\d+)?)\s*Amps", out, re.M)},
+            "redundancy": red.group(1).strip()[:60] if red else None}
+
+
+def _load(s: idracssh.Session) -> dict:
+    try:
+        return psu_load(s.sensors())
+    except idracssh.LoginRefused:
+        raise
+    except idrac.IdracError:        # doar informativ: setările rămân utilizabile și fără el
+        return {"amps": {}, "redundancy": None}
+
+
+def _read(s: idracssh.Session, load: bool = True) -> dict:
     groups = {}
     for g in idracssh.GROUPS:
         try:
@@ -100,12 +116,12 @@ def _read(s: idracssh.Session) -> dict:
         lim[name] = _num(_one(s, [obj], groups["system.power"])[1])
     th = groups["system.thermalsettings"]
     lim["fan_min"], lim["fan_max"] = _num(th.get("mfsminimumlimit")), _num(th.get("mfsmaximumlimit"))
-    return {"time": time.time(), "items": items, "limits": lim}
+    return {"time": time.time(), "items": items, "limits": lim, "load": _load(s) if load else {}}
 
 
 def _public(d: dict) -> dict:
     f = fans.cfg()
-    return {"need_key": False, "time": d["time"], "limits": d["limits"], "fans_auto": f["enabled"] or f["restore"],
+    return {"need_key": False, "time": d["time"], "limits": d["limits"], "load": d["load"], "fans_auto": f["enabled"] or f["restore"],
             "items": {k: {"label": SETTINGS[k]["label"], "raw": v["raw"], "value": v["value"], "error": v["error"],
                           "values": [[n, t] for n, t in (SETTINGS[k]["values"] or {}).items()]} for k, v in d["items"].items()}}
 
@@ -205,7 +221,7 @@ def change(d: dict, user: str) -> dict:
         if key == "offset" and (f["enabled"] or f["restore"]):
             raise idrac.IdracError("Turația suplimentară e reglată automat. Oprește întâi controlul din fila „Răcire”.")
         with idracssh.Session(c) as s:
-            before = _read(s)
+            before = _read(s, False)
             _check(key, value, before["limits"])
             try:
                 _cap(s, value) if key == "cap" else _put(s, SETTINGS[key]["obj"], key, value, SETTINGS[key]["label"])

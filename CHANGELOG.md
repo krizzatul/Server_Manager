@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.61.1 — cât duce fiecare sursă
+- Fila „Alimentare și termic” arată curentul și puterea aproximativă ale fiecărei surse, plus dacă una e în repaus (Hot Spare) și starea redundanței. iDRAC 8 nu le dădea pe calea folosită până acum, de aceea coloanele erau goale.
+
 ## 1.61.0 — setările de alimentare și termice din iDRAC, în panou
 - Hardware (iDRAC) → filă nouă, **Alimentare și termic**: politica de redundanță, Hot Spare, sursa principală, corecția factorului de putere, limita de consum, profilul termic, limita aerului evacuat, turația suplimentară și turația minimă.
 - Fiecare schimbare e citită înapoi din iDRAC: panoul spune „reușit” doar dacă iDRAC arată valoarea nouă. Schimbările apar în jurnal.

@@ -1,8 +1,8 @@
 """Setările de răcire și de alimentare din iDRAC, citite și schimbate cu racadm, prin SSH.
 
 iDRAC 8 nu le oferă prin Redfish (doar prin importul unui profil întreg de configurare), dar are comanda racadm în
-propriul SSH. De aici pleacă doar „racadm get” și „racadm set” pentru obiectele din listele de mai jos, cu un număr întreg
-ca valoare. Cheia SSH a iDRAC-ului se confirmă o dată; parola nu pleacă spre altă cheie.
+propriul SSH. De aici pleacă doar „racadm getsensorinfo”, plus „racadm get” și „racadm set” pentru obiectele din listele de
+mai jos, cu un număr întreg ca valoare. Cheia SSH a iDRAC-ului se confirmă o dată; parola nu pleacă spre altă cheie.
 """
 import hashlib
 import logging
@@ -172,6 +172,10 @@ class Session:
         if name not in OBJECTS and name not in GROUPS:
             raise idrac.IdracError("Setare iDRAC necunoscută.")
         return self._run(f"racadm get {name}", lambda s: re.search(r"^[#!\w][^\[\r\n]*=[^\r\n]*[\r\n]|ERROR", s, re.M))
+
+    def sensors(self) -> str:
+        """Toți senzorii; de aici aflăm curentul fiecărei surse, pe care iDRAC 8 nu îl dă prin Redfish."""
+        return self._run("racadm getsensorinfo", lambda s: re.search(r"\d\s*Amps|ERROR", s))
 
     def set(self, name: str, value: int):
         if name not in OBJECTS or type(value) is not int or not 0 <= value <= 5000:

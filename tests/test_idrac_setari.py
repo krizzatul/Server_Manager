@@ -8,6 +8,29 @@ from test_ventilatoare import Sim
 T, P = "system.thermalsettings.", "system.power."
 
 
+SENSORS = """Sensor Type : POWER\r
+<Sensor Name>                   <Status>                 <Type>\r
+PS1 Status                      Present                  AC\r
+PS2 Status                      Present                  AC\r
+\r
+Sensor Type : VOLTAGE\r
+PS1 Voltage 1                   Ok          224.00V             NA          NA\r
+\r
+Sensor Type : CURRENT\r
+<Sensor Name>                 <Status>  <Reading>  <lc>  <uc>  <lnc>  <unc>\r
+[Key = iDRAC.Embedded.1#PS1Current1]\r
+PS1 Current 1                 Ok      0.6Amps  NA   NA       0Amps [N]      0Amps [N]\r
+[Key = iDRAC.Embedded.1#PS2Current2]\r
+PS2 Current 2                 Ok      0.0Amps  NA   NA       0Amps [N]      0Amps [N]\r
+System Board Pwr Consumption  Ok      140Watts NA   638Watts 0Watts [N]      594Watts [Y]\r
+\r
+Sensor Type : REDUNDANCY\r
+<Sensor Name>                   <Status>                 <Type>\r
+System Board Fan Redundancy     Full Redundant           Fan\r
+System Board PS Redundancy      Full Redundant           PSU\r
+"""
+
+
 class Full(Sim):
     """racadm cu toate setările, afișate ca în ghidul Dell: nume în loc de numere, câmpuri doar de citit cu #."""
     SHOW = {
@@ -25,7 +48,7 @@ class Full(Sim):
                   P + "Cap.Enable": 0, P + "Cap.Watts": 181, P + "Cap.MinThreshold": 380, P + "Cap.MaxThreshold": 571,
                   T + "ThermalProfile": 2, T + "AirExhaustTemp": 255, T + "FanSpeedOffset": 2, T + "MinimumFanSpeed": 255,
                   T + "MFSMinimumLimit": 9, T + "MFSMaximumLimit": 100}
-        self.groups, self.ignore, self.refuse = True, set(), set()
+        self.groups, self.ignore, self.refuse, self.no_sensors = True, set(), set(), False
 
     def show(self, o):
         return self.SHOW.get(o, {}).get(self.v[o], str(self.v[o]))
@@ -34,6 +57,13 @@ class Full(Sim):
         import time
         time.sleep(0.05)
         p = cmd.split()
+        if cmd == "racadm getsensorinfo":
+            out = SENSORS
+            if self.no_sensors:
+                out = "ERROR: Unable to perform requested operation.\r\n"
+            ch.sendall(out.encode())
+            ch.send_exit_status(0)
+            return ch.close()
         names = {k.lower(): k for k in self.v}
         o = names.get(p[2].lower())
         if p[1] == "get" and p[2] in idracssh.GROUPS:
@@ -102,6 +132,14 @@ def test_citeste_setarile(full, groups):
     idracset.get()
     assert len(full.commands) == n                          # a doua oară vine din memorie
     assert not _sets(full)
+
+
+def test_curentul_surselor(full):
+    d = _trust()
+    assert d["load"]["amps"] == {"1": 0.6, "2": 0.0} and d["load"]["redundancy"].startswith("Full Redundant")
+    full.no_sensors = True                                  # fără senzori, setările rămân disponibile
+    d = idracset.get(True)
+    assert d["load"] == {"amps": {}, "redundancy": None} and d["items"]["redundancy"]["value"] == 0
 
 
 def test_schimba_si_confirma(full):
