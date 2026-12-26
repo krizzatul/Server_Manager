@@ -73,6 +73,9 @@ S["dosare"]='''<g filter="url(#metal)"><path d="M122 186Q122 170 138 170H190L212
 <g><rect x="166" y="136" width="196" height="150" rx="10" fill="#f6f6f7"/><rect x="190" y="162" width="146" height="10" rx="5" fill="#8d8d95"/><rect x="190" y="186" width="112" height="10" rx="5" fill="#a9a9b0"/><rect x="190" y="210" width="132" height="10" rx="5" fill="#a9a9b0"/></g>
 <path d="M98 250Q96 234 112 234H400Q416 234 414 250L398 372Q396 388 380 388H132Q116 388 114 372Z" fill="url(#ag)" filter="url(#metal)"/>
 <circle cx="372" cy="366" r="70" fill="#0b0b0c"/><circle cx="372" cy="366" r="66" fill="#ff2010" opacity=".5" filter="url(#soft)"/><circle cx="372" cy="366" r="57" fill="url(#red)"/><path d="M344 368L365 389L402 346" fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>'''
+S["comenzi"]=f'''<g filter="url(#metal)"><path d="M118 122H394Q414 122 414 142V370Q414 390 394 390H118Q98 390 98 370V142Q98 122 118 122ZM124 172V356Q124 364 132 364H380Q388 364 388 356V172Z" fill="url(#ag)" fill-rule="evenodd"/>
+<path d="M160 216L218 266L160 316" fill="none" stroke="url(#ag)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/></g>
+{led(132,147,8)}{led(158,147,8)}<rect x="240" y="304" width="96" height="24" rx="8" fill="#ff2010" opacity=".5" filter="url(#soft)"/><rect x="240" y="304" width="96" height="24" rx="8" fill="url(#red)"/>'''
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path=os.environ.get("CHROMIUM_EXECUTABLE") or None); pg=b.new_page(viewport={"width":512,"height":512},device_scale_factor=2)
     for n,g in S.items():

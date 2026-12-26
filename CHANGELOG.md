@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.59.0 — comenzi Windows din panou
+- Aplicație nouă, Sistem → **Comenzi**: rulează direct din panou comenzi care doar citesc informații (powercfg, systeminfo, ipconfig, netstat, ping, tracert, nvidia-smi și altele), cu buton de copiere a rezultatului.
+- Lista e fixă: din browser nu se pot trimite comenzi scrise liber. Fiecare rulare apare în jurnalul de audit.
+
 ## 1.58.3 — culorile paginii de autentificare
 - Pagina de autentificare e albastru-închis, cu butonul albastru, după modelul ales de IGM. Aceeași foaie de stil merge în toate cele patru aplicații.
 
