@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.62.0 — consumul serverului, în kWh și lei
+- Hardware (iDRAC) → filă nouă, **Consum**: puterea acum, azi, luna aceasta și estimarea pentru o lună; grafic al puterii pe 24 de ore, 7, 30 sau 90 de zile; consumul pe zile și pe luni, cu partea plăcii video separat.
+- Pui prețul pe kWh și panoul arată și costul în lei.
+- Coloana „În repaus” arată cât consumă serverul când nu lucrează, ca să compari înainte și după o schimbare.
+- Folosește măsurătorile adunate deja în ultimele 90 de zile. Totalurile pe zile se păstrează de acum fără limită și intră în copia setărilor.
+
 ## 1.61.3 — setările de alimentare se pot schimba
 - Reparat: „iDRAC nu oferă această setare” la politica de redundanță și la celelalte setări de alimentare. iDRAC răspunde altfel când e întrebat de o singură setare, iar panoul nu recunoștea formatul și nu mai trimitea schimbarea.
 - Dacă iDRAC răspunde cu ceva neașteptat, textul lui apare sub setare.

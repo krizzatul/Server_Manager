@@ -100,6 +100,7 @@ După modificare: `Restart-ScheduledTask`, adică `Stop-ScheduledTask ServerMana
 - **Pornire manuală, pentru test:** `.venv\Scripts\python.exe -m app.main`
 - **Ventilatoare după placa video:** Hardware (iDRAC) → Răcire. Panoul schimbă doar „Fan Speed Offset”, cu `racadm` prin SSH-ul iDRAC-ului (portul 22, doar de pe server). Contul iDRAC are nevoie de rolul „Operator” sau „Administrator”. Înainte de dezinstalare sau de o oprire lungă, oprește controlul din aceeași filă, ca să revină treapta de dinainte.
 - **Setările iDRAC din panou:** Hardware (iDRAC) → Alimentare și termic, prin aceeași conexiune SSH. Lista fixă de setări e în `app/idracset.py`, iar obiectele racadm permise în `app/idracssh.py`.
+- **Consum:** Hardware (iDRAC) → Consum. Puterea vine din iDRAC, o dată pe minut (`data/perf`, 90 de zile), iar totalurile pe zile rămân în `data/energy.json`. Se adună doar minutele măsurate.
 - **Dezinstalare:** `powershell -ExecutionPolicy Bypass -File .\dezinstalare.ps1`
 
 ## Structură

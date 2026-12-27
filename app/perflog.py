@@ -53,6 +53,8 @@ def _sample() -> dict:
 
 
 def _cleanup():
+    from . import energy
+    energy.update()                 # totalurile zilelor se păstrează înainte de a șterge minutele
     limit = (date.today() - timedelta(days=KEEP_DAYS)).isoformat()
     for f in DIR.glob("*.jsonl"):
         if f.stem < limit:

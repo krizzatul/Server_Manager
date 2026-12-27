@@ -36,7 +36,7 @@ HUB_ENTROPY = b"eSurveyAIHub/secrets/v1"
 HUB_SECRETS = [("update", "token")]
 # fișierele panoului care intră în copie, pe lângă config.json și users.json (restul se refac singure)
 PANEL_FILES = ["backup_jobs.json", "backup_history.json", "db_backup_history.json", "oferte.json", "autoblock.json",
-               "attacks.json", "traffic_daily.json", "audit.log", "alerts_history.json", "memtest_history.json",
+               "attacks.json", "traffic_daily.json", "energy.json", "audit.log", "alerts_history.json", "memtest_history.json",
                "speedtest.json"]
 # din dosarul ARK Manager se ia doar programul: datele le salvează el, iar fără program n-ar avea cine să le citească
 ARK_DIRS, ARK_FILES = ("src", "public"), ("package.json", "package-lock.json", "README.md", "version.txt", "service.bat", "start.bat", "start-as-admin.bat")

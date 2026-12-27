@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
-from .. import fans, idrac, idracset
+from .. import energy, fans, idrac, idracset
 from ..auth import require_user
 from ..web import _body, _code_ok, _err, _need_code
 
@@ -116,3 +116,18 @@ async def api_idrac_settings_change(request: Request, s=Depends(require_user)):
 @router.post("/api/idrac/ssh-key")
 async def api_idrac_ssh_key(request: Request, s=Depends(require_user)):
     return await _change(request, s, idracset.trust)
+
+
+# ----------------------------------------------------------------- consumul
+@router.get("/api/energy")
+def api_energy(s=Depends(require_user)):
+    return energy.status()
+
+
+@router.post("/api/energy/price")
+async def api_energy_price(request: Request, s=Depends(require_user)):
+    d = await _body(request)
+    try:
+        return await run_in_threadpool(energy.set_price, d.get("price"), s["user"])
+    except ValueError as e:
+        _err(e)

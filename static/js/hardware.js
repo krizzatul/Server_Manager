@@ -4,7 +4,7 @@ const hpill = (h) => !h ? "" : h === "OK" ? '<span class="pill ok">OK</span>' : 
   : h === "Critical" ? '<span class="pill bad">Critic</span>' : `<span class="pill muted">${esc(h)}</span>`;
 apps.idrac = {
   title: "Hardware (iDRAC)", icon: "idrac", w: 1100, h: 740, tab: "stare", every: 10000,
-  tabs: [["stare", "Stare și senzori"], ["racire", "Răcire"], ["setari", "Alimentare și termic"], ["disc", "Discuri fizice"], ["sel", "Jurnal hardware"], ["conn", "Conexiune"]],
+  tabs: [["stare", "Stare și senzori"], ["consum", "Consum"], ["racire", "Răcire"], ["setari", "Alimentare și termic"], ["disc", "Discuri fizice"], ["sel", "Jurnal hardware"], ["conn", "Conexiune"]],
   init() {
     this.root.classList.add("split");
     this.root.innerHTML = `<div class="side"><div class="sh">iDRAC</div>${this.tabs.map(([k, t]) => `<a data-tab="${k}">${t}</a>`).join("")}
@@ -20,6 +20,7 @@ apps.idrac = {
   },
   tick() {
     if (this.tab === "racire") return this.fansLive();
+    if (this.tab === "consum") return Date.now() - (this.enAt || 0) >= 60000 && !this.$("#body").contains(document.activeElement) ? this.renderEnergy() : null;
     if (this.tab === "stare" && Date.now() - (this.readAt || 0) >= 60000) return this.refresh();
     return null;
   },
@@ -37,6 +38,7 @@ apps.idrac = {
     if (!this.info) return;
     if (this.tab === "conn") return this.renderConn();
     if (this.tab === "racire") return this.renderFans();
+    if (this.tab === "consum") return this.renderEnergy();
     if (this.tab === "setari") return this.loadSettings(force);
     if (!this.info.config.enabled) return this.renderConn();
     const t = this.tab;
