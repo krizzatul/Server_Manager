@@ -50,7 +50,7 @@ class Full(Sim):
                   P + "Cap.Enable": 0, P + "Cap.Watts": 181, P + "Cap.MinThreshold": 380, P + "Cap.MaxThreshold": 571,
                   T + "ThermalProfile": 2, T + "AirExhaustTemp": 255, T + "FanSpeedOffset": 2, T + "MinimumFanSpeed": 255,
                   R2: 0, T + "MFSMinimumLimit": 9, T + "MFSMaximumLimit": 100}
-        self.groups, self.ignore, self.refuse, self.no_sensors = True, set(), set(), False
+        self.groups, self.ignore, self.refuse, self.no_sensors, self.single = True, set(), set(), False, "nume"
 
     def show(self, o):
         return self.SHOW.get(o, {}).get(self.v[o], str(self.v[o]))
@@ -76,6 +76,10 @@ class Full(Sim):
                 out = "ERROR: RAC917 : The specified object group is invalid.\r\n"
         elif o is None:
             out = "ERROR: RAC947: Invalid object value specified.\r\n"
+        elif p[1] == "get" and p[2].lower().startswith("system.power") and self.single == "valoare":
+            out = self.show(o) + "\r\nRAC1248: The RACADM \"System.Power\" group will be deprecated in a future release.\r\n"
+        elif p[1] == "get" and self.single == "altceva":
+            out = "Raspuns=neasteptat\r\n"
         elif p[1] == "get":
             out = f"[Key=System.Embedded.1#Group.1]\r\n{o.split('.')[-1]}={self.show(o)}\r\n"
         elif o in self.refuse:
@@ -142,7 +146,7 @@ def test_citeste_setarile(full, groups):
 
 def test_curentul_surselor(full):
     d = _trust()
-    assert d["load"]["amps"] == {"1": 0.6, "2": 0.0} and d["load"]["redundancy"].startswith("Full Redundant")
+    assert d["load"] == {"amps": {"1": 0.6, "2": 0.0}, "redundancy": "Full Redundant"}
     full.no_sensors = True                                  # fără senzori, setările rămân disponibile
     d = idracset.get(True)
     assert d["load"] == {"amps": {}, "redundancy": None} and d["items"]["redundancy"]["value"] == 0
@@ -206,6 +210,24 @@ def test_idrac_ignora_schimbarea(full):
     full.ignore = {P + "Hotspare.Enable"}
     with pytest.raises(idrac.IdracError, match="arată în continuare"):
         idracset.change({"key": "hotspare", "value": 0}, "t")
+
+
+@pytest.mark.parametrize("groups,single", [(True, "valoare"), (False, "valoare"), (True, "altceva"), (False, "nume")])
+def test_schimba_oricum_ar_raspunde_idrac(full, groups, single):
+    full.groups, full.single = groups, single
+    _trust()
+    for key, value, obj in (("redundancy", 1, "RedundancyPolicy"), ("hotspare", 0, "Hotspare.Enable"), ("primary", 2, "Hotspare.PrimaryPSU"),
+                            ("pfc", 1, "PFCEnable"), ("cap", 500, "Cap.Watts")):
+        d = idracset.change({"key": key, "value": value}, "t")
+        assert full.v[P + obj] == value and d["items"][key]["value"] == (1 if key == "cap" else value)
+
+
+def test_raspunsul_necunoscut_apare_in_mesaj(full):
+    _trust()
+    full.groups, full.single = False, "altceva"
+    with pytest.raises(idrac.IdracError, match="Raspuns=neasteptat"):
+        idracset.change({"key": "redundancy", "value": 1}, "t")
+    assert not _sets(full)
 
 
 @pytest.mark.parametrize("cum", ["ignora", "refuza"])

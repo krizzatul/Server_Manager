@@ -16,7 +16,7 @@ from . import idrac
 OBJ = "system.thermalsettings.FanSpeedOffset"
 VALUES = {255: "Oprit", 0: "Low", 2: "Medium", 1: "High", 3: "Max"}
 _NAMES = {"off": 255, "none": 255, "low": 0, "medium": 2, "high": 1, "max": 3}
-GROUPS = ("system.thermalsettings", "system.power")            # doar citire, toată grupa odată
+GROUPS = ("system.thermalsettings", "system.power", "system.serverpwr")            # doar citire, toată grupa odată
 OBJECTS = (OBJ, "system.thermalsettings.ThermalProfile", "system.thermalsettings.AirExhaustTemp",
            "system.thermalsettings.MinimumFanSpeed", "system.power.RedundancyPolicy", "system.power.Hotspare.Enable",
            "system.power.Hotspare.PrimaryPSU", "system.power.PFCEnable", "system.power.PFC.Enable",
@@ -173,7 +173,7 @@ class Session:
     def get(self, name: str) -> str:
         if name not in OBJECTS and name not in GROUPS:
             raise idrac.IdracError("Setare iDRAC necunoscută.")
-        return self._run(f"racadm get {name}", lambda s: re.search(r"^[#!\w][^\[\r\n]*=[^\r\n]*[\r\n]|ERROR", s, re.M))
+        return self._run(f"racadm get {name}", lambda s: re.search(r"^(?!\s*\[)[^\r\n]*\S[^\r\n]*[\r\n]|ERROR", s, re.M))
 
     def sensors(self) -> str:
         """Toți senzorii; de aici aflăm curentul fiecărei surse, pe care iDRAC 8 nu îl dă prin Redfish."""

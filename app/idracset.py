@@ -63,31 +63,54 @@ def parse(key: str, raw: str | None) -> int | None:
     return 1 if t.startswith("enabled") else 0 if t.startswith("disabled") else None
 
 
-def _one(s: idracssh.Session, objs, group: dict | None = None):
-    """(obiectul care a răspuns, textul lui). Caută întâi în grupa deja citită, apoi întreabă separat."""
+def _single(out: str, short: str) -> str | None:
+    """Răspunsul la o singură setare: „Nume=valoare” sau, la grupa de alimentare, doar valoarea pe un rând."""
+    f = _fields(out)
+    if f:
+        return f.get(short, f.get(short.split(".")[-1]))
+    if re.search(r"\bERROR\b", out):
+        return None
+    return next((x.strip() for x in out.splitlines() if x.strip() and not re.match(r"\s*(\[|RAC\d+)", x)), None)
+
+
+def _group(s: idracssh.Session, g: str) -> dict:
+    try:
+        return _fields(s.get(g))
+    except idracssh.LoginRefused:
+        raise
+    except idrac.IdracError:
+        return {}
+
+
+def _one(s: idracssh.Session, objs, groups: dict | None = None):
+    """(obiectul care a răspuns, textul lui, eroarea). Caută în grupă, care are mereu numele setărilor, apoi separat.
+
+    Fără `groups`, grupa se citește acum: așa verificăm o schimbare."""
     err = ""
     for o in objs:
-        short = o.split(".", 2)[2].lower()
-        if group and short in group:
+        g, short = o.rsplit(".", o.count(".") - 1)[0], o.split(".", 2)[2].lower()
+        group = _group(s, g) if groups is None else groups.get(g, {})
+        if short in group:
             return o, group[short], ""
         try:
-            f = _fields(s.get(o))
+            out = s.get(o)
         except idracssh.LoginRefused:
             raise
         except idrac.IdracError as e:
             err = str(e)
             continue
-        raw = f.get(short, f.get(short.split(".")[-1]))
+        raw = _single(out, short)
         if raw is not None:
             return o, raw, ""
-    return None, None, err or "iDRAC nu oferă această setare."
+        err = "iDRAC nu a dat valoarea setării. Răspuns: " + (" ".join(out.split())[:200] or "nimic")
+    return None, None, err
 
 
 def psu_load(out: str) -> dict:
     """„PS1 Current 1   Ok   0.6Amps” → {"amps": {"1": 0.6}, ...}, plus starea redundanței surselor."""
     red = re.search(r"PS Redundancy[ \t]+(\S[^\r\n]*)", out)
     return {"amps": {m.group(1): float(m.group(2)) for m in re.finditer(r"^\s*PS(\d)\s+Current\s+\d+\s+.*?(\d+(?:\.\d+)?)\s*Amps", out, re.M)},
-            "redundancy": red.group(1).strip()[:60] if red else None}
+            "redundancy": re.split(r"\s{2,}", red.group(1).strip())[0][:60] if red else None}
 
 
 def _load(s: idracssh.Session) -> dict:
@@ -100,21 +123,14 @@ def _load(s: idracssh.Session) -> dict:
 
 
 def _read(s: idracssh.Session, load: bool = True) -> dict:
-    groups = {}
-    for g in idracssh.GROUPS:
-        try:
-            groups[g] = _fields(s.get(g))
-        except idracssh.LoginRefused:
-            raise
-        except idrac.IdracError:
-            groups[g] = {}
+    groups = {g: _group(s, g) for g in idracssh.GROUPS[:2]}         # a treia e doar pentru numele nou al redundanței
     items = {}
     for key, d in SETTINGS.items():
-        obj, raw, err = _one(s, d["obj"], groups[d["obj"][0].rsplit(".", 1)[0] if d["obj"][0].startswith(_T) else "system.power"])
+        obj, raw, err = _one(s, d["obj"], groups)
         items[key] = {"obj": obj, "raw": raw, "value": parse(key, raw), "error": err}
     lim = {}
     for name, obj in (("watts", _WATTS), ("watts_min", _WMIN), ("watts_max", _WMAX)):
-        lim[name] = _num(_one(s, [obj], groups["system.power"])[1])
+        lim[name] = _num(_one(s, [obj], groups)[1])
     th = groups["system.thermalsettings"]
     lim["fan_min"], lim["fan_max"] = _num(th.get("mfsminimumlimit")), _num(th.get("mfsmaximumlimit"))
     return {"time": time.time(), "items": items, "limits": lim, "load": _load(s) if load else {}}

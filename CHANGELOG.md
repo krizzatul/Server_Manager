@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.61.3 — setările de alimentare se pot schimba
+- Reparat: „iDRAC nu oferă această setare” la politica de redundanță și la celelalte setări de alimentare. iDRAC răspunde altfel când e întrebat de o singură setare, iar panoul nu recunoștea formatul și nu mai trimitea schimbarea.
+- Dacă iDRAC răspunde cu ceva neașteptat, textul lui apare sub setare.
+
 ## 1.61.2 — motivul pentru care o setare iDRAC nu se schimbă
 - Dacă iDRAC refuză sau nu reține o setare, răspunsul lui complet rămâne scris sub ea (înainte dispărea după câteva secunde) și ajunge în jurnal.
 - Politica de redundanță: panoul așteaptă mai mult confirmarea și, dacă e nevoie, încearcă și al doilea nume al setării din iDRAC.
