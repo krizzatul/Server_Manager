@@ -6,6 +6,7 @@ from app import fans, idrac, idracset, idracssh
 from test_ventilatoare import Sim
 
 T, P = "system.thermalsettings.", "system.power."
+R2 = "system.serverpwr.PSRedPolicy"
 
 
 SENSORS = """Sensor Type : POWER\r
@@ -36,6 +37,7 @@ class Full(Sim):
     SHOW = {
         P + "RedundancyPolicy": {0: "Not Redundant", 1: "Input Power Redundant"},
         P + "Hotspare.Enable": {0: "Disabled", 1: "Enabled"}, P + "Hotspare.PrimaryPSU": {1: "PSU1", 2: "PSU2"},
+        R2: {0: "Not Redundant", 1: "A/B Grid Redundant"},
         P + "PFCEnable": {0: "Disabled", 1: "Enabled"}, P + "Cap.Enable": {0: "Disabled", 1: "Enabled"},
         T + "ThermalProfile": {0: "Default Thermal Profile Settings", 1: "Maximum Performance", 2: "Minimum Power"},
         T + "AirExhaustTemp": {0: "40", 1: "45", 2: "50", 3: "55", 4: "60", 255: "70"},
@@ -47,7 +49,7 @@ class Full(Sim):
         self.v = {P + "RedundancyPolicy": 0, P + "Hotspare.Enable": 1, P + "Hotspare.PrimaryPSU": 1, P + "PFCEnable": 0,
                   P + "Cap.Enable": 0, P + "Cap.Watts": 181, P + "Cap.MinThreshold": 380, P + "Cap.MaxThreshold": 571,
                   T + "ThermalProfile": 2, T + "AirExhaustTemp": 255, T + "FanSpeedOffset": 2, T + "MinimumFanSpeed": 255,
-                  T + "MFSMinimumLimit": 9, T + "MFSMaximumLimit": 100}
+                  R2: 0, T + "MFSMinimumLimit": 9, T + "MFSMaximumLimit": 100}
         self.groups, self.ignore, self.refuse, self.no_sensors = True, set(), set(), False
 
     def show(self, o):
@@ -81,6 +83,8 @@ class Full(Sim):
         else:
             if o not in self.ignore:
                 self.v[o] = int(p[3])
+                if o == R2:
+                    self.v[P + "RedundancyPolicy"] = int(p[3])          # aceeași setare, cu alt nume
             out = "Object value modified successfully\r\n"
         ch.sendall(out.encode())
         ch.send_exit_status(0)
@@ -97,6 +101,8 @@ def full(monkeypatch):
     monkeypatch.setattr("app.config.save_config", lambda c: None)
     s.psus = [{"name": "PSU1", "health": "OK"}, {"name": "PSU2", "health": "OK"}]
     monkeypatch.setattr(idrac, "summary", lambda force=False: {"psus": s.psus})
+    monkeypatch.setattr(idracset, "TRIES", 2)
+    monkeypatch.setattr(idracset, "PAUSE", 0.01)
     idracset._cache.clear()
     yield s
     idracset._cache.clear()
@@ -200,6 +206,35 @@ def test_idrac_ignora_schimbarea(full):
     full.ignore = {P + "Hotspare.Enable"}
     with pytest.raises(idrac.IdracError, match="arată în continuare"):
         idracset.change({"key": "hotspare", "value": 0}, "t")
+
+
+@pytest.mark.parametrize("cum", ["ignora", "refuza"])
+def test_redundanta_prin_al_doilea_nume(full, cum):
+    _trust()
+    (full.ignore if cum == "ignora" else full.refuse).add(P + "RedundancyPolicy")
+    d = idracset.change({"key": "redundancy", "value": 1}, "t")
+    assert d["items"]["redundancy"]["value"] == 1 and full.v[R2] == 1
+
+
+def test_refuzul_spune_ce_a_raspuns_idrac(full):
+    _trust()
+    full.refuse = {P + "RedundancyPolicy", R2}
+    with pytest.raises(idrac.IdracError) as e:
+        idracset.change({"key": "redundancy", "value": 1}, "t")
+    assert "dependency not met" in str(e.value) and "PSRedPolicy" in str(e.value)
+    assert idracset.get()["items"]["redundancy"]["value"] == 0
+
+
+def test_idrac_revine_singur(full, monkeypatch):
+    _trust()
+    real = idracset._put
+
+    def put(s, objs, key, value, name):
+        real(s, objs, key, value, name)
+        full.v[P + "RedundancyPolicy"] = 0
+    monkeypatch.setattr(idracset, "_put", put)
+    with pytest.raises(idrac.IdracError, match="a revenit singur"):
+        idracset.change({"key": "redundancy", "value": 1}, "t")
 
 
 def test_turatia_suplimentara_cat_e_automata(full, monkeypatch):

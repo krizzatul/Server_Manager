@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.61.2 — motivul pentru care o setare iDRAC nu se schimbă
+- Dacă iDRAC refuză sau nu reține o setare, răspunsul lui complet rămâne scris sub ea (înainte dispărea după câteva secunde) și ajunge în jurnal.
+- Politica de redundanță: panoul așteaptă mai mult confirmarea și, dacă e nevoie, încearcă și al doilea nume al setării din iDRAC.
+- Panoul verifică și la sfârșit că iDRAC nu a revenit singur la valoarea veche.
+
 ## 1.61.1 — cât duce fiecare sursă
 - Fila „Alimentare și termic” arată curentul și puterea aproximativă ale fiecărei surse, plus dacă una e în repaus (Hot Spare) și starea redundanței. iDRAC 8 nu le dădea pe calea folosită până acum, de aceea coloanele erau goale.
 

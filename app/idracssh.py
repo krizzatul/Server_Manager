@@ -20,6 +20,7 @@ GROUPS = ("system.thermalsettings", "system.power")            # doar citire, to
 OBJECTS = (OBJ, "system.thermalsettings.ThermalProfile", "system.thermalsettings.AirExhaustTemp",
            "system.thermalsettings.MinimumFanSpeed", "system.power.RedundancyPolicy", "system.power.Hotspare.Enable",
            "system.power.Hotspare.PrimaryPSU", "system.power.PFCEnable", "system.power.PFC.Enable",
+           "system.serverpwr.PSRedPolicy",
            "system.power.Cap.Enable", "system.power.Cap.Watts", "system.power.Cap.MinThreshold", "system.power.Cap.MaxThreshold")
 PORT = 22
 TIMEOUT = 25
@@ -123,11 +124,12 @@ def _parse(out: str) -> int:
 
 
 def _error(out: str) -> idrac.IdracError:
-    line = next((x.strip() for x in out.splitlines() if "ERROR" in x.upper() or "RAC" in x), "") or out.strip()[:200]
+    # tot răspunsul, nu doar prima linie: racadm scrie motivul pe rândurile următoare
+    line = " ".join(x.strip() for x in out.splitlines() if x.strip() and not x.strip().startswith("[Key"))[:400]
     if re.search(r"privilege|permission|denied|not authorized", out, re.I):
         return LoginRefused("Contul iDRAC folosit de panou nu are dreptul să schimbe această setare. Dă-i în iDRAC rolul „Operator” "
-                            f"sau „Administrator”. (iDRAC: {line[:160]})")
-    return idrac.IdracError(f"iDRAC nu a acceptat comanda: {line[:200] or 'nu a răspuns nimic'}")
+                            f"sau „Administrator”. (iDRAC: {line[:200]})")
+    return idrac.IdracError(f"iDRAC nu a acceptat comanda: {line or 'nu a răspuns nimic'}")
 
 
 class Session:

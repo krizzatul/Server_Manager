@@ -176,7 +176,7 @@ apps.idrac = {
       else if (k === "minfan") ctl = `<select data-k="minfan"><option value="255" ${x.value === 255 ? "selected" : ""}>Implicită</option><option value="c" ${x.value !== 255 ? "selected" : ""}>Aleasă de mine</option></select> <input type="number" data-n="minfan" min="${L.fan_min ?? 0}" max="${L.fan_max ?? 100}" value="${x.value !== 255 && x.value != null ? x.value : L.fan_min ?? ""}" style="width:76px" ${x.value === 255 ? "hidden" : ""}>`;
       else if (k === "cap") ctl = `<select data-k="cap"><option value="0" ${x.value !== 1 ? "selected" : ""}>Oprită</option><option value="c" ${x.value === 1 ? "selected" : ""} ${L.watts_max ? "" : "disabled"}>Pornită, la</option></select> <input type="number" data-n="cap" min="${L.watts_min ?? 0}" max="${L.watts_max ?? 0}" value="${x.value === 1 && L.watts ? L.watts : L.watts_max ?? ""}" style="width:76px" ${x.value === 1 ? "" : "hidden"}>`;
       else ctl = `<select data-k="${k}">${x.value == null ? `<option value="" selected>${esc(x.raw)}</option>` : ""}${x.values.map(([v, t]) => `<option value="${v}" ${v === x.value ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
-      return `<div class="form-row"><label>${esc(x.label)}</label><div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${ctl} <button class="primary small" data-apply="${k}" hidden>Aplică</button></div><div class="hint" style="margin:4px 0 0">${esc(hints[k])}</div></div></div>`;
+      return `<div class="form-row"><label>${esc(x.label)}</label><div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${ctl} <button class="primary small" data-apply="${k}" hidden>Aplică</button></div><div class="hint" style="margin:4px 0 0">${esc(hints[k])}</div>${this.setErr?.k === k ? `<div class="notice" style="margin:6px 0 0"><b>${this.setErr.at}</b> ${esc(this.setErr.msg)}</div>` : ""}</div></div>`;
     };
     const amps = d.load.amps || {}, no = (p) => (/(\d)/.exec(p.name || "") || [])[1], A = (x) => x.toLocaleString("ro-RO", { minimumFractionDigits: 1 }) + " A";
     const psus = (sum?.psus || []).map((p) => { const a = amps[no(p)]; return `<tr><td>${esc(p.name)}</td><td class="num">${a != null ? A(a) : "—"}</td><td class="num">${a != null && p.input_v ? "~" + Math.round(a * p.input_v) + " W" : "—"}</td><td class="num">${p.input_v != null ? p.input_v + " V" : ""}</td><td>${hpill(p.health)}</td></tr>`; }).join("");
@@ -200,8 +200,9 @@ apps.idrac = {
       const code = await askCode(`${esc(d.items[k].label)}: <b>${esc(what)}</b>.<br><br>${esc(hints[k])}`);
       if (!code) return;
       b.disabled = true; b.textContent = "Scriu în iDRAC…";
+      this.setErr = null;
       try { await act(() => post("/api/idrac/settings", { key: k, value: v, code }), "iDRAC a confirmat setarea."); if (this.tab === "setari") this.loadSettings(); }
-      catch { if (this.tab === "setari") this.loadSettings(true); }
+      catch (e) { this.setErr = { k, msg: e.message, at: new Date().toLocaleTimeString("ro-RO") }; if (this.tab === "setari") this.loadSettings(true); }
     }));
   },
   renderConn() {

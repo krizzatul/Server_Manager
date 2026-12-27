@@ -11,7 +11,7 @@ from . import fans, idrac, idracssh
 _T, _P = "system.thermalsettings.", "system.power."
 _ONOFF = {0: "Oprit", 1: "Pornit"}
 SETTINGS = {
-    "redundancy": {"obj": [_P + "RedundancyPolicy"], "label": "Politica de redundanță",
+    "redundancy": {"obj": [_P + "RedundancyPolicy", "system.serverpwr.PSRedPolicy"], "label": "Politica de redundanță",
                    "values": {0: "Fără redundanță", 1: "Redundanță pe intrare (o sursă ajunge)"}},
     "hotspare": {"obj": [_P + "Hotspare.Enable"], "label": "Hot Spare", "values": _ONOFF},
     "primary": {"obj": [_P + "Hotspare.PrimaryPSU"], "label": "Sursa principală", "values": {1: "PSU1", 2: "PSU2"}},
@@ -26,6 +26,7 @@ SETTINGS = {
 }
 _WATTS, _WMIN, _WMAX = (_P + "Cap." + x for x in ("Watts", "MinThreshold", "MaxThreshold"))
 _cache: dict = {}
+TRIES, PAUSE = 8, 2.5            # iDRAC are uneori nevoie de câteva secunde până arată valoarea nouă
 
 
 def _fields(out: str) -> dict:
@@ -52,7 +53,7 @@ def parse(key: str, raw: str | None) -> int | None:
     if n is not None:
         return n if n in SETTINGS[key]["values"] else None
     if key == "redundancy":
-        return 0 if t.startswith("not") else 1 if t.startswith("input power") or t.startswith("a/b") else None
+        return 0 if t.startswith("not") else 1 if t.startswith(("input", "a/b", "ac")) else None
     if key == "primary":
         return {"psu1": 1, "psu2": 2}.get(t.replace(" ", ""))
     if key == "profile":
@@ -165,18 +166,29 @@ def _psus_ok():
 
 
 def _put(s: idracssh.Session, objs, key: str, value: int, name: str):
-    obj, raw, err = _one(s, objs)
-    if obj is None:
-        raise idrac.IdracError(f"iDRAC nu oferă setarea „{name}” prin racadm. ({err})")
-    if parse(key, raw) == value:
-        return
-    s.set(obj, value)
-    for i in range(3):              # iDRAC are uneori nevoie de o clipă până arată valoarea nouă
-        raw = _one(s, [obj])[1]
+    """Scrie și citește înapoi. Dacă iDRAC nu reține valoarea sub primul nume al setării, îl încearcă pe următorul."""
+    why = []
+    for o in objs:
+        obj, raw, err = _one(s, [o])
+        if obj is None:
+            why.append(f"{o}: {err}")
+            continue
         if parse(key, raw) == value:
             return
-        time.sleep(1.5)
-    raise idrac.IdracError(f"iDRAC a primit schimbarea pentru „{name}”, dar arată în continuare: {raw or 'nimic'}.")
+        try:
+            s.set(obj, value)
+        except idracssh.LoginRefused:
+            raise
+        except idrac.IdracError as e:
+            why.append(f"{o}: {e}")
+            continue
+        for _ in range(TRIES):
+            raw = _one(s, [obj])[1]
+            if parse(key, raw) == value:
+                return
+            time.sleep(PAUSE)
+        why.append(f"{o}: iDRAC a răspuns că a primit valoarea, dar arată în continuare „{raw or 'nimic'}”")
+    raise idrac.IdracError(f"„{name}” nu s-a schimbat. " + "; ".join(why))
 
 
 def _check(key: str, value: int, lim: dict):
@@ -213,6 +225,7 @@ def change(d: dict, user: str) -> dict:
     key, value = d.get("key"), d.get("value")
     if key not in SETTINGS or type(value) is not int:
         raise idrac.IdracError("Setare invalidă.")
+    from .auth import audit
     c = fans._ready()
     if key in ("redundancy", "hotspare", "primary"):
         _psus_ok()
@@ -225,13 +238,20 @@ def change(d: dict, user: str) -> dict:
             _check(key, value, before["limits"])
             try:
                 _cap(s, value) if key == "cap" else _put(s, SETTINGS[key]["obj"], key, value, SETTINGS[key]["label"])
+            except idrac.IdracError as e:
+                audit(user, "idrac", str(e)[:500], ok=False)
+                raise
             finally:
                 _cache.clear()      # și după o eroare, fila trebuie să arate ce e acum în iDRAC
             after = _read(s)
         if key == "offset":
             fans._worked(value, time.time())
     _cache.update(after, host=c["host"])
-    from .auth import audit
+    got = after["items"][key]
+    if got["value"] != (int(value > 0) if key == "cap" else value):
+        msg = f"„{SETTINGS[key]['label']}”: iDRAC a confirmat valoarea, apoi a revenit singur la „{got['raw']}”."
+        audit(user, "idrac", msg, ok=False)
+        raise idrac.IdracError(msg)
     old = before["items"][key]["raw"]
     audit(user, "idrac", f"{SETTINGS[key]['label']}: {old} → {after['items'][key]['raw']}" + (f" ({value} W)" if key == "cap" and value else ""))
     return _public(_cache)
