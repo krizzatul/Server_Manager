@@ -8,7 +8,6 @@ from . import (
     autentificare,
     backup,
     baze_date,
-    comenzi,
     expunere,
     firewall,
     fisiere,
@@ -19,6 +18,7 @@ from . import (
     setari,
     sistem,
     site,
+    terminal,
     trafic,
     windows,
 )
@@ -26,7 +26,6 @@ from . import (
 ALL = [m.router for m in (
     autentificare,
     sistem,
-    comenzi,
     firewall,
     setari,
     baze_date,
@@ -44,5 +43,6 @@ ALL = [m.router for m in (
     trafic,
     fisiere,
     site,
+    terminal,
     backup,
 )]

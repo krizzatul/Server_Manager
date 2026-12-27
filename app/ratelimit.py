@@ -22,8 +22,10 @@ _api: dict[str, deque] = defaultdict(deque)
 _probes: dict[str, deque] = defaultdict(deque)
 _banned: dict[str, float] = {}
 _ai: dict[str, deque] = defaultdict(deque)
+_term: dict[str, deque] = defaultdict(deque)
 _stats = {"limited": 0, "banned_total": 0}
 AI_PER_MIN = 120          # API-ul AI din rețea (/ai/...): fiecare cerere poate ține placa video ocupată
+TERM_PER_MIN = 3000      # consola PowerShell: fiecare tastă și fiecare rezultat e o cerere; se numără separat
 MAX_TRACKED = 50000       # câte IP-uri ținem minte cel mult (împotriva umplerii memoriei cu IP-uri false)
 _last_sweep = [0.0]
 
@@ -33,7 +35,7 @@ def _sweep(now: float):
     if now - _last_sweep[0] < 30:
         return
     _last_sweep[0] = now
-    for d, win in ((_api, 60), (_ai, 60), (_probes, PROBE_WINDOW)):
+    for d, win in ((_api, 60), (_ai, 60), (_term, 60), (_probes, PROBE_WINDOW)):
         for ip in [ip for ip, q in d.items() if not q or now - q[-1] > win]:
             d.pop(ip, None)
         if len(d) > MAX_TRACKED:
@@ -61,7 +63,7 @@ def check(ip: str, path: str) -> int | None:
                 return int(until - now) + 1
             _banned.pop(ip, None)
         _sweep(now)
-        for prefix, d, limit in (("/api/", _api, API_PER_MIN), ("/ai/", _ai, AI_PER_MIN)):
+        for prefix, d, limit in (("/api/terminal/", _term, TERM_PER_MIN), ("/api/", _api, API_PER_MIN), ("/ai/", _ai, AI_PER_MIN)):
             if path.startswith(prefix):
                 q = d[ip]
                 while q and now - q[0] > 60:
@@ -70,6 +72,7 @@ def check(ip: str, path: str) -> int | None:
                     _stats["limited"] += 1
                     return int(60 - (now - q[0])) + 1
                 q.append(now)
+                break           # consola se numără doar la limita ei, nu și la cea generală
     return None
 
 

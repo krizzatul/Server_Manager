@@ -452,3 +452,17 @@ a.btn{display:inline-flex;align-items:center;padding:3px 10px;border-radius:6px;
 .pd-list button { display: flex; justify-content: space-between; gap: 12px; width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; text-align: left; padding: 8px 12px; }
 .pd-list button:hover:not(:disabled) { background: var(--hover); }
 .pd-list small { color: var(--muted); white-space: nowrap; }
+
+/* PowerShell */
+.wbody.ps { padding: 0; display: flex; flex-direction: column; background: #0f1420; overflow: hidden; }
+.ps-bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: #182032; }
+.ps-bar select, .ps-bar button { background: #232d42; border-color: #38445e; color: #dfe5f0; font-size: 12.5px; }
+.ps-bar button:hover { background: #2c3954; color: #fff; border-color: #5a6a8a; }
+.ps-st { flex: 1; color: #f2c97d; font-size: 12.5px; }
+.ps-term { flex: 1; min-height: 0; padding: 8px 4px 8px 10px; }
+.ps-lock { margin: auto; width: min(320px, 90%); display: flex; flex-direction: column; gap: 10px; color: #e4e8f0; }
+.ps-lock b { font-size: 16px; }
+.ps-lock p { margin: 0; color: #aab4c8; }
+.ps-lock input { background: #1a2336; border-color: #38445e; color: #fff; padding: 8px 10px; }
+.ps-lock button { padding: 8px; }
+.ps-lock .ps-err { color: #ff9c92; min-height: 1.4em; }

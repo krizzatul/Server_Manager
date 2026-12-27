@@ -68,6 +68,7 @@ function closeWin(id) {
   const w = WM.wins[id];
   if (!w) return;
   clearInterval(w.timer);
+  w.app.onClose?.();
   w.el.remove();
   delete WM.wins[id];
   const rest = Object.values(WM.wins).filter((x) => !x.el.classList.contains("minimized")).sort((a, b) => b.el.style.zIndex - a.el.style.zIndex);

@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.63.0 — PowerShell în panou
+- Aplicația „Comenzi” e acum **PowerShell**: o consolă adevărată, în care scrii orice comandă. Merg Tab, săgețile pentru istoric, culorile, Ctrl+C și programele interactive.
+- Meniul „Comenzi utile” scrie comanda în consolă; o pornești tu, cu Enter.
+- Consola are drepturi depline pe server, deci se deschide doar după ce confirmi parola panoului (fără cod 2FA). Confirmarea ține 30 de minute de la ultima tastă, doar pentru sesiunea și adresa de la care ai dat-o.
+- Deschiderea, închiderea și parolele greșite apar în jurnal. O consolă nefolosită 30 de minute se închide singură.
+
 ## 1.62.0 — consumul serverului, în kWh și lei
 - Hardware (iDRAC) → filă nouă, **Consum**: puterea acum, azi, luna aceasta și estimarea pentru o lună; grafic al puterii pe 24 de ore, 7, 30 sau 90 de zile; consumul pe zile și pe luni, cu partea plăcii video separat.
 - Pui prețul pe kWh și panoul arată și costul în lei.
