@@ -186,19 +186,29 @@ apps.hub = {
       <p class="muted" style="margin-top:14px">Conturile, conversațiile și setările AI ale firmei se administrează din Hub, cu conturi separate de cele ale acestui panou. Modelele le gestionezi în secțiunea Modele. Dosar: <span class="mono">${esc(o.dir)}</span>${o.auto_restart ? `<br>Panoul a repornit Hub-ul automat ultima dată la ${esc(o.auto_restart)} (se oprise).` : ""}</p>
       <div class="box" style="margin-top:12px"><h2>Acces din internet</h2><div id="hub_pub"><span class="muted">Se încarcă…</span></div></div>
       <div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Actualizare<button class="small" id="hub_chk" style="margin-left:auto">Verifică acum</button></h2>
-        <div id="hub_av"><span class="muted">Verific versiunea de pe GitHub…</span></div><div id="hub_inst"></div></div>`;
+        <div id="hub_av"><span class="muted">Verific versiunea de pe GitHub…</span></div><div id="hub_inst"></div>${this.needBox()}</div>`;
+    this.bindNeed();
     this.$("#hub_open")?.addEventListener("click", () => this.url() && window.open(this.url(), "_blank", "noopener"));
     this.$("#hub_chk").addEventListener("click", () => this.drawAv(true));
     this.$("#hub_av").addEventListener("click", async (e) => {
       if (!e.target.closest("#hub_upd")) return;
       const v = this.av?.available || "ultima versiune";
-      const vc = await askVersionCode(`Actualizezi <b>eSurvey AI Hub</b> la <b>${esc(v)}</b>. Hub-ul repornește; conturile și datele rămân.`, false); if (vc === null) return;
+      const vc = await askVersionCode(`Actualizezi <b>eSurvey AI Hub</b> la <b>${esc(v)}</b>. Hub-ul repornește; conturile și datele rămân.`, this.needCode !== false); if (vc === null) return;
       const code = STEP_UP ? await askCode("Confirmi actualizarea.", { critical: true }) : "-"; if (!code) return;
       try { await post("/api/hub/install", { update: true, code, version_code: vc }); this.drawInst(await api("/api/hub/install")); } catch (err) { toast(err.message, true); }
     });
     this.drawAv(false);
     this.drawPub();
-    try { const st = await api("/api/hub/install"); if (st.update && (st.running || st.log)) this.drawInst(st); } catch {}
+    try { const st = await api("/api/hub/install"); this.setNeed(st); if (st.update && (st.running || st.log)) this.drawInst(st); } catch {}
+  },
+  needBox() { return `<label class="sw muted" style="margin-top:10px;font-size:12.5px"><input type="checkbox" id="hub_need" ${this.needCode === false ? "" : "checked"}> Cere codul versiunii la instalare și actualizare</label>`; },
+  setNeed(st) { if (st.need_code === undefined) return; this.needCode = st.need_code; const c = this.$("#hub_need"); if (c) c.checked = st.need_code; },
+  bindNeed() {
+    this.$("#hub_need").addEventListener("change", async (e) => {
+      const on = e.target.checked;
+      if (!on && !(await confirmBox("Fără cod, cineva intrat în contul GitHub ar putea instala un program străin pe server, la următoarea actualizare a Hub-ului.", "Nu mai cere codul"))) { e.target.checked = true; return; }
+      try { this.setNeed(await act(() => post("/api/hub/need-code", { on }), "Salvat.")); } catch { this.setNeed({ need_code: !on }); }
+    });
   },
   async drawPub() {
     let d; try { d = await api("/api/hub/public"); } catch (e) { const x = this.$("#hub_pub"); if (x) x.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
@@ -264,7 +274,7 @@ apps.hub = {
           <div class="hint">Parola nu se păstrează în panou.${o ? " Dacă administratorul există deja în Hub, contul lui rămâne neschimbat." : ""}</div>
           ${st.python && !/^[A-Za-z]:\\/.test(st.python) ? `<div class="notice" style="margin-top:8px">${esc(st.python)}</div>` : ""}
           <div class="toolbar" style="justify-content:flex-end;margin:8px 0 0"><button class="primary" id="hub_go">${o ? "Instalează din nou" : "Instalează AI Hub"}</button></div></div>
-        <div id="hub_inst"></div></div>
+        <div id="hub_inst"></div>${this.needBox()}</div>
         <div class="box" style="margin-top:12px"><h2>E deja instalat în alt dosar?</h2>
         <div class="form-row"><label>Dosarul Hub-ului</label>${dirField(`<input id="hub_dir" placeholder="ex: D:\\eSurveyAIHub (dosarul cu instalare.ps1)">`, { mode: "exist" })}</div>
         <div class="toolbar" style="justify-content:flex-end;margin:0"><button id="hub_save">Salvează</button></div></div>`;
@@ -272,7 +282,9 @@ apps.hub = {
         try { await act(() => post("/api/hub/dir", { dir: this.$("#hub_dir").value }), "Salvat."); this.$("#body").innerHTML = ""; this.refresh(); } catch {}
       });
       this.$("#hub_go").addEventListener("click", () => this.install());
+      this.bindNeed();
     }
+    this.setNeed(st);
     this.drawInst(st);
   },
   drawInst(st) {
@@ -293,9 +305,10 @@ apps.hub = {
     const a = this.$("#hub_a").value.trim(), p = this.$("#hub_p").value;
     if (p.length < 12) return toast("Parola trebuie să aibă minim 12 caractere.", true);
     if (p !== this.$("#hub_p2").value) return toast("Parolele nu coincid.", true);
-    const code = await askCode(`Instalezi <b>eSurvey AI Hub</b> pe server, cu administratorul <b>${esc(a)}</b>.`, { critical: true }); if (!code) return;
+    const vc = await askVersionCode(`Instalezi <b>eSurvey AI Hub</b> pe server, cu administratorul <b>${esc(a)}</b>.`, this.needCode !== false); if (vc === null) return;
+    const code = STEP_UP ? await askCode("Confirmi instalarea.", { critical: true }) : "-"; if (!code) return;
     try {
-      await post("/api/hub/install", { admin: a, password: p, name: this.$("#hub_nm").value.trim(), token: this.$("#hub_t").value.trim(), code });
+      await post("/api/hub/install", { admin: a, password: p, name: this.$("#hub_nm").value.trim(), token: this.$("#hub_t").value.trim(), code, version_code: vc });
       this.$("#hub_p").value = this.$("#hub_p2").value = this.$("#hub_t").value = "";
       this.drawInst(await api("/api/hub/install"));
     } catch (e) { toast(e.message, true); }

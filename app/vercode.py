@@ -36,6 +36,9 @@ def matches(z: zipfile.ZipFile, prefix: str, code: str) -> bool:
         return False
 
 
-NOT_SAME = ("Codul nu se potrivește cu versiunea descărcată, deci nu am instalat nimic. Verifică dacă l-ai copiat întreg și dacă e pentru "
-            "versiunea aceasta. Dacă se repetă, nu o instala: întreabă în conversația de unde ai codul.")
+def not_same(ver: str) -> str:
+    return (f"Codul nu se potrivește cu versiunea descărcată ({ver}), deci nu am instalat nimic. Verifică dacă l-ai copiat întreg. Dacă între timp "
+            f"s-a publicat altă versiune, cere codul versiunii {ver} în conversația aplicației. Dacă nici acela nu se potrivește, nu o instala.")
+
+
 MISSING = "Scrie codul versiunii, primit în conversația în care a fost pregătită."

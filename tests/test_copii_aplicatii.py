@@ -100,7 +100,7 @@ def test_hubul_nu_e_oprit_in_timpul_copiei(h, monkeypatch, tmp_path):
     assert HUB.copying()
     monkeypatch.setattr(hub, "INSTALL_DIR", tmp_path / "hub")
     with pytest.raises(hub.HubError, match="copia de siguranță"):
-        hub.install("", "", update=True)
+        hub.install("", "", update=True, code="ABCD-EFGH-IJKL-MNOP-QRST")
     assert not hub._inst["running"]
 
 

@@ -184,7 +184,7 @@ _inst = {"running": False, "step": "", "log": [], "error": None, "done": False}
 def install_state() -> dict:
     return {**{k: v for k, v in _inst.items() if k != "log"}, "log": "\n".join(_inst["log"][-200:]),
             "has_token": bool(CONFIG.get("hub", {}).get("token") or CONFIG.get("update", {}).get("token")),
-            "python": _python_ok()[1]}
+            "python": _python_ok()[1], "need_code": need_code()}
 
 
 def _python() -> Path:
@@ -310,6 +310,16 @@ def _ps_quote(s: str) -> str:
     return "'" + s.replace("'", "''") + "'"
 
 
+def need_code() -> bool:
+    """Codul versiunii e obligatoriu: instalarea Hub-ului rulează cu drepturi depline pe server."""
+    return bool(CONFIG.get("hub", {}).get("need_code", True))
+
+
+def set_need_code(on: bool):
+    CONFIG["hub"] = {**CONFIG.get("hub", {}), "need_code": bool(on)}
+    save_config(CONFIG)
+
+
 def install(admin: str, password: str, token: str = "", name: str = "", update: bool = False, code: str = ""):
     """Pornește instalarea în fundal. Parola primului administrator ajunge la instalare.ps1 doar prin mediul
     procesului (nu în linia de comandă și nu în jurnal) și nu se păstrează în panou.
@@ -317,6 +327,8 @@ def install(admin: str, password: str, token: str = "", name: str = "", update: 
     from . import appbackup
     if _inst["running"]:
         raise HubError("Instalarea rulează deja.")
+    if need_code() and not vercode.clean(code):          # înainte de a descărca ceva
+        raise HubError(vercode.MISSING)
     if _watch["paused"]:
         raise HubError("Datele Hub-ului se mută sau se restaurează acum; încearcă după ce termină.")
     found = find_dir()
@@ -356,7 +368,7 @@ def install(admin: str, password: str, token: str = "", name: str = "", update: 
             say(f"✔ Descărcat eSurvey AI Hub {ver} (commit {sha[:10]})")
             if vercode.clean(code):
                 if not vercode.matches(z, prefix, code):
-                    raise HubError(vercode.NOT_SAME)
+                    raise HubError(vercode.not_same(ver))
                 say("✔ Codul versiunii se potrivește")
             if update and appbackup.HUB.copying():        # a început cât se descărca arhiva
                 raise HubError("eSurvey AI Hub își face acum copia de siguranță; actualizează-l după ce termină.")

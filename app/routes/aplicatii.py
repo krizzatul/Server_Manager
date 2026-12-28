@@ -151,6 +151,15 @@ def api_hub_install_state(s=Depends(require_user)):
     return hub.install_state()
 
 
+@router.post("/api/hub/need-code")
+async def api_hub_need_code(request: Request, s=Depends(require_user)):
+    d = await _body(request)
+    _need_code(s, d, critical=True)
+    hub.set_need_code(d.get("on") is not False)
+    audit(s["user"], "AI Hub: codul versiunii", "cerut" if hub.need_code() else "NU se cere", s["ip_now"])
+    return {"need_code": hub.need_code()}
+
+
 @router.post("/api/hub/install")
 async def api_hub_install(request: Request, s=Depends(require_user)):
     d = await _body(request)

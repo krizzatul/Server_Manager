@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.67.0 — codul versiunii la AI Hub, alt model pentru scanări
+- **eSurvey AI Hub** se instalează și se actualizează doar cu codul versiunii, primit în conversația lui. Fără cod nu se descarcă nimic. Cererea se poate opri din fereastra Hub-ului, cu parola panoului.
+- Dacă un cod nu se potrivește, mesajul spune pentru ce versiune trebuie cerut codul.
+- **Modelul recomandat pentru scanări** e acum `qwen3-vl:8b-instruct`. Cel vechi, `qwen3-vl:8b`, raționa întâi și uneori întorcea pagina goală. Dacă îl ai deja, rămâne pe server până îl ștergi tu.
+
 ## 1.66.0 — codul versiunii, la actualizare
 - De la versiunea următoare, panoul se actualizează doar cu **codul versiunii**, pe care îl primești în conversația cu Claude. Codul dovedește că fișierele descărcate sunt chiar cele pregătite: dacă cineva ar intra în contul GitHub, nu ar putea instala nimic pe server.
 - Codul nu apare pe GitHub. Dacă nu se potrivește, nu se instalează nimic.

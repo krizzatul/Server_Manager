@@ -85,7 +85,7 @@ def test_hub_si_dosare_refuza_un_cod_gresit(monkeypatch, tmp_path):
     monkeypatch.setattr(A, "install_dir", tmp_path / "x")
     monkeypatch.setitem(A._inst, "error", None)
     A._run_install("", "", "", False, "", "AAAA-AAAA-AAAA-AAAA-AAAA")
-    assert A._inst["error"] == vercode.NOT_SAME
+    assert A._inst["error"] == vercode.not_same("1.0.0")
     A._inst.update(error=None, running=False, step="", log=[])
     assert hub.vercode is vercode
 

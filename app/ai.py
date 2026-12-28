@@ -32,6 +32,9 @@ UA = "ServerManager (+https://github.com/krizzatul/Server_Manager)"
 _MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-/:]{0,199}$")
 
 # modele potrivite pentru o placă de 16 GB (Tesla T4); utilizatorul poate scrie oricare alt nume din ollama.com/library
+# „qwen3-vl:8b” e același model cu „8b-thinking”: poate consuma toată limita pe raționament și întoarce pagina goală
+OLD_OCR_MODEL, OCR_MODEL = "qwen3-vl:8b", "qwen3-vl:8b-instruct"
+
 SUGGEST = [
     {"name": "qwen3.5:9b", "size": "~6 GB", "desc": "Generația nouă Qwen: asistent general, bun în română, cu unelte și gândire; intră complet pe T4."},
     {"name": "qwen3:8b", "size": "5,2 GB", "desc": "General, foarte bun în română, gândește înainte să răspundă; rapid pe T4."},
@@ -42,15 +45,17 @@ SUGGEST = [
     {"name": "deepseek-r1:14b", "size": "9,0 GB", "desc": "Raționament pas cu pas (matematică, logică); răspunde mai lent."},
     {"name": "bge-m3", "size": "1,2 GB", "desc": "Model de embedding (multilingv, bun în română) pentru întrebări pe documente.", "embed": True},
     {"name": "glm-ocr", "size": "2,2 GB", "desc": "Model mic dedicat citirii documentelor scanate (text, tabele); bun ca „model pentru citirea scanărilor”.", "vision": True},
-    {"name": "qwen3-vl:8b", "size": "6,1 GB", "desc": "Înțelege imagini: poze, planuri scanate, schițe, capturi; citește text din imagini.", "vision": True},
+    {"name": OCR_MODEL, "size": "6,2 GB", "desc": "Înțelege imagini: poze, planuri scanate, schițe, capturi; citește text din imagini. Scrie direct, fără să raționeze întâi.", "vision": True},
     {"name": "qwen3-embedding:4b", "size": "2,5 GB", "desc": "Embedding de calitate mai mare, multilingv (și română); căutare mai precisă în documente.", "embed": True},
 ]
 
 
 def cfg() -> dict:
     c = {"install_dir": r"C:\Program Files\Ollama", "models_dir": "", "keep_alive": "30m", "lan": False, "keys": [],
-         "embed_model": "bge-m3", "ocr_model": "qwen3-vl:8b", "default_model": "", "context": 8192, "debug": False}
+         "embed_model": "bge-m3", "ocr_model": OCR_MODEL, "default_model": "", "context": 8192, "debug": False}
     c.update(CONFIG.get("ai", {}))
+    if c["ocr_model"] == OLD_OCR_MODEL:          # valoarea implicită de până la 1.66, salvată odată cu restul setărilor
+        c["ocr_model"] = OCR_MODEL
     if not c["models_dir"]:
         c["models_dir"] = r"D:\AI\ollama\models" if (not IS_WINDOWS or os.path.isdir("D:\\")) else r"C:\ProgramData\ServerManager\ollama\models"
     return c

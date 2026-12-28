@@ -363,7 +363,7 @@ class Companion:
             say(f"✔ Descărcat {self.name} {ver} (commit {sha[:10]})")
             if vercode.clean(code):
                 if not vercode.matches(z, prefix, code):
-                    raise AppError(vercode.NOT_SAME)
+                    raise AppError(vercode.not_same(ver))
                 say("✔ Codul versiunii se potrivește")
             if update:                               # copia putea începe cât se descărca arhiva
                 self._not_copying()

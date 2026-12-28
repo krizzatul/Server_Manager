@@ -320,7 +320,7 @@ def _restore_deps(freeze: Path | None):
 def _check_code(z: zipfile.ZipFile, prefix: str, code: str):
     if vercode.clean(code):
         if not vercode.matches(z, prefix, code):
-            raise UpdateError(vercode.NOT_SAME)
+            raise UpdateError(vercode.not_same(z.read(prefix + "VERSION").decode("utf-8", "replace").strip()))
     elif cfg()["need_code"]:
         raise UpdateError(vercode.MISSING)
 

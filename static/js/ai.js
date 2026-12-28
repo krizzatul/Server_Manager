@@ -117,7 +117,8 @@ apps.ai = {
       ${p.total ? `<div class="bar"><div style="width:${(p.completed / p.total) * 100}%"></div></div><span class="muted" style="font-size:12px">${bytes(p.completed)} din ${bytes(p.total)}</span>` : ""}
       ${p.done ? "" : `<button class="small" data-cancelpull="${esc(n)}">Oprește</button>`}</div>`).join("");
     if (!this.sugDone) {
-      this.$("#ai_sug").innerHTML = `<p class="muted" style="margin:10px 0 0;grid-column:1/-1">Recomandate pentru Tesla T4 (16 GB):</p>` + d.suggest.map((s) => `<div class="ai-sc"><div><b>${esc(s.name)}</b> <span class="muted">${esc(s.size)}</span>${s.embed ? ' <span class="pill muted">documente</span>' : ""}${s.vision ? ' <span class="pill muted">👁 imagini</span>' : ""}<div class="muted" style="font-size:12.5px">${esc(s.desc)}</div></div>
+      const vl = "qwen3-vl:8b", old = inst.has(vl) && !inst.has(vl + "-instruct");
+      this.$("#ai_sug").innerHTML = (old ? `<div class="notice" style="margin-top:10px;grid-column:1/-1">Pentru scanări, <b>${vl}</b> uneori întoarce pagina goală. Descarcă <b>${vl}-instruct</b> și alege-l în eSurvey AI Hub; pe cel vechi îl poți șterge după aceea.</div>` : "") + `<p class="muted" style="margin:10px 0 0;grid-column:1/-1">Recomandate pentru Tesla T4 (16 GB):</p>` + d.suggest.map((s) => `<div class="ai-sc"><div><b>${esc(s.name)}</b> <span class="muted">${esc(s.size)}</span>${s.embed ? ' <span class="pill muted">documente</span>' : ""}${s.vision ? ' <span class="pill muted">👁 imagini</span>' : ""}<div class="muted" style="font-size:12.5px">${esc(s.desc)}</div></div>
         <button class="small" data-pullsug="${esc(s.name)}" ${inst.has(s.name) || inst.has(s.name + ":latest") ? 'disabled title="instalat"' : ""}>${inst.has(s.name) || inst.has(s.name + ":latest") ? "instalat" : "Descarcă"}</button></div>`).join("");
       this.sugDone = !pulls.length;
     }
