@@ -107,7 +107,16 @@ def list_services(force=False):
     )))
 
 
+def exact_name(name: str, what: str = "") -> str:
+    """Un singur obiect Windows, cu numele lui exact. Comenzile PowerShell acceptă și modele („*”, „Server?”), care ar atinge
+    dintr-o dată toate serviciile sau regulile, inclusiv cele protejate."""
+    if not name or re.search(r"[*?\[\]`\x00-\x1f]", name):
+        raise WinOpsError("Nume invalid" + (f" de {what}" if what else "") + ": trebuie numele exact, fără * ? [ ] `.")
+    return name
+
+
 def service_action(name: str, action: str):
+    exact_name(name, "serviciu")
     cmds = {
         "start": "Start-Service -Name $env:SM_NAME",
         "stop": "Stop-Service -Name $env:SM_NAME -Force",
@@ -120,6 +129,7 @@ def service_action(name: str, action: str):
 
 
 def service_startup(name: str, mode: str):
+    exact_name(name, "serviciu")
     if mode not in ("Automatic", "Manual", "Disabled"):
         raise WinOpsError("Mod de pornire invalid")
     ps("Set-Service -Name $env:SM_NAME -StartupType $env:SM_MODE", {"NAME": name, "MODE": mode})
@@ -170,11 +180,12 @@ def protected_rules() -> list[str]:
 
 
 def _protect(name: str):
-    if name.startswith("SM-Geo-"):
+    name = exact_name(name, "regulă").strip().lower()             # Windows nu ține cont de majuscule
+    if name.startswith("sm-geo-"):
         raise WinOpsError("Regulile de blocare pe țări se administrează din Firewall → Blocare pe țări.")
-    if name == CONFIG["panel_firewall_rule"]:
+    if name == CONFIG["panel_firewall_rule"].lower():
         raise WinOpsError("Regula care permite accesul la panou nu poate fi modificată de aici (te-ai bloca singur).")
-    if name in PROTECTED_WEB_RULES:
+    if name in [x.lower() for x in PROTECTED_WEB_RULES]:
         raise WinOpsError("Regula serverului web se administrează din aplicația „Site web” (pornire/oprire).")
 
 
@@ -237,8 +248,6 @@ def firewall_rule_create(d: dict) -> str:
 def firewall_rule_restrict(name: str):
     """Restrânge o regulă care permite intrarea la rețeaua locală (nu se mai poate ajunge la port din internet)."""
     _protect(name)
-    if name.startswith("SM-Geo-"):
-        raise WinOpsError("Regulile de blocare pe țări se administrează din tabul „Blocare pe țări”.")
     ps("$r = Get-NetFirewallRule -Name $env:SM_NAME -ErrorAction Stop; "
        "if ($r.Direction -ne 'Inbound' -or $r.Action -ne 'Allow') { throw 'Doar regulile care permit intrarea pot fi restrânse.' }; "
        "Set-NetFirewallRule -Name $env:SM_NAME -RemoteAddress LocalSubnet", {"NAME": name})

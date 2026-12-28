@@ -1,5 +1,14 @@
 # Noutăți Server Manager
 
+## 1.64.0 — securitate: o sesiune deschisă nu mai e de ajuns
+- **Parola panoului la acțiunile care pot da control asupra serverului**: utilizatori noi, conturi Windows, actualizări, acces din internet, restaurări, chei API, dosarele permise în Fișiere, formatarea și ștergerea partițiilor, ștergerea copiilor de umbră, iDRAC și destinația alertelor. Se cere o dată la 30 de minute, numai pentru sesiunea și adresa ta. Fără cod 2FA.
+- **Copii de umbră**: restaurarea respectă regulile din Fișiere. Datele panoului, ale aplicațiilor, certificatele și conturile Windows nu mai pot fi scoase din copii.
+- **Fișiere**: nu se mai scrie în Windows, Program Files, ProgramData, AppData, dosarul ARK Manager sau direct în rădăcina discului C:. În dosarele serverelor ARK se scrie după confirmarea parolei.
+- Cheile certificatelor, conturile Windows și datele ARK Manager nu se mai pot citi, partaja sau pune într-un backup obișnuit.
+- **iDRAC și email**: dacă schimbi adresa serverului, parola se scrie din nou. Cea salvată nu mai pleacă la altă adresă.
+- **Firewall, servicii, sarcini**: se acceptă doar nume exacte. Un „*” sau alte majuscule nu mai ocolesc protecția regulilor panoului.
+- Parolele greșite la schimbarea parolei și la mutarea 2FA se numără ca la autentificare; după cinci, sesiunea se închide.
+
 ## 1.63.0 — PowerShell în panou
 - Aplicația „Comenzi” e acum **PowerShell**: o consolă adevărată, în care scrii orice comandă. Merg Tab, săgețile pentru istoric, culorile, Ctrl+C și programele interactive.
 - Meniul „Comenzi utile” scrie comanda în consolă; o pornești tu, cu Enter.

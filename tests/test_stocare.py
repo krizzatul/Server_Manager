@@ -224,6 +224,7 @@ def test_windows_mutare_directa(lume):
 
 
 def test_ruta(login, lume):
+    login.confirm()
     r = login.get("/api/ai/storage").json()
     assert r["docs"]["default"] is True and r["docs"]["size"] > 3000 and r["models"]["size"] == 5001
     assert login.post("/api/ai/storage", json={"what": "x"}).status_code == 400

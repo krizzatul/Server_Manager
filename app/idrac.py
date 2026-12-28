@@ -148,6 +148,11 @@ def save(d: dict, user: str) -> dict:
                user=str(d.get("user", c["user"])).strip()[:64])
     if d.get("password"):
         new["password"] = str(d["password"])[:128]
+    elif c["password"] and host != c["host"]:
+        # parola salvată e a iDRAC-ului vechi: nu ajunge la altă adresă, nici mai târziu, la reactivare
+        new["password"] = ""
+        if new["enabled"]:
+            raise IdracError("Ai schimbat adresa iDRAC: scrie din nou parola. Cea salvată nu se trimite la altă adresă.")
     if host != c["host"]:
         new.update(fingerprint="", system="", chassis="", manager="", ssh_key="")
     if new["enabled"]:

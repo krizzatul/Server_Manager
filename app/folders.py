@@ -71,7 +71,7 @@ def browse(path: str = "", scope: str = "disks", write: bool = False) -> dict:
     p = Path(os.path.realpath(p))
     if not any(p == t or files._inside(p, t) for t in real_tops):
         raise FolderError("Dosarul nu este într-un loc permis." if scope == "roots" else "Dosarul nu este pe un disc intern al serverului.")
-    secret = [Path(os.path.realpath(x)) for x in (files._panel_dirs()[1], *files._hub_data())]
+    secret = [Path(os.path.realpath(x)) for x in files.secret_dirs()]
     if write:
         secret += [Path(os.path.realpath(x)) for x in (BASE_DIR, *hub.known_dirs(), *files._app_dirs())]
 
@@ -81,6 +81,8 @@ def browse(path: str = "", scope: str = "disks", write: bool = False) -> dict:
             return False
         if x.parent != Path(x.anchor):
             return True
+        if write and files._system_area(real):
+            return False
         return not x.name.startswith("$") and not (write and x.name.lower() in files.SYSTEM_ROOT_NAMES)
     if p.parent != p and not shown(p):
         raise FolderError("Acest dosar nu poate fi ales.")

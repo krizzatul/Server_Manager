@@ -73,7 +73,7 @@ apps.setari = {
   },
   async refresh_users() { this.tu.render(this.$("#u_t"), await api("/api/settings/users")); },
   async addUser() {
-    const code = await askCode("Pentru a adăuga un utilizator, confirmă cu codul tău 2FA.", { critical: true });
+    const code = await askCode("Adaugi un utilizator nou al panoului. Va avea aceleași drepturi ca tine.", { critical: true });
     if (!code) return;
     let b; try { b = await act(() => post("/api/settings/users/begin", { purpose: "new", code })); } catch { return; }
     const m = modal("Utilizator nou", `
@@ -228,7 +228,7 @@ apps.setari = {
     const al = this.$("#a_allow");
     if (al && al.value.trim() !== (this.acc.allowed || "Any")) body.allowed = al.value;
     const portChange = body.port !== this.acc.port;
-    const code = await askCode(portChange ? `Panoul va reporni pe portul <b>${body.port}</b>. Confirmă cu codul 2FA.` : "Confirmă salvarea setărilor de acces cu codul 2FA.", { critical: true });
+    const code = await askCode(portChange ? `Panoul va reporni pe portul <b>${body.port}</b>.` : "Salvezi setările de acces.", { critical: true });
     if (!code) return;
     try {
       const r = await act(() => post("/api/settings/access", { ...body, code }), "Setări salvate.");

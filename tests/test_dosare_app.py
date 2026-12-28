@@ -56,6 +56,7 @@ def test_validari_instalare(monkeypatch, tmp_path):
 
 
 def test_rute_cer_autentificare_si_cod(login):
+    login.confirm()
     from fastapi.testclient import TestClient
     from app import main
     anon = TestClient(main.app, base_url="http://127.0.0.1", raise_server_exceptions=False)

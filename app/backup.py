@@ -127,11 +127,8 @@ class BackupManager:
                     z.write(read_src, src.name)
                     prog["files"] += 1
                 else:
-                    from .config import DATA_DIR
-                    data = Path(os.path.realpath(DATA_DIR))
-                    # datele Server Manager și ale eSurvey AI Hub (parole, secrete, conversații) nu intră în arhivă
-                    from .files import _hub_data
-                    secret_dirs = [data] + _hub_data()
+                    # datele panoului și ale aplicațiilor (parole, chei, conversații) și conturile Windows nu intră în arhivă
+                    secret_dirs = files.secret_dirs()
                     real_src = Path(os.path.realpath(src))
                     secret_rel = set()
                     for sd in secret_dirs:

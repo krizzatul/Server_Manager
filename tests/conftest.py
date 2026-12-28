@@ -6,10 +6,14 @@ import pyotp
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+if os.name == "nt":      # dosarul temporar obișnuit e în AppData, unde Fișiere nu scrie; probele au nevoie de un loc obișnuit
+    _t = os.path.join(os.environ.get("SystemDrive", "C:") + "\\", "proba-pytest")
+    os.makedirs(_t, exist_ok=True)
+    os.environ["PYTEST_DEBUG_TEMPROOT"] = _t
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import auth, main, ratelimit, web  # noqa: E402
+from app import auth, confirm, main, ratelimit, web  # noqa: E402
 from app.config import CONFIG, USERS_FILE  # noqa: E402
 
 SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
@@ -27,7 +31,10 @@ def login(monkeypatch):
                    headers={"X-SM-Request": "1"}, cookies={auth.SESSION_COOKIE: token})
     c.token = token
     c.code = lambda: pyotp.TOTP(SECRET).now()
+    c.confirm = lambda: c.post("/api/confirm", json={"password": "Parola-Test-12345"})
+    confirm._unlocked.clear(); confirm._misses.clear(); auth._failures.clear(); auth._user_failures.clear()
     yield c
+    auth._failures.clear(); auth._user_failures.clear()
     ratelimit._api.clear(); ratelimit._probes.clear(); ratelimit._banned.clear()
     auth.revoke_sessions("audit")
     if old is None:

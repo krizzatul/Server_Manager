@@ -602,6 +602,10 @@ def _save_state(st: dict):
 
 
 def _rule_name(ip: str) -> str:
+    try:
+        ipaddress.ip_network(ip, strict=False)
+    except ValueError:                       # „*” ar șterge toate blocările
+        raise SecurityError("Adresă IP invalidă.") from None
     return "SM-AB-" + ip.replace(":", "_").replace("/", "_")
 
 

@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from app import auth, terminal
+from app import auth, confirm, terminal
 
 PW = "parola-de-test"
 
@@ -41,13 +41,13 @@ def term(login, monkeypatch):
     monkeypatch.setattr(terminal, "_spawn", lambda c, r: made.append(Pty(c, r)) or made[-1])
     monkeypatch.setattr(auth, "check_password", lambda u, p: p == PW)
     monkeypatch.setattr("app.routes.terminal.WAIT", 0.4)
-    for d in (terminal._terms, terminal._unlocked, terminal._misses, auth._failures, auth._user_failures):
+    for d in (terminal._terms, confirm._unlocked, confirm._misses, auth._failures, auth._user_failures):
         d.clear()
     login.made = made
     yield login
     for t in list(terminal._terms.values()):
         t.closing = True
-    for d in (terminal._terms, terminal._unlocked, auth._failures, auth._user_failures):
+    for d in (terminal._terms, confirm._unlocked, auth._failures, auth._user_failures):
         d.clear()
 
 
@@ -105,18 +105,18 @@ def test_scrie_si_citeste(term):
 def test_alta_sesiune_sau_alta_adresa_nu_ajunge_la_consola(term):
     _unlock(term)
     tid = _open(term)
-    tok = next(iter(terminal._unlocked))
-    user, ip, until = terminal._unlocked[tok]
+    tok = next(iter(confirm._unlocked))
+    user, ip, until = confirm._unlocked[tok]
     s = {"token": tok, "user": user, "ip_now": ip}
     assert terminal.read(s, tid, -1)["alive"]
     for other in (dict(s, token="alta"), dict(s, ip_now="203.0.113.9"), dict(s, user="altul")):
         for call in (lambda o=other: terminal.read(o, tid, -1), lambda o=other: terminal.write(o, tid, "x"), lambda o=other: terminal.open_(o, 80, 24)):
             with pytest.raises(terminal.Locked):
                 call()
-    terminal._unlocked["alta"] = ("altul", ip, until)       # alt utilizator, cu parola lui confirmată
+    confirm._unlocked["alta"] = ("altul", ip, until)       # alt utilizator, cu parola lui confirmată
     with pytest.raises(terminal.TerminalError, match="nu mai există"):
         terminal.read(dict(s, token="alta", user="altul"), tid, -1)
-    terminal._unlocked[tok] = (user, ip, time.time() - 1)   # confirmarea a expirat
+    confirm._unlocked[tok] = (user, ip, time.time() - 1)   # confirmarea a expirat
     assert term.get(f"/api/terminal/{tid}/output").json() == {"locked": True}
     assert term.post(f"/api/terminal/{tid}/input", json={"data": "x"}).status_code == 403
     assert term.made[0].got == ""

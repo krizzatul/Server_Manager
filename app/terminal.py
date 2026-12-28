@@ -2,7 +2,7 @@
 
 Panoul rulează ca SYSTEM, deci consola are drepturi depline pe server. De aceea:
 - se deschide doar după ce sesiunea confirmă încă o dată parola; confirmarea ține 30 de minute de la ultima tastă, numai
-  pentru sesiunea și adresa IP care au dat-o. O sesiune furată nu ajunge la consolă;
+  pentru sesiunea și adresa IP care au dat-o (app/confirm.py). O sesiune furată nu ajunge la consolă;
 - cinci parole greșite închid sesiunea, iar greșelile se adună la blocarea contului și a adresei, ca la autentificare;
 - deschiderea, închiderea și refuzurile intră în jurnal; o consolă uitată se închide singură.
 Ce se scrie în consolă nu se păstrează în jurnal, pentru că poate conține parole.
@@ -13,10 +13,9 @@ import sys
 import threading
 import time
 
-from . import auth
+from . import auth, confirm
 from .config import IS_WINDOWS
 
-UNLOCK = 1800                       # secunde de la ultima tastă
 IDLE = 1800                         # fără nicio tastă și niciun rezultat
 ALONE = 7200                        # nicio fereastră nu o mai urmărește
 MAX_TERMS = 3
@@ -25,8 +24,6 @@ MAX_INPUT = 100_000
 
 _lock = threading.RLock()
 _terms: dict = {}
-_unlocked: dict = {}                # sesiune → (utilizator, ip, până când)
-_misses: dict = {}
 
 
 class TerminalError(Exception):
@@ -102,43 +99,15 @@ class Term:
 
 
 # ----------------------------------------------------------------- parola
-def _is_unlocked(s: dict) -> bool:
-    with _lock:
-        u = _unlocked.get(s["token"])
-        return bool(u and u[0] == s["user"] and u[1] == s["ip_now"] and u[2] > time.time())
-
-
-def _extend(s: dict):
-    with _lock:
-        now = time.time()
-        for k in [k for k, u in _unlocked.items() if u[2] <= now]:
-            del _unlocked[k]
-        _unlocked[s["token"]] = (s["user"], s["ip_now"], now + UNLOCK)
-
-
 def unlock(s: dict, password: str):
-    ip, user = s["ip_now"], s["user"]
-    if auth.is_locked(ip) or auth.account_locked(user):
-        raise TerminalError("Prea multe încercări greșite. Încearcă mai târziu.")
-    if not password or not auth.check_password(user, password):
-        auth.register_failure(ip)
-        auth.register_user_failure(user)
-        auth.audit(user, "powershell", "parolă greșită la deschiderea consolei", ip, ok=False)
-        with _lock:
-            n = _misses[s["token"]] = _misses.get(s["token"], 0) + 1
-            if n >= 5:
-                _misses.pop(s["token"], None)
-        if n >= 5:
-            auth.destroy_session(s["token"])
-            auth.audit(user, "sesiune închisă", "5 parole greșite la PowerShell", ip, ok=False)
-        raise TerminalError("Parolă greșită.")
-    with _lock:
-        _misses.pop(s["token"], None)
-    _extend(s)
+    try:
+        confirm.unlock(s, password, "deschiderea consolei PowerShell")
+    except confirm.ConfirmError as e:
+        raise TerminalError(str(e)) from None
 
 
 def _need(s: dict):
-    if not _is_unlocked(s):
+    if not confirm.ok(s):
         raise Locked("Confirmă parola ca să folosești PowerShell.")
 
 
@@ -163,7 +132,7 @@ def supported() -> bool:
 
 
 def listing(s: dict) -> dict:
-    ok = _is_unlocked(s)
+    ok = confirm.ok(s)
     with _lock:
         terms = [{"id": t.id, "started": t.started} for t in _terms.values() if t.alive and t.user == s["user"]] if ok else []
     return {"supported": supported(), "unlocked": ok, "terms": terms,
@@ -195,7 +164,7 @@ def write(s: dict, tid: str, data):
     t = _get(s, tid)
     if not isinstance(data, str) or len(data) > MAX_INPUT:
         raise TerminalError("Text prea lung pentru o singură lipire.")
-    _extend(s)
+    confirm.extend(s)
     t.last_in = time.time()
     pty = t.pty
     if pty is None:

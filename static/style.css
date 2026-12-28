@@ -465,4 +465,5 @@ a.btn{display:inline-flex;align-items:center;padding:3px 10px;border-radius:6px;
 .ps-lock p { margin: 0; color: #aab4c8; }
 .ps-lock input { background: #1a2336; border-color: #38445e; color: #fff; padding: 8px 10px; }
 .ps-lock button { padding: 8px; }
-.ps-lock .ps-err { color: #ff9c92; min-height: 1.4em; }
+.ps-err { color: #c4332a; min-height: 1.4em; }
+.ps-lock .ps-err { color: #ff9c92; }

@@ -4,7 +4,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import alerts
 from ..auth import require_user
-from ..web import _body, _code_ok, _err
+from ..web import _body, _err, _need_code
 
 router = APIRouter()
 
@@ -21,8 +21,8 @@ def api_alerts(s=Depends(require_user)):
 @router.post("/api/alerts")
 async def api_alerts_save(request: Request, s=Depends(require_user)):
     d = await _body(request)
-    if alerts.needs_code(d) and not _code_ok(s, d):
-        _err(Exception("Cod 2FA greșit."))
+    if alerts.needs_code(d):
+        _need_code(s, d, critical=True)
     try:
         return alerts.save(d, s["user"])
     except alerts.AlertError as e:

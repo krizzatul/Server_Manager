@@ -40,6 +40,11 @@ async function api(path, opts = {}) {
   try { r = await fetch(path, o); }
   catch { throw new Error("Panoul nu răspunde sau browserul a respins certificatul. Reîncarcă pagina (F5)."); }
   if (r.status === 401) { location.href = "/login"; throw new Error("Sesiune expirată"); }
+  // 428: acțiunea poate da control asupra serverului, deci se cere parola; apoi cererea se repetă singură
+  if (r.status === 428 && !opts.confirmed) {
+    if (!(await confirmPassword())) throw new Error("Anulat: nu ai confirmat parola.");
+    return api(path, { ...opts, confirmed: true });
+  }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.detail || `Eroare ${r.status}`);
   return d;
@@ -71,6 +76,25 @@ function confirmBox(text, okLabel = "Confirmă") {
     const m = modal("Confirmare", `<p style="margin:0">${text}</p>`, `<button data-x="no">Anulează</button><button class="primary" data-x="yes">${esc(okLabel)}</button>`);
     m.addEventListener("click", (e) => { const x = e.target.dataset.x; if (x) { m.remove(); res(x === "yes"); } });
   });
+}
+let pwAsk = null;                    // o singură fereastră, chiar dacă mai multe cereri așteaptă parola
+function confirmPassword() {
+  return (pwAsk ??= new Promise((res) => {
+    const m = modal("Confirmă cu parola panoului", `<p style="margin:0 0 12px">Acțiunea aceasta poate schimba cine are control asupra serverului. Parola rămâne valabilă 30 de minute.</p>
+      <div class="form-row"><label for="cf_pw">Parola ta</label><input id="cf_pw" type="password" autocomplete="current-password"></div><p class="ps-err" id="cf_err" role="alert"></p>`,
+      `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Confirmă</button>`);
+    const pw = $("#cf_pw", m), ok = $("[data-x=yes]", m); pw.focus();
+    const done = (v) => { m.remove(); pwAsk = null; res(v); };
+    const send = async () => {
+      if (ok.disabled) return;
+      ok.disabled = true; $("#cf_err", m).textContent = "";
+      try { await post("/api/confirm", { password: pw.value }); done(true); }
+      catch (e) { ok.disabled = false; pw.value = ""; pw.focus(); $("#cf_err", m).textContent = e.message; }
+    };
+    pw.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); if (e.key === "Escape") done(false); });
+    m.addEventListener("mousedown", (e) => { if (e.target === m) done(false); });
+    m.addEventListener("click", (e) => { const x = e.target.dataset.x; if (x) x === "yes" ? send() : done(false); });
+  }));
 }
 // Alegerea unui dosar de pe server. Întoarce {dir, models} sau null.
 // mode: "exist" = un dosar care există (sursă); "dest" = orice dosar sau unul nou; "empty" = gol sau nou.

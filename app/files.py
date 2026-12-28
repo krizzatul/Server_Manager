@@ -1,10 +1,12 @@
 """Manager de fișiere limitat la dosarele permise din config (file_roots)."""
+import json
 import os
 import shutil
+import time
 from datetime import datetime
 from pathlib import Path
 
-from .config import CONFIG
+from .config import CONFIG, IS_WINDOWS
 
 
 class FileError(Exception):
@@ -97,20 +99,130 @@ def _hub_data() -> list:
         return [h / "data" for h in _hub_dirs()]
 
 
+def _sys_drive() -> Path | None:
+    """Discul pe care e instalat Windows (C:\\)."""
+    return Path(os.environ.get("SystemDrive", "C:") + "\\") if IS_WINDOWS else None
+
+
+def _ark_dirs() -> list:
+    """Dosarul ARK Manager cunoscut acum, fără căutări lente."""
+    try:
+        from . import ark
+        ds = [CONFIG.get("ark", {}).get("dir"), ark._detect_cache.get("dir"), *ark.CANDIDATES]
+        return list(dict.fromkeys(_real(d) for d in ds if d and Path(d).exists()))
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _ark_programs() -> list:
+    """Dosarele din care ARK Manager pornește programe ca SYSTEM: serverele de joc și SteamCMD."""
+    out = []
+    for a in _ark_dirs():
+        try:
+            c = json.loads((a / "data" / "config.json").read_text(encoding="utf-8-sig"))
+            out += [_real(x) for x in [c.get("steamcmdDir"), *(v.get("installDir") for v in c.get("servers") or [] if isinstance(v, dict))]
+                    if x and Path(x).is_absolute()]
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
+    return out
+
+
+def _copies(app: Path) -> list:
+    """Copii ale dosarului unei aplicații, lăsate alături de o restaurare sau de reinstalare („… (restaurat …)”, „….vechi_…”)."""
+    n = app.name.lower()
+    try:
+        return [x for x in app.parent.iterdir() if x.name.lower().startswith((n + " (", n + ".")) and (x / "data").is_dir()]
+    except OSError:
+        return []
+
+
+_secret = {"t": 0.0, "key": None, "v": []}
+
+
+def secret_dirs() -> list:
+    """Dosarele cu parole, chei și date ale oamenilor: nu se citesc, nu se descarcă, nu se partajează, nu intră în arhivele
+    obișnuite și nu se scot din copiile de umbră."""
+    base, data = _panel_dirs()
+    apps = [base, *_hub_dirs(), *_ark_dirs()]
+    key = (data, tuple(apps), tuple(_hub_data()))
+    if _secret["key"] == key and time.time() - _secret["t"] < 5:
+        return _secret["v"]
+    out = [data, *_hub_data(), *(a / "data" for a in _ark_dirs())]
+    for a in apps:
+        out += [c / "data" for c in _copies(a)]
+    try:
+        from .website import caddy_dir
+        cd = _real(caddy_dir())
+        site = _site_dir()
+        if not (site and (site == cd or _inside(site, cd))) and cd not in base.parents and cd != base:
+            out.append(cd)
+    except Exception:  # noqa: BLE001
+        pass
+    if d := _sys_drive():
+        w = _real(os.environ.get("SystemRoot", str(d / "Windows")))
+        # conturile Windows (SAM, SECURITY), profilele de serviciu (aici își ține Caddy cheile certificatelor), cheile DPAPI
+        out += [w / "System32" / "config", w / "SysWOW64" / "config", w / "ServiceProfiles", w / "System32" / "Microsoft" / "Protect",
+                w / "repair", w / "NTDS", d / "ProgramData" / "Microsoft" / "Crypto", d / "ProgramData" / "Microsoft" / "Protect",
+                d / "ProgramData" / "Caddy", d / "System Volume Information"]
+    out = list(dict.fromkeys(out))
+    _secret.update(t=time.time(), key=key, v=out)
+    return out
+
+
 def guard_read(path: Path):
-    """Datele panoului și ale eSurvey AI Hub (parole, secrete 2FA, chei, certificate, conversații) nu se citesc,
-    listează sau descarcă din Fișiere."""
+    """Datele panoului și ale aplicațiilor (parole, secrete 2FA, chei, certificate, conversații) și conturile Windows nu se
+    citesc, listează sau descarcă din Fișiere."""
     _, data = _panel_dirs()
     if path == data or _inside(path, data):
         raise FileError("Dosarul de date al Server Manager (parole, chei, setări) nu poate fi accesat din Fișiere.")
     for hd in _hub_data():
         if path == hd or _inside(path, hd):
             raise FileError("Dosarul de date al eSurvey AI Hub sau eSurvey Dosare (conturi, date, chei) nu poate fi accesat din Fișiere.")
+    for sd in secret_dirs():
+        if path == sd or _inside(path, sd):
+            raise FileError("Dosarul conține parole sau chei (Windows, certificate sau aplicații) și nu poate fi accesat din Fișiere.")
+
+
+def holds_secrets(path: Path) -> bool:
+    """Dosarul cuprinde, undeva în el, date protejate."""
+    return any(_inside(sd, path) for sd in secret_dirs() if sd.exists())
+
+
+# pe discul Windows: aici se află programe care rulează cu drepturi depline
+_SYSTEM_AREAS = {"windows", "program files", "program files (x86)", "programdata", "recovery", "boot", "efi", "perflogs", "msocache",
+                 "config.msi", "system volume information", "documents and settings"}
+
+
+def _system_area(path: Path) -> bool:
+    drive = _sys_drive()
+    if any(x.lower() in ("$recycle.bin", "system volume information") for x in path.parts[1:2]):
+        return True
+    if not drive or not _inside(path, drive):
+        return False
+    rel = [x.lower() for x in path.relative_to(drive).parts]
+    if not rel:
+        return False
+    if rel[0] in _SYSTEM_AREAS or rel[0].startswith("$"):
+        return True
+    # programele și scripturile care pornesc singure la conectarea unui utilizator
+    return rel[0] == "users" and len(rel) > 2 and (rel[2] == "appdata" or (len(rel) > 3 and rel[3] in ("windowspowershell", "powershell")))
+
+
+def _no_root_file(path: Path):
+    """Un fișier pus direct în C:\\ poate fi pornit de Windows în locul altui program (ex. C:\\Program.exe)."""
+    if path.parent == _sys_drive():
+        raise FileError("Nu se pun fișiere direct în rădăcina discului Windows; alege un dosar.")
+
+
+def needs_password(path) -> bool:
+    """Scrierea aici schimbă programe pe care ARK Manager le pornește ca SYSTEM: se cere parola panoului."""
+    p = _real(path)
+    return any(p == x or _inside(p, x) for x in _ark_programs())
 
 
 def guard_write(path: Path):
     """În dosarul panoului nu se scrie, nu se creează, nu se redenumește și nu se șterge nimic din Fișiere
-    (codul rulează ca SYSTEM); excepție: dosarul site-ului, dacă stă acolo."""
+    (codul rulează ca SYSTEM); excepție: dosarul site-ului, dacă stă acolo. La fel în dosarele de sistem Windows."""
     guard_read(path)
     base, _ = _panel_dirs()
     if path == base or _inside(path, base):
@@ -123,6 +235,12 @@ def guard_write(path: Path):
     for h in _hub_dirs():   # codul Hub-ului rulează ca serviciu: nu se modifică din Fișiere
         if path == h or _inside(path, h):
             raise FileError("Dosarul eSurvey AI Hub / eSurvey Dosare este protejat: se actualizează doar prin instalare.ps1.")
+    if _system_area(path):
+        raise FileError("Dosarele de sistem Windows (Windows, Program Files, ProgramData…) sunt protejate la scriere. Pentru așa ceva folosește PowerShell.")
+    progs = _ark_programs()
+    for a in _ark_dirs():
+        if (path == a or _inside(path, a)) and not any(path == x or _inside(path, x) for x in progs):
+            raise FileError("Dosarul ARK Manager este protejat: codul lui rulează cu drepturi depline. Se actualizează din el însuși.")
 
 
 def safe_path(p: str) -> Path:
@@ -228,8 +346,12 @@ def rename(path: str, new_name: str):
     if why := is_protected(src):
         raise FileError(f"Nu se poate redenumi: {why}.")
     guard_write(src)
+    if holds_secrets(src):               # altfel datele ar ieși de sub protecție cu alt nume
+        raise FileError("Nu se poate redenumi: dosarul cuprinde date protejate ale unei aplicații.")
     dst = _child(str(src.parent), new_name)
     guard_write(dst)
+    if src.is_file():
+        _no_root_file(dst)
     if dst.exists():
         raise FileError("Există deja un element cu acest nume.")
     src.rename(dst)
@@ -243,6 +365,8 @@ def delete(path: str):
     if why := is_protected(p):
         raise FileError(f"Nu se poate șterge: {why}.")
     guard_write(p)
+    if holds_secrets(p):
+        raise FileError("Nu se poate șterge: dosarul cuprinde date protejate ale unei aplicații.")
     if p.is_dir() and not p.is_symlink():
         shutil.rmtree(p)
     else:
@@ -253,6 +377,7 @@ def upload_target(folder: str, filename: str) -> Path:
     name = Path(filename.replace("\\", "/")).name
     p = _child(folder, name)
     guard_write(p)
+    _no_root_file(p)
     if p.exists():
         stem, suf = p.stem, p.suffix
         i = 1
@@ -287,6 +412,7 @@ def read_text(path: str) -> dict:
 def write_text(path: str, text: str, encoding: str = "utf-8", bom: bool = False, expected_mtime: float | None = None):
     p = safe_path(path)
     guard_write(p)
+    _no_root_file(p)
     if not p.is_file():
         raise FileError("Nu este un fișier.")
     if expected_mtime and abs(p.stat().st_mtime - expected_mtime) > 0.001:

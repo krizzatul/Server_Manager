@@ -1,8 +1,9 @@
 """Rute: Setările panoului: aspect, utilizatori, acces, adresă publică."""
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 
-from .. import auth, publicaccess, runtime, settings
+from .. import auth, confirm, publicaccess, runtime, settings
 from ..auth import audit, require_user
 from ..config import IS_WINDOWS
 from ..web import _body, _err, _need_code
@@ -59,11 +60,11 @@ async def api_users_begin(request: Request, s=Depends(require_user)):
     d = await _body(request)
     purpose = "move" if d.get("purpose") == "move" else "new"
     if purpose == "move":   # schimbarea factorului 2FA: parola + codul de pe telefonul actual
-        u = auth.get_users().get(s["user"]) or {}
-        if not auth.verify_password(str(d.get("password", "")), u.get("password", "")):
-            audit(s["user"], "2FA", "parolă greșită la mutarea 2FA", s["ip_now"], ok=False)
-            raise HTTPException(403, "Parola este greșită.")
-    _need_code(s, d, critical=True)
+        try:                # greșelile se numără ca la autentificare, altfel o sesiune furată ar putea ghici parola aici
+            await run_in_threadpool(confirm.unlock, s, str(d.get("password", "")), "mutarea 2FA")
+        except confirm.ConfirmError as e:
+            raise HTTPException(403, str(e))
+    _need_code(s, d, critical=True)          # după parola bună, confirmarea e deja dată
     return settings.totp_begin(purpose, s["user"] if purpose == "move" else str(d.get("username", "")).strip()[:32])
 
 
@@ -150,6 +151,7 @@ def api_roots_get(s=Depends(require_user)):
 @router.post("/api/settings/roots")
 async def api_roots_save(request: Request, s=Depends(require_user)):
     d = await _body(request)
+    _need_code(s, d, critical=True)
     try:
         r = settings.save_roots(d.get("roots"))
         audit(s["user"], "setări: dosare permise", ", ".join(r), s["ip_now"])

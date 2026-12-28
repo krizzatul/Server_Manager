@@ -57,7 +57,7 @@ async def api_vss_action(request: Request, s=Depends(require_user)):
         await run_in_threadpool(_wa, winadmin.vss_create, str(d.get("volume", "")))
         audit(s["user"], "copie de umbră creată", str(d.get("volume")), s["ip_now"])
     elif a == "delete":
-        _need_code(s, d)
+        _need_code(s, d, critical=True)
         await run_in_threadpool(_wa, winadmin.vss_delete, str(d.get("id", "")))
         audit(s["user"], "copie de umbră ștearsă", str(d.get("label") or d.get("id")), s["ip_now"])
     elif a == "storage":
@@ -122,7 +122,7 @@ def api_disks_size(disk: int, part: int, s=Depends(require_user)):
 async def api_disks_action(request: Request, s=Depends(require_user)):
     d = await _body(request)
     if d.get("action") not in ("rescan", "label"):
-        _need_code(s, d)
+        _need_code(s, d, critical=d.get("action") in ("format", "delete"))
     msg = await run_in_threadpool(_wa, disks.action, d)
     audit(s["user"], "discuri", msg, s["ip_now"])
     return {"ok": True, "message": msg}

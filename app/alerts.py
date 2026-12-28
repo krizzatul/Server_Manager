@@ -134,6 +134,7 @@ def save(d: dict, user: str) -> dict:
     de = d.get("email")
     if de is not None:
         e = c["email"]
+        where = (e["host"], e["port"], e["security"])
         for k in ("host", "user", "from", "to"):
             if k in de:
                 e[k] = str(de[k]).strip()[:200]
@@ -146,6 +147,11 @@ def save(d: dict, user: str) -> dict:
             e["security"] = de["security"]
         if de.get("password"):
             e["password"] = str(de["password"])[:200]
+        elif e["password"] and (e["host"], e["port"], e["security"]) != where:
+            # parola salvată e pentru serverul vechi: nu ajunge singură la altul și nici pe o conexiune necriptată
+            e["password"] = ""
+            if de.get("enabled"):
+                raise AlertError("Ai schimbat serverul de email: scrie din nou parola. Cea salvată nu se trimite la alt server.")
         e["enabled"] = bool(de.get("enabled"))
         if e["enabled"]:
             if not e["host"] or not e["to"]:

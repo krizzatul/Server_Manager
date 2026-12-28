@@ -195,6 +195,7 @@ def test_pastreaza_ultimele(lume):
 
 
 def test_parola_nu_ajunge_in_browser(lume, login):
+    login.confirm()
     r = login.get("/api/safecopy")
     assert r.status_code == 200 and PW not in r.text and r.json()["has_passphrase"] is True
     assert login.post("/api/safecopy", json={"dest": str(lume["dest"]), "passphrase": "scurta"}).status_code == 400

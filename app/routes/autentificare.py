@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from .. import alerts, auth
+from .. import alerts, auth, confirm
 from ..auth import (
     SESSION_COOKIE, audit, check_password, clear_failures, client_ip, create_session, destroy_session, get_users,
     is_locked, register_failure, require_user)
@@ -80,6 +80,17 @@ async def api_stepup(request: Request, s=Depends(require_user)):
     return {"ok": True, "step_up": on}
 
 
+@router.post("/api/confirm")
+async def api_confirm(request: Request, s=Depends(require_user)):
+    """Parola panoului, cerută înaintea unei acțiuni care poate da control asupra serverului (răspunsul 428)."""
+    d = await _body(request)
+    try:
+        await run_in_threadpool(confirm.unlock, s, str(d.get("password") or ""))
+    except confirm.ConfirmError as e:
+        _err(e)
+    return {"ok": True, "minutes": confirm.UNLOCK // 60}
+
+
 @router.get("/api/account/sessions")
 def api_sessions(s=Depends(require_user)):
     return auth.list_sessions(s["token"])
@@ -100,6 +111,10 @@ async def api_revoke(request: Request, s=Depends(require_user)):
 @router.post("/api/account/password")
 async def api_password(request: Request, s=Depends(require_user)):
     d = await _body(request)
+    try:
+        await run_in_threadpool(confirm.unlock, s, str(d.get("current", "")), "schimbarea parolei")
+    except confirm.ConfirmError as e:
+        _err(e)
     try:
         await run_in_threadpool(auth.change_password, s["user"], str(d.get("current", "")), str(d.get("new", "")), str(d.get("code", "")), need_code=step_up_on())
     except ValueError as e:

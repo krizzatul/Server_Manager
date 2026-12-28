@@ -51,12 +51,12 @@ def test_codul_corect_dupa_5_greseli_e_blocat(login):
 
 
 def test_doar_la_login_fara_cod(login):
-    """Setarea oprită: mutarea 2FA cere doar parola, iar acțiunile critice nu mai cer cod."""
+    """Setarea oprită: mutarea 2FA și acțiunile critice cer parola, nu codul."""
     r = login.post("/api/settings/users/begin", json={"purpose": "move", "password": "gresita"})
     assert r.status_code == 403
     r = login.post("/api/settings/users/begin", json={"purpose": "move", "password": "Parola-Test-12345"})
     assert r.status_code == 200, r.text
     r = login.post("/api/settings/users/delete", json={"username": "nu-exista"})
-    assert r.status_code != 403
+    assert r.status_code == 400                    # parola dată mai sus ține 30 de minute
     r = login.post("/api/account/password", json={"current": "Parola-Test-12345", "new": "AltaParola-12345"})
     assert r.status_code == 200, r.text

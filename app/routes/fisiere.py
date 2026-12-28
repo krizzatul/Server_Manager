@@ -6,9 +6,14 @@ from fastapi.responses import FileResponse
 
 from .. import files, folders
 from ..auth import audit, require_user
-from ..web import _body, _err
+from ..web import _body, _err, _need_password
 
 router = APIRouter()
+
+
+def _own(s, *paths):
+    if any(files.needs_password(p) for p in paths if p):
+        _need_password(s)
 
 
 @router.get("/api/files/roots")
@@ -38,6 +43,7 @@ def api_download(path: str, s=Depends(require_user)):
 
 @router.post("/api/files/upload")
 async def api_upload(request: Request, folder: str = Form(...), file: UploadFile = File(...), s=Depends(require_user)):
+    _own(s, folder)
     try:
         target = files.upload_target(folder, file.filename or "fisier")
         need = int(request.headers.get("content-length") or 0)
@@ -54,6 +60,7 @@ async def api_upload(request: Request, folder: str = Form(...), file: UploadFile
 @router.post("/api/files/mkdir")
 async def api_mkdir(request: Request, s=Depends(require_user)):
     d = await _body(request)
+    _own(s, d.get("folder"))
     try:
         p = files.make_dir(str(d["folder"]), str(d["name"]))
         audit(s["user"], "dosar nou", str(p), s["ip_now"])
@@ -65,6 +72,7 @@ async def api_mkdir(request: Request, s=Depends(require_user)):
 @router.post("/api/files/rename")
 async def api_rename(request: Request, s=Depends(require_user)):
     d = await _body(request)
+    _own(s, d.get("path"))
     try:
         p = files.rename(str(d["path"]), str(d["name"]))
         audit(s["user"], "redenumire", f"{d['path']} → {p}", s["ip_now"])
@@ -76,6 +84,7 @@ async def api_rename(request: Request, s=Depends(require_user)):
 @router.post("/api/files/delete")
 async def api_delete(request: Request, s=Depends(require_user)):
     d = await _body(request)
+    _own(s, d.get("path"))
     try:
         files.delete(str(d["path"]))
         audit(s["user"], "ștergere", str(d["path"]), s["ip_now"])
@@ -95,6 +104,7 @@ def api_read_text(path: str, s=Depends(require_user)):
 @router.post("/api/files/text")
 async def api_write_text(request: Request, s=Depends(require_user)):
     d = await _body(request)
+    _own(s, d.get("path"))
     try:
         mtime = files.write_text(str(d["path"]), str(d["text"]), str(d.get("encoding", "utf-8")), bool(d.get("bom")),
                                  d.get("modified"))

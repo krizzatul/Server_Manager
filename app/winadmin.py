@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .config import BASE_DIR, CONFIG, IS_WINDOWS, save_config
-from .winops import WinOpsError, _as_list, _cached, _invalidate, ps
+from .winops import WinOpsError, _as_list, _cached, _invalidate, exact_name, ps
 
 # ================================================================= SARCINI PROGRAMATE
 _TASKS_PS = r"""
@@ -57,6 +57,7 @@ def tasks(include_microsoft: bool = False) -> list:
 def task_action(path: str, name: str, action: str):
     if not re.fullmatch(r"\\[^\x00-\x1f\"]{0,240}", path or "") or not re.fullmatch(r"[^\x00-\x1f\"\\/]{1,200}", name or ""):
         raise WinOpsError("Nume de sarcină invalid.")
+    exact_name(name, "sarcină"), exact_name(path, "dosar de sarcini")
     if action not in ("run", "stop", "enable", "disable"):
         raise WinOpsError("Acțiune necunoscută.")
     if action == "disable" and _protected_task(name):
@@ -262,9 +263,64 @@ def _inside(snap: dict, rel: str) -> Path:
     return snap["device"] + sep + sep.join(parts), parts
 
 
+def _names(folder) -> set:
+    with os.scandir(folder) as it:
+        return {e.name.lower() for e in it}
+
+
+def _original(s: dict, parts: list) -> Path:
+    """Locul de pe disc al unui element din copie. Fiecare nume trebuie să fie exact cel din copie: un nume scurt
+    (SERVER~1) sau cu punct la final ar deschide același dosar, dar ar ocoli verificările după nume."""
+    cur = Path(s["device"] + ("\\" if IS_WINDOWS else "/"))
+    for x in parts:
+        try:
+            if x.lower() not in _names(cur):
+                raise WinOpsError("Elementul nu există în copie.")
+        except OSError as e:
+            raise WinOpsError(f"Nu pot citi dosarul din copie: {e}") from None
+        cur = cur / x
+        if cur.is_symlink() or getattr(os.lstat(cur), "st_file_attributes", 0) & 0x400:
+            raise WinOpsError("Legăturile spre alte dosare nu se deschid din copii.")
+    return Path(s["letter"] + os.sep, *parts)
+
+
+def _vss_guard(s: dict, parts: list, restore: bool = False) -> Path:
+    """Aceleași reguli ca în Fișiere: ce nu se citește sau nu se scrie acolo nu se scoate nici din copia de umbră."""
+    from . import files
+    orig = _original(s, parts)
+    real = files._real(orig)
+    try:
+        for p in (orig, real):
+            files.guard_read(p)
+        if restore:
+            files.safe_path(str(orig))
+            for p in (orig, real):
+                files.guard_write(p)
+            if files.holds_secrets(orig) or files.holds_secrets(real):
+                raise files.FileError("Dosarul cuprinde parole sau date protejate ale unei aplicații. Restaurează doar subdosarul de care ai nevoie; "
+                                      "datele aplicațiilor se restaurează din Backup → Panou și aplicații.")
+    except files.FileError as e:
+        raise WinOpsError(str(e)) from None
+    return orig
+
+
+def _no_links(folder, names):
+    out = []
+    for n in names:
+        try:
+            st = os.lstat(os.path.join(folder, n))
+            if os.path.islink(os.path.join(folder, n)) or getattr(st, "st_file_attributes", 0) & 0x400:
+                out.append(n)
+        except OSError:
+            pass
+    return out
+
+
 def vss_browse(snap_id: str, rel: str) -> dict:
     s = _snap(snap_id)
     p, parts = _inside(s, rel)
+    if parts and s.get("letter"):
+        _vss_guard(s, parts)
     base = p
     items = []
     try:
@@ -290,7 +346,7 @@ def vss_restore(snap_id: str, rel: str, by: str) -> str:
         raise WinOpsError("Alege un fișier sau un dosar, nu tot volumul.")
     if not s.get("letter"):
         raise WinOpsError("Volumul copiei nu are literă.")
-    orig = Path(s["letter"] + "\\" + "\\".join(parts))
+    orig = _vss_guard(s, parts, restore=True)
     stamp = (s.get("created") or "")[:16].replace("T", " ").replace(":", "-")
     target = orig.with_name(f"{orig.stem} (restaurat {stamp}){orig.suffix}") if not os.path.isdir(src) else orig.with_name(f"{orig.name} (restaurat {stamp})")
     n = 2
@@ -299,7 +355,7 @@ def vss_restore(snap_id: str, rel: str, by: str) -> str:
         n += 1
     target.parent.mkdir(parents=True, exist_ok=True)
     if os.path.isdir(src):
-        shutil.copytree(src, target)
+        shutil.copytree(src, target, ignore=_no_links)      # o legătură din copie ar aduce fișiere din alt loc
     else:
         shutil.copy2(src, target)
     return str(target)

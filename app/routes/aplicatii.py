@@ -21,6 +21,7 @@ def api_ark(s=Depends(require_user)):
 @router.post("/api/ark/dir")
 async def api_ark_dir(request: Request, s=Depends(require_user)):
     d = await _body(request)
+    _need_code(s, d, critical=True)
     try:
         ark.set_dir(str(d.get("dir", "")))
     except ark.ArkError as e:
@@ -111,6 +112,7 @@ async def api_hub(s=Depends(require_user)):
 @router.post("/api/hub/dir")
 async def api_hub_dir(request: Request, s=Depends(require_user)):
     d = await _body(request)
+    _need_code(s, d, critical=True)
     try:
         hub.set_dir(str(d.get("dir", "")))
     except hub.HubError as e:
@@ -175,6 +177,7 @@ async def api_dosare(s=Depends(require_user)):
 @router.post("/api/dosare/dir")
 async def api_dosare_dir(request: Request, s=Depends(require_user)):
     d = await _body(request)
+    _need_code(s, d, critical=True)
     try:
         D.set_dir(str(d.get("dir", "")))
     except dosare.AppError as e:

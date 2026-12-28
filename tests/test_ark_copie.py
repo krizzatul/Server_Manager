@@ -116,6 +116,7 @@ def test_nume_din_afara_dosarului(m):
 
 
 def test_rute(m, login):
+    login.confirm()
     d, c = m
     r = login.get("/api/ark/setup").json()
     assert r["nodata"] and "config.json" in r["error"]

@@ -56,6 +56,9 @@ async def api_ab_save(request: Request, s=Depends(require_user)):
 async def api_unblock(request: Request, s=Depends(require_user)):
     d = await _body(request)
     ip = str(d.get("ip", ""))
-    security.unblock(ip, by=s["user"], why="deblocat manual")
+    try:
+        security.unblock(ip, by=s["user"], why="deblocat manual")
+    except security.SecurityError as e:
+        _err(e)
     audit(s["user"], "deblocare IP", ip, s["ip_now"])
     return {"ok": True}

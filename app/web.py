@@ -1,7 +1,7 @@
 """Ce folosesc toate rutele: citirea corpului JSON, erorile afișabile, confirmarea cu codul 2FA și țara unui IP."""
 from fastapi import HTTPException, Request
 
-from . import auth, geoip, winops, winupdate
+from . import auth, confirm, geoip, winops, winupdate
 from .auth import audit
 from .config import CONFIG
 
@@ -35,8 +35,10 @@ _code_misses: dict = {}
 
 def _need_code(s, d, critical: bool = False):
     """Codul 2FA la operațiile sensibile se cere doar dacă e pornită setarea „cere codul și la operațiile sensibile”
-    (implicit oprită: 2FA doar la autentificare). critical marchează acțiunile cu impact mare (conturi, 2FA,
-    actualizare, acces/expunere, chei API); în interfață ele cer în continuare confirmare."""
+    (implicit oprită: 2FA doar la autentificare). critical marchează acțiunile care pot da control asupra serverului
+    (conturi, actualizare, acces/expunere, restaurări, chei API): fără cod, ele cer parola panoului."""
+    if critical and not step_up_on():
+        return _need_password(s)
     ok = _code_ok(s, d)
     if not ok:
         audit(s["user"], "setări", "cod 2FA greșit la confirmare", s["ip_now"], ok=False)
@@ -47,6 +49,12 @@ def _need_code(s, d, critical: bool = False):
             audit(s["user"], "sesiune închisă", "5 coduri 2FA greșite la confirmare", s["ip_now"], ok=False)
             raise HTTPException(401, "Prea multe coduri greșite. Sesiunea a fost închisă; autentifică-te din nou.")
         raise HTTPException(403, "Cod 2FA greșit sau deja folosit. Așteaptă codul următor.")
+
+
+def _need_password(s):
+    """428: pagina cere parola, o trimite la /api/confirm și repetă singură cererea (static/js/nucleu.js)."""
+    if not confirm.ok(s):
+        raise HTTPException(428, "Confirmă cu parola panoului.")
 
 
 def _wa(fn, *a):

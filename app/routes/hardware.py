@@ -4,7 +4,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import energy, fans, idrac, idracset
 from ..auth import require_user
-from ..web import _body, _code_ok, _err, _need_code
+from ..web import _body, _err, _need_code
 
 router = APIRouter()
 
@@ -41,8 +41,7 @@ def api_idrac_sel(refresh: int = 0, s=Depends(require_user)):
 @router.post("/api/idrac/config")
 async def api_idrac_config(request: Request, s=Depends(require_user)):
     d = await _body(request)
-    if not _code_ok(s, d):
-        _err(Exception("Cod 2FA greșit."))
+    _need_code(s, d, critical=True)
     try:
         return await run_in_threadpool(idrac.save, d, s["user"])
     except idrac.IdracError as e:
@@ -52,8 +51,7 @@ async def api_idrac_config(request: Request, s=Depends(require_user)):
 @router.post("/api/idrac/accept-cert")
 async def api_idrac_cert(request: Request, s=Depends(require_user)):
     d = await _body(request)
-    if not _code_ok(s, d):
-        _err(Exception("Cod 2FA greșit."))
+    _need_code(s, d, critical=True)
     try:
         return await run_in_threadpool(idrac.accept_new_cert, s["user"])
     except idrac.IdracError as e:
@@ -66,9 +64,9 @@ def api_fans(s=Depends(require_user)):
     return fans.status()
 
 
-async def _change(request: Request, s, fn):
+async def _change(request: Request, s, fn, critical=False):
     d = await _body(request)
-    _need_code(s, d, critical=True)
+    _need_code(s, d, critical=critical)
     try:
         return await run_in_threadpool(fn, d, s["user"])
     except idrac.IdracError as e:
@@ -115,7 +113,7 @@ async def api_idrac_settings_change(request: Request, s=Depends(require_user)):
 
 @router.post("/api/idrac/ssh-key")
 async def api_idrac_ssh_key(request: Request, s=Depends(require_user)):
-    return await _change(request, s, idracset.trust)
+    return await _change(request, s, idracset.trust, critical=True)
 
 
 # ----------------------------------------------------------------- consumul

@@ -157,6 +157,8 @@ def _check_path(path: str) -> str:
     panel = Path(os.path.realpath(BASE_DIR))
     if rp == panel or panel in rp.parents or rp in panel.parents:
         raise WinOpsError("Dosarul panoului conține parole și chei; nu poate fi partajat (nici un dosar care îl cuprinde).")
+    if files.holds_secrets(rp):
+        raise WinOpsError("Dosarul cuprinde parole sau chei ale unei aplicații; partajează un subdosar.")
     return str(rp)
 
 
