@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.66.0 — codul versiunii, la actualizare
+- De la versiunea următoare, panoul se actualizează doar cu **codul versiunii**, pe care îl primești în conversația cu Claude. Codul dovedește că fișierele descărcate sunt chiar cele pregătite: dacă cineva ar intra în contul GitHub, nu ar putea instala nimic pe server.
+- Codul nu apare pe GitHub. Dacă nu se potrivește, nu se instalează nimic.
+- Se poate da și la actualizarea eSurvey AI Hub și eSurvey Dosare; acolo e opțional, până când conversațiile lor vor da și ele codul.
+- Cererea codului se poate opri din Setări → Actualizări, cu parola panoului.
+
 ## 1.65.0 — securitate: serverul web, autentificarea și reparațiile mici
 - **Serverul web (Caddy) se actualizează din panou**: Site web → Prezentare → „Actualizează”. Versiunea nouă, 2.11.9, repară mai multe probleme de securitate. Site-ul și adresele publice se întrerup câteva secunde; dacă versiunea nouă nu pornește, revine singură cea veche.
 - După actualizare, comenzile spre serverul web le mai pot da doar panoul și administratorii, iar panoul recunoaște cererile care vin cu adevărat de la el.

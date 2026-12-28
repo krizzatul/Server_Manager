@@ -157,7 +157,7 @@ async def api_hub_install(request: Request, s=Depends(require_user)):
     _need_code(s, d, critical=True)
     try:
         hub.install(str(d.get("admin", "")), str(d.get("password", "")), str(d.get("token", "")), str(d.get("name", "")),
-                    update=bool(d.get("update")))
+                    update=bool(d.get("update")), code=str(d.get("version_code") or ""))
     except hub.HubError as e:
         _err(e)
     audit(s["user"], "AI Hub: " + ("actualizare pornită" if d.get("update") else "instalare pornită"),
@@ -222,7 +222,7 @@ async def api_dosare_install(request: Request, s=Depends(require_user)):
     _need_code(s, d, critical=True)
     try:
         D.install(str(d.get("admin", "")), str(d.get("password", "")), str(d.get("token", "")), str(d.get("name", "")),
-                  update=bool(d.get("update")))
+                  update=bool(d.get("update")), code=str(d.get("version_code") or ""))
     except dosare.AppError as e:
         _err(e)
     audit(s["user"], "Dosare: " + ("actualizare pornită" if d.get("update") else "instalare pornită"),

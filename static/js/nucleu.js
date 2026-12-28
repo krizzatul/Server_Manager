@@ -163,6 +163,24 @@ document.addEventListener("click", async (e) => {
   else if (!f.value.split("\n").some((x) => x.trim().toLowerCase() === r.dir.toLowerCase())) f.value = [f.value.trimEnd(), r.dir].filter(Boolean).join("\n");
   f.dispatchEvent(new Event("change", { bubbles: true }));
 });
+// Codul versiunii, primit în conversația cu Claude. must = false: se poate lăsa gol. Întoarce textul sau null.
+function askVersionCode(text, must) {
+  return new Promise((res) => {
+    const m = modal("Codul versiunii", `<p style="margin:0 0 12px">${text}</p>
+      <div class="form-row"><label for="vc_in">Cod${must ? "" : " (dacă îl ai)"}</label><input id="vc_in" class="mono" placeholder="ABCD-EFGH-IJKL-MNOP-QRST" maxlength="60" autocomplete="off" spellcheck="false"></div>
+      <div class="hint">Îl primești în conversația cu Claude în care s-a pregătit versiunea. Dovedește că nimeni nu a schimbat ce e pe GitHub.</div><p class="ps-err" id="vc_err" role="alert"></p>`,
+      `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Instalează</button>`);
+    const inp = $("#vc_in", m); inp.focus();
+    const done = (ok) => {
+      const v = inp.value.trim();
+      if (ok && (must || v) && v.replace(/[^A-Za-z0-9]/g, "").length !== 20) { $("#vc_err", m).textContent = "Codul are 20 de caractere, în cinci grupe."; return inp.focus(); }
+      m.remove(); res(ok ? v : null);
+    };
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); });
+    m.addEventListener("mousedown", (e) => { if (e.target === m) res(null); });
+    m.addEventListener("click", (e) => { const x = e.target.dataset.x; if (x) done(x === "yes"); });
+  });
+}
 function promptBox(title, label, value = "") {
   return new Promise((res) => {
     const m = modal(title, `<div class="form-row"><label>${esc(label)}</label><input id="pv" value="${esc(value)}"></div>`,

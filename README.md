@@ -70,12 +70,17 @@ Panoul poate opri servicii, șterge fișiere și modifica firewall-ul, deci **nu
 2. **Cloudflare Tunnel** cu Cloudflare Access (ai nevoie de un domeniu, ex. `server.esurvey.ro`): tunelul face HTTPS cu certificat valid. În `data\config.json` pui `"host": "127.0.0.1"` și `"tls": false`.
 3. **Port forwarding** 8443 din router spre server: merge, protejat de parolă + 2FA + blocare după 5 încercări greșite, dar e cea mai expusă variantă. Dacă ai IP fix acasă/la birou, folosește `-PermiteDeLa` cu acel IP.
 
+## Publicarea unei versiuni (pentru Claude)
+
+După ce versiunea a ajuns pe `main`, rulează `python tools/amprenta.py` în clona în care a fost scrisă și **dă codul utilizatorului în conversație**: fără el, panoul nu instalează versiunea. Codul nu se scrie pe GitHub (nici în CHANGELOG, commit, PR sau issue), altfel nu mai dovedește nimic. Aceeași unealtă merge pentru eSurvey AI Hub și eSurvey Dosare: `python tools/amprenta.py arhiva.zip` sau rulată cu altă referință git din depozitul lor.
+
 ## Securitate inclusă
 
 - Parolă (minim 12 caractere, stocată cu scrypt) **+ cod 2FA** obligatoriu; un cod nu poate fi refolosit.
 - Blocare IP 15 minute după 5 încercări greșite; blocare a contului 30 de minute după 10 încercări greșite din orice IP.
 - **Parola se cere din nou** (o dată la 30 de minute, pe sesiune și adresă) la acțiunile care pot da control asupra serverului: utilizatori, conturi Windows, actualizări, acces din internet, restaurări, chei API, PowerShell.
 - Fișiere nu scrie în dosarele de sistem Windows și nu citește dosare cu parole sau chei; aceleași reguli se aplică la copiile de umbră, partajări și backup.
+- **Codul versiunii:** actualizarea cere un cod primit în afara GitHub, deci un cont GitHub compromis nu ajunge ca să se instaleze ceva pe server.
 - După login vezi data și IP-ul autentificării anterioare — dacă nu le recunoști, schimbă parola și închide celelalte sesiuni (Securitate → Cont și sesiuni).
 - Sesiunea se închide după 60 min fără activitate reală (reîmprospătările automate nu o țin deschisă) și oricum după 12 ore; cookie HttpOnly / Secure / SameSite=Strict, protecție CSRF.
 - HTTPS; regula de firewall a panoului (`ServerManager-Panel`) nu poate fi oprită din panou, iar „Blochează IP” refuză IP-ul tău curent — ca să nu te blochezi singur.

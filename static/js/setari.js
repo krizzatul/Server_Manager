@@ -269,6 +269,8 @@ apps.setari = {
         <div class="form-row"><label>Token de acces</label><input id="up_tok" type="password" autocomplete="off"></div>
         <div class="form-row"><span></span><div class="hint" id="up_tokh"></div></div>
         <div class="form-row"><label>Verificare automată</label><label class="sw"><input type="checkbox" id="up_auto"> de două ori pe zi</label></div>
+        <div class="form-row"><label>Codul versiunii</label><label class="sw"><input type="checkbox" id="up_need"> se cere la fiecare actualizare</label></div>
+        <div class="form-row"><span></span><div class="hint">Lasă-l pornit: dacă cineva ar intra în contul GitHub, nu ar putea instala nimic pe server.</div></div>
         <div class="toolbar" style="justify-content:flex-end;margin:0"><button id="up_save">Salvează sursa</button></div></div>
       <div class="box" style="margin-top:12px"><h2>Actualizare dintr-o arhivă</h2>
         <p class="muted" style="margin:0 0 8px">Dacă ai primit managerul ca ServerManager.zip, îl poți instala de aici, fără să-l copiezi pe server.</p>
@@ -284,24 +286,26 @@ apps.setari = {
     this.$("#up_save").addEventListener("click", async () => {
       const code = await askCode("Confirmă schimbarea sursei de actualizări.", { critical: true });
       if (!code) return;
-      const body = { repo: this.$("#up_repo").value, branch: this.$("#up_br").value, token: this.$("#up_tok").value, auto_check: this.$("#up_auto").checked, code };
+      const body = { repo: this.$("#up_repo").value, branch: this.$("#up_br").value, token: this.$("#up_tok").value, auto_check: this.$("#up_auto").checked, need_code: this.$("#up_need").checked, code };
       try { await act(() => post("/api/update/source", body), "Sursa a fost salvată."); this.$("#up_tok").value = ""; this.showUpd(await post("/api/update/check")); } catch {}
     });
     this.$("#up_zbtn").addEventListener("click", async () => {
       const f = this.$("#up_zip").files[0];
       if (!f) return toast("Alege mai întâi arhiva .zip.", true);
-      const code = await askCode(`Instalez <b>${esc(f.name)}</b>. Versiunea actuală se salvează automat, iar managerul repornește.`, { critical: true });
-      if (!code) return;
-      const fd = new FormData(); fd.append("file", f); fd.append("code", code);
+      const vc = await askVersionCode(`Instalez <b>${esc(f.name)}</b>. Versiunea actuală se salvează automat, iar managerul repornește.`, this.needCode);
+      if (vc === null) return;
+      const code = STEP_UP ? await askCode("Confirmi instalarea arhivei.", { critical: true }) : "-"; if (!code) return;
+      const fd = new FormData(); fd.append("file", f); fd.append("code", code); fd.append("version_code", vc);
       try { const r = await act(() => api("/api/update/upload", { method: "POST", body: fd })); this.follow(r.version); } catch {}
     });
     this.root.addEventListener("click", async (e) => {
       const go = e.target.closest("[data-upgo]");
       if (go) {
-        const code = await askCode(`Actualizez managerul la versiunea <b>${esc(go.dataset.upgo)}</b>. Versiunea actuală se salvează automat; dacă cea nouă nu pornește, se revine singur la ea.`, { critical: true });
-        if (!code) return;
+        const vc = await askVersionCode(`Actualizez managerul la versiunea <b>${esc(go.dataset.upgo)}</b>. Versiunea actuală se salvează automat; dacă cea nouă nu pornește, se revine singur la ea.`, this.needCode);
+        if (vc === null) return;
+        const code = STEP_UP ? await askCode("Confirmi actualizarea.", { critical: true }) : "-"; if (!code) return;
         go.disabled = true; go.textContent = "Se descarcă…";
-        try { const r = await act(() => post("/api/update/github", { code })); this.follow(r.version); } catch { go.disabled = false; go.textContent = "Actualizează acum"; }
+        try { const r = await act(() => post("/api/update/github", { code, version_code: vc })); this.follow(r.version); } catch { go.disabled = false; go.textContent = "Actualizează acum"; }
       }
       const rb = e.target.closest("[data-rb]");
       if (rb) {
@@ -325,8 +329,9 @@ apps.setari = {
       : `<div class="notice" style="margin-top:10px"><b>${r.status === "rolled_back" ? "Actualizarea a fost anulată automat" : "Actualizarea a eșuat"}</b> (${fmtTime(r.time)}): ${esc(r.error || "")}</div>`;
     this.$("#up_new").innerHTML = d.update ? `<div class="box" style="margin-top:12px"><h2>Ce aduce versiunea ${esc(d.available)}</h2>
         <pre class="chlog">${esc(d.changelog || "—")}</pre><div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" data-upgo="${esc(d.available)}">Actualizează acum</button></div></div>` : "";
+    this.needCode = d.source.need_code !== false;
     if (!this.srcLoaded) {
-      this.$("#up_repo").value = d.source.repo; this.$("#up_br").value = d.source.branch; this.$("#up_auto").checked = d.source.auto_check;
+      this.$("#up_repo").value = d.source.repo; this.$("#up_br").value = d.source.branch; this.$("#up_auto").checked = d.source.auto_check; this.$("#up_need").checked = d.source.need_code;
       this.srcLoaded = true;
     }
     this.$("#up_tokh").innerHTML = (d.source.has_token ? "<b>Token setat.</b> Lasă gol ca să-l păstrezi. " : "") +

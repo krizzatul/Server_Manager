@@ -21,6 +21,7 @@ from pathlib import Path
 
 import psutil
 
+from . import vercode
 from .config import CONFIG, IS_WINDOWS, save_config, sysexe
 
 CANDIDATES = [r"C:\eSurveyAIHub", r"D:\eSurveyAIHub", r"C:\ESRV-AI-HUB", r"D:\ESRV-AI-HUB"]
@@ -309,7 +310,7 @@ def _ps_quote(s: str) -> str:
     return "'" + s.replace("'", "''") + "'"
 
 
-def install(admin: str, password: str, token: str = "", name: str = "", update: bool = False):
+def install(admin: str, password: str, token: str = "", name: str = "", update: bool = False, code: str = ""):
     """Pornește instalarea în fundal. Parola primului administrator ajunge la instalare.ps1 doar prin mediul
     procesului (nu în linia de comandă și nu în jurnal) și nu se păstrează în panou.
     update=True: actualizare la ultima versiune; conturile și datele rămân, nu se cere administrator."""
@@ -353,6 +354,10 @@ def install(admin: str, password: str, token: str = "", name: str = "", update: 
             z, prefix = _check_zip(_gh(f"zipball/{sha}", tok, timeout=180))
             ver = z.read(prefix + "VERSION").decode("utf-8", "replace").strip()
             say(f"✔ Descărcat eSurvey AI Hub {ver} (commit {sha[:10]})")
+            if vercode.clean(code):
+                if not vercode.matches(z, prefix, code):
+                    raise HubError(vercode.NOT_SAME)
+                say("✔ Codul versiunii se potrivește")
             if update and appbackup.HUB.copying():        # a început cât se descărca arhiva
                 raise HubError("eSurvey AI Hub își face acum copia de siguranță; actualizează-l după ce termină.")
             _inst["step"] = "Copiez fișierele…"

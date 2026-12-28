@@ -24,6 +24,7 @@ from pathlib import Path
 
 import psutil
 
+from . import vercode
 from .config import CONFIG, IS_WINDOWS, save_config, sysexe
 
 MAX_ZIP = 50 * 1024 * 1024
@@ -313,7 +314,7 @@ class Companion:
                 "changelog": _changes_since(self._upd["changelog"], cur) if av and cur else "", "error": self._upd["error"],
                 "checked": int(self._upd["t"]) or None}
 
-    def install(self, admin: str, password: str, token: str = "", name: str = "", update: bool = False):
+    def install(self, admin: str, password: str, token: str = "", name: str = "", update: bool = False, code: str = ""):
         """Pornește instalarea în fundal. Parola primului administrator ajunge la instalare.ps1 doar prin mediul
         procesului (nu în linia de comandă și nu în jurnal) și nu se păstrează în panou.
         update=True: actualizare la ultima versiune; conturile și datele rămân, nu se cere administrator."""
@@ -342,7 +343,7 @@ class Companion:
             save_config(CONFIG)
         tok = token or self.token()
         self._inst.update(running=True, step=f"Descarc {self.name} de pe GitHub…", log=[], error=None, done=False, update=update)
-        threading.Thread(target=self._run_install, args=(admin, password, name, update, tok), daemon=True, name=f"{self.key}-install").start()
+        threading.Thread(target=self._run_install, args=(admin, password, name, update, tok, code), daemon=True, name=f"{self.key}-install").start()
 
     def _not_copying(self):
         from . import appbackup
@@ -350,7 +351,7 @@ class Companion:
         if b and b.copying():
             raise AppError(f"{self.name} își face acum copia de siguranță; actualizează după ce termină.")
 
-    def _run_install(self, admin, password, name, update, tok):
+    def _run_install(self, admin, password, name, update, tok, code=""):
         say = lambda line: self._inst["log"].append(line.rstrip())  # noqa: E731
         try:
             sha = self._upd["sha"] if update and self._upd["sha"] and time.time() - self._upd["t"] < 3600 else \
@@ -360,6 +361,10 @@ class Companion:
             z, prefix = self.check_zip(self._gh(f"zipball/{sha}", tok, timeout=180))
             ver = z.read(prefix + "VERSION").decode("utf-8", "replace").strip()
             say(f"✔ Descărcat {self.name} {ver} (commit {sha[:10]})")
+            if vercode.clean(code):
+                if not vercode.matches(z, prefix, code):
+                    raise AppError(vercode.NOT_SAME)
+                say("✔ Codul versiunii se potrivește")
             if update:                               # copia putea începe cât se descărca arhiva
                 self._not_copying()
             self._inst["step"] = "Copiez fișierele…"

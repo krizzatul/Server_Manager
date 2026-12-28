@@ -192,8 +192,9 @@ apps.hub = {
     this.$("#hub_av").addEventListener("click", async (e) => {
       if (!e.target.closest("#hub_upd")) return;
       const v = this.av?.available || "ultima versiune";
-      const code = await askCode(`Actualizezi <b>eSurvey AI Hub</b> la <b>${esc(v)}</b>. Hub-ul repornește; conturile și datele rămân.`, { critical: true }); if (!code) return;
-      try { await post("/api/hub/install", { update: true, code }); this.drawInst(await api("/api/hub/install")); } catch (err) { toast(err.message, true); }
+      const vc = await askVersionCode(`Actualizezi <b>eSurvey AI Hub</b> la <b>${esc(v)}</b>. Hub-ul repornește; conturile și datele rămân.`, false); if (vc === null) return;
+      const code = STEP_UP ? await askCode("Confirmi actualizarea.", { critical: true }) : "-"; if (!code) return;
+      try { await post("/api/hub/install", { update: true, code, version_code: vc }); this.drawInst(await api("/api/hub/install")); } catch (err) { toast(err.message, true); }
     });
     this.drawAv(false);
     this.drawPub();
@@ -330,8 +331,9 @@ function companionApp(o) {
       this.$("#" + id("av")).addEventListener("click", async (e) => {
         if (!e.target.closest("#" + id("upd"))) return;
         const ver = this.av?.available || "ultima versiune";
-        const code = await askCode(`Actualizezi <b>${esc(o.title)}</b> la <b>${esc(ver)}</b>. Aplicația repornește; conturile și datele rămân.`, { critical: true }); if (!code) return;
-        try { await post(`/api/${k}/install`, { update: true, code }); this.drawInst(await api(`/api/${k}/install`)); } catch (err) { toast(err.message, true); }
+        const vc = await askVersionCode(`Actualizezi <b>${esc(o.title)}</b> la <b>${esc(ver)}</b>. Aplicația repornește; conturile și datele rămân.`, false); if (vc === null) return;
+      const code = STEP_UP ? await askCode("Confirmi actualizarea.", { critical: true }) : "-"; if (!code) return;
+        try { await post(`/api/${k}/install`, { update: true, code, version_code: vc }); this.drawInst(await api(`/api/${k}/install`)); } catch (err) { toast(err.message, true); }
       });
       this.drawAv(false);
       this.drawPub();

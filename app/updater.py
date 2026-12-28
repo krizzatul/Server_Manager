@@ -19,6 +19,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
+from . import vercode
 from .config import BASE_DIR, CONFIG, DATA_DIR, IS_WINDOWS, read_json, save_config, write_json
 
 UPDATES_DIR = BASE_DIR / "updates"
@@ -58,14 +59,15 @@ def newer(a: str, b: str) -> bool:
 
 # ============================================================ configurare sursă
 def cfg() -> dict:
-    c = {"repo": "", "branch": "main", "token": "", "auto_check": True}
+    c = {"repo": "", "branch": "main", "token": "", "auto_check": True, "need_code": True}
     c.update(CONFIG.get("update", {}))
     return c
 
 
 def public_cfg() -> dict:
     c = cfg()
-    return {"repo": c["repo"], "branch": c["branch"], "has_token": bool(c["token"]), "auto_check": c["auto_check"]}
+    return {"repo": c["repo"], "branch": c["branch"], "has_token": bool(c["token"]), "auto_check": c["auto_check"],
+            "need_code": c["need_code"]}
 
 
 def save_cfg(d: dict) -> dict:
@@ -76,7 +78,8 @@ def save_cfg(d: dict) -> dict:
     branch = str(d.get("branch", c["branch"])).strip() or "main"
     if not re.match(r"^[A-Za-z0-9._/-]{1,100}$", branch):
         raise UpdateError("Ramură invalidă.")
-    c.update(repo=repo, branch=branch, auto_check=bool(d.get("auto_check", c["auto_check"])))
+    c.update(repo=repo, branch=branch, auto_check=bool(d.get("auto_check", c["auto_check"])),
+             need_code=bool(d.get("need_code", c["need_code"])))
     tok = d.get("token")
     if tok is not None and str(tok).strip() != "":
         c["token"] = str(tok).strip()
@@ -314,11 +317,20 @@ def _restore_deps(freeze: Path | None):
         _pip_run(["-r", str(freeze)], "Refacerea pachetelor Python a eșuat")
 
 
-def apply(data: bytes, source: str, user: str) -> dict:
+def _check_code(z: zipfile.ZipFile, prefix: str, code: str):
+    if vercode.clean(code):
+        if not vercode.matches(z, prefix, code):
+            raise UpdateError(vercode.NOT_SAME)
+    elif cfg()["need_code"]:
+        raise UpdateError(vercode.MISSING)
+
+
+def apply(data: bytes, source: str, user: str, code: str = "") -> dict:
     """Rulează în fundal; starea se citește din status()."""
     if _state["busy"]:
         raise UpdateError("O actualizare este deja în curs.")
     z, prefix, version = _inspect(data)   # verificăm înainte de a porni firul, ca erorile să ajungă direct la utilizator
+    _check_code(z, prefix, code)
     _state.update(busy=True, step="Se pregătește…")
 
     def run():
