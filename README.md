@@ -72,6 +72,8 @@ Panoul poate opri servicii, șterge fișiere și modifica firewall-ul, deci **nu
 
 ## Publicarea unei versiuni (pentru Claude)
 
+Pe GitHub rulează doar testele pe Windows, o dată, la PR. Înainte de PR, rulează local: `node --check` pe `static/js/*.js` și `static/login.js`, `python -m pyflakes app tests tools design configurare.py`, `python -m bandit -q -r app -lll -iii`, `python -m pytest -q` și `python tools/test_interfata.py`. Pe `main` ajunge exact commit-ul testat (`git merge --ff-only`).
+
 După ce versiunea a ajuns pe `main`, rulează `python tools/amprenta.py` în clona în care a fost scrisă și **dă codul utilizatorului în conversație**: fără el, panoul nu instalează versiunea. Codul nu se scrie pe GitHub (nici în CHANGELOG, commit, PR sau issue), altfel nu mai dovedește nimic. Aceeași unealtă merge pentru eSurvey AI Hub și eSurvey Dosare: `python tools/amprenta.py arhiva.zip` sau rulată cu altă referință git din depozitul lor.
 
 ## Securitate inclusă

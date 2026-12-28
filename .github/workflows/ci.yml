@@ -1,58 +1,32 @@
 name: CI
+# Depozitul e privat, deci minutele GitHub Actions sunt limitate. Aici rulează doar ce nu se poate proba altfel: testele pe Windows,
+# o singură dată, înainte de publicare (pe main ajunge exact același commit). Testele pe Linux și cele de interfață se rulează
+# local înainte de PR: vezi README, „Publicarea unei versiuni”.
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:                  # un commit nou pe aceeași ramură oprește proba celui vechi
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   teste:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
       - name: Pachete (versiuni fixe, verificate după hash)
         run: python -m pip install --require-hashes --only-binary ":all:" -r requirements.lock
       - name: Unelte de test
-        run: python -m pip install pytest httpx pip-audit bandit pyflakes
-      - name: Nume nedefinite și importuri nefolosite
-        run: python -m pyflakes app tests tools configurare.py
+        run: python -m pip install pytest httpx pip-audit
       - name: Teste
         run: python -m pytest -q tests
-      - name: Sintaxă JavaScript
-        run: |
-          for f in static/js/*.js static/login.js; do node --check "$f" || exit 1; done
-        shell: bash
       - name: Vulnerabilități cunoscute în pachete
-        if: matrix.os == 'ubuntu-latest'
-        run: pip-audit --strict -r requirements.lock --require-hashes --disable-pip
-      - name: Analiză statică (doar gravitate mare)
-        if: matrix.os == 'ubuntu-latest'
-        run: bandit -q -r app -lll -iii
-
-  interfata:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Pachete
-        run: python -m pip install --require-hashes --only-binary ":all:" -r requirements.lock
-      - name: Browser de test
-        run: |
-          python -m pip install playwright==1.62.0
-          python -m playwright install --with-deps chromium
-      - name: Toate ferestrele, fără erori JavaScript
-        run: python tools/test_interfata.py
+        run: python -m pip_audit --strict -r requirements.lock --require-hashes --disable-pip
