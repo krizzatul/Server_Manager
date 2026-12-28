@@ -160,7 +160,7 @@ def test_dosare_nu_e_oprita_in_timpul_copiei(ds, monkeypatch, tmp_path):
     ds(hist=[_d("running")])
     monkeypatch.setattr(dosare.APP, "install_dir", tmp_path / "dosare")
     with pytest.raises(companion.AppError, match="copia de siguranță"):
-        dosare.APP.install("", "", update=True)
+        dosare.APP.install("", "", update=True, code="ABCD-EFGH-IJKL-MNOP-QRST")
     assert not dosare.APP._inst["running"]
 
 

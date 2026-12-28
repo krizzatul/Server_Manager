@@ -15,6 +15,7 @@ lume = test_copie_setari.lume          # aceeași „lume” (panou + Hub), plus
 
 APP = dosare.APP
 DOM = "ocpi.esurvey.ro"
+COD = "ABCD-EFGH-IJKL-MNOP-QRST"
 
 
 def _zip(files_: dict) -> bytes:
@@ -46,13 +47,35 @@ def test_validari_instalare(monkeypatch, tmp_path):
     monkeypatch.setattr(APP, "python_ok", lambda: (True, "C:\\Python312\\python.exe"))
     monkeypatch.setattr(APP, "install_dir", tmp_path / "d")
     with pytest.raises(companion.AppError, match="12"):
-        APP.install("igm", "scurta")
+        APP.install("igm", "scurta", code=COD)
     with pytest.raises(companion.AppError, match="numele"):
-        APP.install("igm", "parola-igm-lunga")
+        APP.install("igm", "parola-igm-lunga", code=COD)
     monkeypatch.setattr(APP, "find_dir", lambda: "C:\\eSurveyDosare")
     monkeypatch.setattr(APP, "overview", lambda: {"found": True, "running": True})
     with pytest.raises(companion.AppError, match="deja"):
-        APP.install("igm", "o-parola-foarte-lunga")
+        APP.install("igm", "o-parola-foarte-lunga", code=COD)
+
+
+@pytest.mark.parametrize("update", [True, False])
+def test_fara_codul_versiunii_nu_se_descarca_nimic(monkeypatch, update):
+    monkeypatch.setattr(companion, "save_config", lambda c: None)
+    monkeypatch.setitem(CONFIG, "dosare", {"dir": "x"})
+    monkeypatch.setattr(APP, "_gh", lambda *a, **k: pytest.fail("a descărcat"))
+    monkeypatch.setattr(companion.threading, "Thread", lambda **k: pytest.fail("a pornit"))
+    for c in ("", " - "):
+        with pytest.raises(companion.AppError, match="Scrie codul versiunii"):
+            APP.install("igm", "o-parola-foarte-lunga", update=update, code=c)
+    APP.set_need_code(False)
+    assert CONFIG["dosare"] == {"dir": "x", "need_code": False} and APP.install_state()["need_code"] is False
+    monkeypatch.setattr(APP, "find_dir", lambda: "C:\\alt dosar")
+    monkeypatch.setattr(APP, "overview", lambda: {"running": True})
+    with pytest.raises(companion.AppError) as e:                 # trece de cod și se oprește la verificarea următoare
+        APP.install("igm", "o-parola-foarte-lunga", update=update)
+    assert "codul" not in str(e.value)
+
+
+def test_oprirea_codului_cere_parola(login):
+    assert login.post("/api/dosare/need-code", json={"on": False}).status_code == 428 and APP.need_code()
 
 
 def test_rute_cer_autentificare_si_cod(login):
@@ -63,7 +86,7 @@ def test_rute_cer_autentificare_si_cod(login):
     for path in ("/api/dosare/overview", "/api/dosare/public", "/api/dosare/install", "/api/dosare/update"):
         assert anon.get(path).status_code == 401
     assert login.get("/api/dosare/overview").json()["found"] in (True, False)
-    r = login.post("/api/dosare/install", json={"admin": "igm", "password": "x"})
+    r = login.post("/api/dosare/install", json={"admin": "igm", "password": "x", "version_code": COD})
     assert r.status_code == 400 and not APP._inst["running"]          # pe Linux: „doar pe Windows”
 
 

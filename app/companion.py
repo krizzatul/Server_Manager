@@ -226,7 +226,7 @@ class Companion:
 
     def install_state(self) -> dict:
         return {**{k: v for k, v in self._inst.items() if k != "log"}, "log": "\n".join(self._inst["log"][-200:]),
-                "has_token": bool(self.token()), "python": self.python_ok()[1]}
+                "has_token": bool(self.token()), "python": self.python_ok()[1], "need_code": self.need_code()}
 
     def _gh(self, path: str, token: str, accept="application/vnd.github+json", timeout=60) -> bytes:
         req = urllib.request.Request(f"https://api.github.com/repos/{self.repo}/{path}",
@@ -314,12 +314,22 @@ class Companion:
                 "changelog": _changes_since(self._upd["changelog"], cur) if av and cur else "", "error": self._upd["error"],
                 "checked": int(self._upd["t"]) or None}
 
+    def need_code(self) -> bool:
+        """Codul versiunii e obligatoriu: instalarea aplicației rulează cu drepturi depline pe server."""
+        return bool(self._conf().get("need_code", True))
+
+    def set_need_code(self, on: bool):
+        CONFIG[self.key] = {**self._conf(), "need_code": bool(on)}
+        save_config(CONFIG)
+
     def install(self, admin: str, password: str, token: str = "", name: str = "", update: bool = False, code: str = ""):
         """Pornește instalarea în fundal. Parola primului administrator ajunge la instalare.ps1 doar prin mediul
         procesului (nu în linia de comandă și nu în jurnal) și nu se păstrează în panou.
         update=True: actualizare la ultima versiune; conturile și datele rămân, nu se cere administrator."""
         if self._inst["running"]:
             raise AppError("Instalarea rulează deja.")
+        if self.need_code() and not vercode.clean(code):          # înainte de a descărca ceva
+            raise AppError(vercode.MISSING)
         if self._watch["paused"]:
             raise AppError(f"Datele {self.name} se restaurează acum; încearcă după ce termină.")
         found = self.find_dir()

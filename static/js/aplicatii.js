@@ -163,7 +163,21 @@ apps.ark = {
   },
 };
 
+// Bifa „Cere codul versiunii”, comună ferestrelor aplicațiilor instalate din panou. k = numele din /api/<k>/…
+const needCodeUi = (k, title) => ({
+  needBox() { return `<label class="sw muted" style="margin-top:10px;font-size:12.5px"><input type="checkbox" id="${k}_need" ${this.needCode === false ? "" : "checked"}> Cere codul versiunii la instalare și actualizare</label>`; },
+  setNeed(st) { if (st.need_code === undefined) return; this.needCode = st.need_code; const c = this.$(`#${k}_need`); if (c) c.checked = st.need_code; },
+  bindNeed() {
+    this.$(`#${k}_need`).addEventListener("change", async (e) => {
+      const on = e.target.checked;
+      if (!on && !(await confirmBox(`Fără cod, cineva intrat în contul GitHub ar putea instala un program străin pe server, la următoarea actualizare ${title}.`, "Nu mai cere codul"))) { e.target.checked = true; return; }
+      try { this.setNeed(await act(() => post(`/api/${k}/need-code`, { on }), "Salvat.")); } catch { this.setNeed({ need_code: !on }); }
+    });
+  },
+});
+
 apps.hub = {
+  ...needCodeUi("hub", "eSurvey AI Hub"),
   title: "eSurvey AI Hub", icon: "hub", w: 760, h: 460, every: 10000,
   tick() { return this.refresh(); },
   init() {
@@ -200,15 +214,6 @@ apps.hub = {
     this.drawAv(false);
     this.drawPub();
     try { const st = await api("/api/hub/install"); this.setNeed(st); if (st.update && (st.running || st.log)) this.drawInst(st); } catch {}
-  },
-  needBox() { return `<label class="sw muted" style="margin-top:10px;font-size:12.5px"><input type="checkbox" id="hub_need" ${this.needCode === false ? "" : "checked"}> Cere codul versiunii la instalare și actualizare</label>`; },
-  setNeed(st) { if (st.need_code === undefined) return; this.needCode = st.need_code; const c = this.$("#hub_need"); if (c) c.checked = st.need_code; },
-  bindNeed() {
-    this.$("#hub_need").addEventListener("change", async (e) => {
-      const on = e.target.checked;
-      if (!on && !(await confirmBox("Fără cod, cineva intrat în contul GitHub ar putea instala un program străin pe server, la următoarea actualizare a Hub-ului.", "Nu mai cere codul"))) { e.target.checked = true; return; }
-      try { this.setNeed(await act(() => post("/api/hub/need-code", { on }), "Salvat.")); } catch { this.setNeed({ need_code: !on }); }
-    });
   },
   async drawPub() {
     let d; try { d = await api("/api/hub/public"); } catch (e) { const x = this.$("#hub_pub"); if (x) x.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
@@ -321,6 +326,7 @@ apps.hub = {
 function companionApp(o) {
   const k = o.key, id = (s) => `${k}_${s}`;
   return {
+    ...needCodeUi(k, o.title),
     title: o.title, icon: o.icon, w: 760, h: 480, every: 10000,
     tick() { return this.refresh(); },
     init() { this.root.innerHTML = `<div class="content" id="body"></div>`; this.refresh(); },
@@ -338,19 +344,20 @@ function companionApp(o) {
         <p class="muted" style="margin-top:14px">${o.about} Conturile se administrează din aplicație (Administrare), separat de cele ale acestui panou. Aplicația își face singură copiile: Administrare → Copii de siguranță. Dosar: <span class="mono">${esc(v.dir)}</span>${v.auto_restart ? `<br>Panoul a repornit aplicația automat ultima dată la ${esc(v.auto_restart)} (se oprise).` : ""}</p>
         <div class="box" style="margin-top:12px"><h2>Acces din internet</h2><div id="${id("pub")}"><span class="muted">Se încarcă…</span></div></div>
         <div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Actualizare<button class="small" id="${id("chk")}" style="margin-left:auto">Verifică acum</button></h2>
-          <div id="${id("av")}"><span class="muted">Verific versiunea de pe GitHub…</span></div><div id="${id("inst")}"></div></div>`;
+          <div id="${id("av")}"><span class="muted">Verific versiunea de pe GitHub…</span></div><div id="${id("inst")}"></div>${this.needBox()}</div>`;
+      this.bindNeed();
       this.$("#" + id("open")).addEventListener("click", () => this.url() && window.open(this.url(), "_blank", "noopener"));
       this.$("#" + id("chk")).addEventListener("click", () => this.drawAv(true));
       this.$("#" + id("av")).addEventListener("click", async (e) => {
         if (!e.target.closest("#" + id("upd"))) return;
         const ver = this.av?.available || "ultima versiune";
-        const vc = await askVersionCode(`Actualizezi <b>${esc(o.title)}</b> la <b>${esc(ver)}</b>. Aplicația repornește; conturile și datele rămân.`, false); if (vc === null) return;
-      const code = STEP_UP ? await askCode("Confirmi actualizarea.", { critical: true }) : "-"; if (!code) return;
+        const vc = await askVersionCode(`Actualizezi <b>${esc(o.title)}</b> la <b>${esc(ver)}</b>. Aplicația repornește; conturile și datele rămân.`, this.needCode !== false); if (vc === null) return;
+        const code = STEP_UP ? await askCode("Confirmi actualizarea.", { critical: true }) : "-"; if (!code) return;
         try { await post(`/api/${k}/install`, { update: true, code, version_code: vc }); this.drawInst(await api(`/api/${k}/install`)); } catch (err) { toast(err.message, true); }
       });
       this.drawAv(false);
       this.drawPub();
-      try { const st = await api(`/api/${k}/install`); if (st.update && (st.running || st.log)) this.drawInst(st); } catch {}
+      try { const st = await api(`/api/${k}/install`); this.setNeed(st); if (st.update && (st.running || st.log)) this.drawInst(st); } catch {}
     },
     async drawPub() {
       let d; try { d = await api(`/api/${k}/public`); } catch (e) { const x = this.$("#" + id("pub")); if (x) x.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
@@ -417,7 +424,7 @@ function companionApp(o) {
             <div class="hint">Parola nu se păstrează în panou.${v ? " Dacă administratorul există deja, contul lui rămâne neschimbat." : ""} ${esc(o.after || "")}</div>
             ${st.python && !/^[A-Za-z]:\\/.test(st.python) ? `<div class="notice" style="margin-top:8px">${esc(st.python)}</div>` : ""}
             <div class="toolbar" style="justify-content:flex-end;margin:8px 0 0"><button class="primary" id="${id("go")}">${v ? "Instalează din nou" : "Instalează " + esc(o.title)}</button></div></div>
-          <div id="${id("inst")}"></div></div>
+          <div id="${id("inst")}"></div>${this.needBox()}</div>
           <div class="box" style="margin-top:12px"><h2>E deja instalat în alt dosar?</h2>
           <div class="form-row"><label>Dosarul aplicației</label>${dirField(`<input id="${id("dir")}" placeholder="dosarul cu instalare.ps1">`, { mode: "exist" })}</div>
           <div class="toolbar" style="justify-content:flex-end;margin:0"><button id="${id("save")}">Salvează</button></div></div>`;
@@ -425,7 +432,9 @@ function companionApp(o) {
           try { await act(() => post(`/api/${k}/dir`, { dir: this.$("#" + id("dir")).value }), "Salvat."); this.$("#body").innerHTML = ""; this.refresh(); } catch {}
         });
         this.$("#" + id("go")).addEventListener("click", () => this.install());
+        this.bindNeed();
       }
+      this.setNeed(st);
       this.drawInst(st);
     },
     drawInst(st) {
@@ -446,9 +455,10 @@ function companionApp(o) {
       const a = this.$("#" + id("a")).value.trim(), p = this.$("#" + id("p")).value;
       if (p.length < 12) return toast("Parola trebuie să aibă minim 12 caractere.", true);
       if (p !== this.$("#" + id("p2")).value) return toast("Parolele nu coincid.", true);
-      const code = await askCode(`Instalezi <b>${esc(o.title)}</b> pe server, cu administratorul <b>${esc(a)}</b>.`, { critical: true }); if (!code) return;
+      const vc = await askVersionCode(`Instalezi <b>${esc(o.title)}</b> pe server, cu administratorul <b>${esc(a)}</b>.`, this.needCode !== false); if (vc === null) return;
+      const code = STEP_UP ? await askCode("Confirmi instalarea.", { critical: true }) : "-"; if (!code) return;
       try {
-        await post(`/api/${k}/install`, { admin: a, password: p, name: this.$("#" + id("nm")).value.trim(), token: this.$("#" + id("t")).value.trim(), code });
+        await post(`/api/${k}/install`, { admin: a, password: p, name: this.$("#" + id("nm")).value.trim(), token: this.$("#" + id("t")).value.trim(), code, version_code: vc });
         this.$("#" + id("p")).value = this.$("#" + id("p2")).value = this.$("#" + id("t")).value = "";
         this.drawInst(await api(`/api/${k}/install`));
       } catch (e) { toast(e.message, true); }

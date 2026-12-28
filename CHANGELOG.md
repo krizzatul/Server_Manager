@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.68.0 — codul versiunii la eSurvey Dosare
+- **eSurvey Dosare** se instalează și se actualizează doar cu codul versiunii, primit în conversația lui, la fel ca eSurvey AI Hub. Fără cod nu se descarcă nimic.
+- Cererea se poate opri din fereastra eSurvey Dosare, cu parola panoului.
+
 ## 1.67.0 — codul versiunii la AI Hub, alt model pentru scanări
 - **eSurvey AI Hub** se instalează și se actualizează doar cu codul versiunii, primit în conversația lui. Fără cod nu se descarcă nimic. Cererea se poate opri din fereastra Hub-ului, cu parola panoului.
 - Dacă un cod nu se potrivește, mesajul spune pentru ce versiune trebuie cerut codul.
