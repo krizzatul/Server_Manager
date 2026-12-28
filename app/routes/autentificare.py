@@ -5,7 +5,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import alerts, auth, confirm
 from ..auth import (
-    SESSION_COOKIE, audit, check_password, clear_failures, client_ip, create_session, destroy_session, get_users,
+    SESSION_COOKIE, audit, check_password, client_ip, create_session, destroy_session, get_users,
     is_locked, register_failure, require_user)
 from ..config import CONFIG, IS_WINDOWS, save_config
 from ..web import _body, _err, step_up_on
@@ -24,19 +24,19 @@ async def api_login(request: Request):
     user = str(d.get("username", ""))[:64]
     if not get_users():
         raise HTTPException(500, "Nu există niciun utilizator. Rulează configurare.py pe server.")
-    if auth.account_locked(user):
+    if auth.account_locked(user, ip):
         register_failure(ip)
         audit(user, "login", "cont blocat temporar", ip, ok=False)
         raise HTTPException(429, f"Contul este blocat temporar din cauza prea multor încercări greșite. Încearcă peste {CONFIG.get('account_lock_minutes', 30)} de minute.")
+    if not auth.attempt(user, ip):           # numărată înainte de verificare; se șterge dacă e bună
+        raise HTTPException(429, f"Prea multe încercări. Așteaptă {CONFIG['lockout_minutes']} minute.")
     known = await run_in_threadpool(check_password, user, str(d.get("password", "")))
     if not known or not await run_in_threadpool(auth.verify_code, user, str(d.get("code") or "")):
-        register_failure(ip)
-        auth.register_user_failure(user)
         audit(user, "login", "cod 2FA greșit, după o parolă corectă" if known else "date greșite", ip, ok=False)
         if auth.account_locked(user):
             audit(user, "cont blocat", f"{CONFIG.get('account_max_failures', 10)} încercări greșite în {CONFIG.get('account_window_minutes', 30)} min", ip, ok=False)
         raise HTTPException(401, "Utilizator, parolă sau cod 2FA greșit.")
-    clear_failures(ip)
+    auth.attempt_ok(user, ip)
     token = create_session(user, ip, request.headers.get("user-agent", ""))
     prev = auth.record_login(user, ip)
     audit(user, "login", "", ip)

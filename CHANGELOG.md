@@ -1,5 +1,16 @@
 # Noutăți Server Manager
 
+## 1.65.0 — securitate: serverul web, autentificarea și reparațiile mici
+- **Serverul web (Caddy) se actualizează din panou**: Site web → Prezentare → „Actualizează”. Versiunea nouă, 2.11.9, repară mai multe probleme de securitate. Site-ul și adresele publice se întrerup câteva secunde; dacă versiunea nouă nu pornește, revine singură cea veche.
+- După actualizare, comenzile spre serverul web le mai pot da doar panoul și administratorii, iar panoul recunoaște cererile care vin cu adevărat de la el.
+- **Autentificare**: cine îți știe numele de utilizator nu te mai poate ține afară. Blocarea contului nu se aplică în rețeaua locală și pe adresele de pe care ai mai intrat în ultimele 60 de zile; blocarea pe adresă rămâne.
+- Dacă adresa ta de internet se schimbă în timpul lucrului, panoul cere parola o dată. O sesiune copiată pe alt calculator, din altă rețea, nu mai merge.
+- Încercările de parolă trimise în paralel nu mai pot depăși limita.
+- MariaDB nu se instalează dacă suma de control nu e publicată.
+- Dacă Windows nu poate cripta o parolă, panoul nu o mai salvează în clar, ci spune că nu a salvat.
+- Jurnalul se împarte în fișiere de 5 MB și se păstrează ultimele șase.
+- Programele Windows folosite de panou se pornesc cu calea completă.
+
 ## 1.64.0 — securitate: o sesiune deschisă nu mai e de ajuns
 - **Parola panoului la acțiunile care pot da control asupra serverului**: utilizatori noi, conturi Windows, actualizări, acces din internet, restaurări, chei API, dosarele permise în Fișiere, formatarea și ștergerea partițiilor, ștergerea copiilor de umbră, iDRAC și destinația alertelor. Se cere o dată la 30 de minute, numai pentru sesiunea și adresa ta. Fără cod 2FA.
 - **Copii de umbră**: restaurarea respectă regulile din Fișiere. Datele panoului, ale aplicațiilor, certificatele și conturile Windows nu mai pot fi scoase din copii.

@@ -1,7 +1,10 @@
 """Autentificare: parolă (scrypt) + cod TOTP, sesiuni, limitare încercări, jurnal de audit."""
 import hashlib
 import hmac
+import ipaddress
 import json
+import logging
+import os
 import secrets
 import threading
 import time
@@ -11,12 +14,15 @@ import pyotp
 from fastapi import HTTPException, Request
 
 from . import secretbox
-from .config import AUDIT_FILE, CONFIG, USERS_FILE, read_json, write_json
+from .config import AUDIT_FILE, CONFIG, DATA_DIR, USERS_FILE, read_json, write_json
 
 SESSION_COOKIE = "sm_session"
 _sessions: dict[str, dict] = {}
 _failures: dict[str, list[float]] = {}
 _lock = threading.Lock()
+_audit_lock = threading.Lock()
+_attempt_lock = threading.Lock()
+log = logging.getLogger("servermanager")
 
 
 # ---------- parole ----------
@@ -62,6 +68,22 @@ def delete_user(username: str):
 
 
 # ---------- audit ----------
+AUDIT_MAX, AUDIT_KEEP = 5_000_000, 5         # jurnalul se împarte: cel curent + 5 mai vechi (cam 150.000 de rânduri)
+
+
+def _rotate_audit():
+    try:
+        if AUDIT_FILE.stat().st_size < AUDIT_MAX:
+            return
+        old = [AUDIT_FILE.with_name(f"{AUDIT_FILE.name}.{i}") for i in range(1, AUDIT_KEEP + 1)]
+        for a, b in list(zip(old, old[1:]))[::-1]:
+            if a.exists():
+                os.replace(a, b)
+        os.replace(AUDIT_FILE, old[0])
+    except OSError:                          # fișier deschis de altcineva: încercăm la următoarea scriere
+        pass
+
+
 def audit(user: str, action: str, detail: str = "", ip: str = "", ok: bool = True):
     entry = {
         "time": datetime.now().isoformat(timespec="seconds"),
@@ -71,17 +93,21 @@ def audit(user: str, action: str, detail: str = "", ip: str = "", ok: bool = Tru
         "detail": detail,
         "ok": ok,
     }
-    with _lock:
+    with _audit_lock:
+        _rotate_audit()
         with open(AUDIT_FILE, "a", encoding="utf-8") as f:
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
 def read_audit(limit: int = 300) -> list[dict]:
-    try:
-        with open(AUDIT_FILE, "r", encoding="utf-8") as f:
-            lines = f.readlines()[-limit:]
-    except FileNotFoundError:
-        return []
+    lines = []
+    for p in (AUDIT_FILE, AUDIT_FILE.with_name(AUDIT_FILE.name + ".1")):
+        if len(lines) < limit:
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    lines = f.readlines()[len(lines) - limit:] + lines
+            except OSError:
+                continue
     out = []
     for line in reversed(lines):
         try:
@@ -89,6 +115,41 @@ def read_audit(limit: int = 300) -> list[dict]:
         except json.JSONDecodeError:
             pass
     return out
+
+
+# ---------- serverul web din fața panoului ----------
+# Caddy pune la fiecare cerere o cheie pe care o citește din data\\ (doar SYSTEM și administratorii). Fără ea, orice program de
+# pe server s-ar putea da drept altă adresă, scriind singur X-Forwarded-For.
+PROXY_KEY_FILE = DATA_DIR / "proxy.key"
+_proxy = {"key": "", "seen": False}
+
+
+def proxy_key() -> str:
+    if not _proxy["key"]:
+        try:
+            _proxy["key"] = PROXY_KEY_FILE.read_text(encoding="ascii").strip()
+        except OSError:
+            pass
+        if len(_proxy["key"]) < 32:
+            _proxy["key"] = secrets.token_hex(32)
+            PROXY_KEY_FILE.write_text(_proxy["key"], encoding="ascii")
+    return _proxy["key"]
+
+
+def forget_proxy():
+    """Serverul web a revenit la o versiune care nu trimite cheia."""
+    _proxy["seen"] = False
+
+
+def from_proxy(request: Request) -> bool:
+    """Cererea chiar vine de la Caddy? Cheia devine obligatorie după prima cerere care o are: un Caddy mai vechi nu o trimite."""
+    given = request.headers.get("x-sm-proxy")
+    if given and hmac.compare_digest(given.encode(), proxy_key().encode()):
+        _proxy["seen"] = True
+        return True
+    if _proxy["seen"]:
+        log.warning("cerere locală care se dă drept serverul web")
+    return not _proxy["seen"]
 
 
 # ---------- limitare încercări ----------
@@ -100,7 +161,7 @@ def client_ip(request: Request) -> str:
         if CONFIG.get("public", {}).get("active"):
             xff = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
             if xff:
-                return xff
+                return xff if from_proxy(request) else direct
         cf = request.headers.get("cf-connecting-ip")
         if cf:
             return cf
@@ -116,9 +177,23 @@ def is_locked(ip: str) -> bool:
         return len(attempts) >= CONFIG["max_login_failures"]
 
 
+MAX_TRACKED = 5000                  # adrese și nume ținute minte; peste atât, cele mai vechi se uită
+
+
+def _trim(d: dict, keep_s: float):
+    if len(d) <= MAX_TRACKED:
+        return
+    now = time.time()
+    for k in [k for k, ts in d.items() if not ts or now - ts[-1] > keep_s]:
+        del d[k]
+    for k in sorted(d, key=lambda k: d[k][-1])[:max(0, len(d) - MAX_TRACKED)]:
+        del d[k]
+
+
 def register_failure(ip: str):
     with _lock:
         _failures.setdefault(ip, []).append(time.time())
+        _trim(_failures, CONFIG["lockout_minutes"] * 60)
 
 
 def clear_failures(ip: str):
@@ -136,7 +211,44 @@ def _acc():
 LAST_LOGIN_FILE = USERS_FILE.with_name("last_login.json")
 
 
-def account_locked(username: str) -> bool:
+KNOWN_FILE = USERS_FILE.with_name("known_ips.json")
+KNOWN_DAYS, KNOWN_MAX = 60, 20
+
+
+_LAN = [ipaddress.ip_network(x) for x in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "fe80::/10")]
+
+
+def lan(ip: str) -> bool:
+    """Adresă din rețeaua locală (nu și cea a serverului însuși)."""
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    a = getattr(a, "ipv4_mapped", None) or a
+    return any(a in n for n in _LAN if n.version == a.version)
+
+
+def known_ip(username: str, ip: str) -> bool:
+    """Adresă din rețeaua locală sau de pe care utilizatorul s-a mai autentificat. Blocarea contului nu se aplică aici, altfel
+    oricine îi știe numele l-ar putea ține afară; blocarea pe adresă (câteva greșeli) rămâne."""
+    if lan(ip):
+        return True
+    t = (read_json(KNOWN_FILE, {}).get(username) or {}).get(ip, 0)
+    return time.time() - t < KNOWN_DAYS * 86400
+
+
+def _remember_ip(username: str, ip: str):
+    now = time.time()
+    d = read_json(KNOWN_FILE, {})
+    mine = {k: t for k, t in {**(d.get(username) or {}), ip: now}.items() if now - t < KNOWN_DAYS * 86400}
+    d = {u: v for u, v in d.items() if u in get_users()}
+    d[username] = dict(sorted(mine.items(), key=lambda x: -x[1])[:KNOWN_MAX])
+    write_json(KNOWN_FILE, d)
+
+
+def account_locked(username: str, ip: str = "") -> bool:
+    if ip and known_ip(username, ip):
+        return False
     now = time.time()
     max_f, window, lock = _acc()
     with _lock:
@@ -149,6 +261,26 @@ def account_locked(username: str) -> bool:
 def register_user_failure(username: str):
     with _lock:
         _user_failures.setdefault(username, []).append(time.time())
+        _trim(_user_failures, _acc()[2])
+
+
+def attempt(username: str, ip: str) -> bool:
+    """Numără încercarea ca greșită înainte de verificare: cele trimise în paralel nu mai trec toate pe sub limită.
+    False = limita e deja atinsă, parola nu se mai verifică."""
+    with _attempt_lock:
+        if is_locked(ip) or account_locked(username, ip):
+            return False
+        register_failure(ip)
+        register_user_failure(username)
+        return True
+
+
+def attempt_ok(username: str, ip: str):
+    """A fost bună: încercarea de acum nu rămâne la greșeli. Greșelile altora asupra contului rămân numărate."""
+    clear_failures(ip)
+    with _lock:
+        if _user_failures.get(username):
+            _user_failures[username].pop()
 
 
 def recent_ip_failures(window_s: int) -> dict[str, int]:
@@ -220,7 +352,7 @@ def create_session(username: str, ip: str, ua: str = "") -> str:
     token = secrets.token_urlsafe(32)
     now = time.time()
     with _lock:
-        _sessions[token] = {"user": username, "ip": ip, "ua": ua[:200], "created": now, "last": now,
+        _sessions[token] = {"user": username, "ip": ip, "ips": {ip}, "ua": ua[:200], "created": now, "last": now,
                             "expires": now + CONFIG["session_minutes"] * 60}
     return token
 
@@ -259,7 +391,22 @@ def revoke_sessions(user: str, sid: str | None = None, keep_token: str | None = 
 
 def session_ips() -> set[str]:
     with _lock:
-        return {s["ip"] for s in _sessions.values() if s["expires"] > time.time()}
+        return {ip for s in _sessions.values() if s["expires"] > time.time() for ip in s["ips"]}
+
+
+def allow_ip(token: str, ip: str):
+    """Parola a fost dată din nou de pe o adresă nouă: sesiunea merge și de acolo."""
+    with _lock:
+        if token in _sessions:
+            _sessions[token]["ips"].add(ip)
+
+
+def _same_place(s: dict, ip: str) -> bool:
+    return ip in s["ips"] or (lan(ip) and any(lan(x) for x in s["ips"]))     # în rețeaua locală adresa se poate schimba (cablu, Wi-Fi)
+
+
+# de pe o adresă nouă se poate doar confirma parola sau ieși
+NEW_PLACE_OK = ("/api/confirm", "/api/logout")
 
 
 def record_login(username: str, ip: str) -> dict | None:
@@ -268,6 +415,7 @@ def record_login(username: str, ip: str) -> dict | None:
     prev = data.get(username)
     data[username] = {"time": datetime.now().isoformat(timespec="seconds"), "ip": ip}
     write_json(LAST_LOGIN_FILE, data)
+    _remember_ip(username, ip)
     return prev
 
 
@@ -298,4 +446,6 @@ def require_user(request: Request) -> dict:
     if request.method not in ("GET", "HEAD") and request.headers.get("x-sm-request") != "1":
         raise HTTPException(status_code=403, detail="Cerere respinsă (CSRF)")
     s["ip_now"] = client_ip(request)
+    if not _same_place(s, s["ip_now"]) and request.url.path not in NEW_PLACE_OK:
+        raise HTTPException(status_code=428, detail="Adresa ta de internet s-a schimbat. Confirmă parola ca să continui din noul loc.")
     return s

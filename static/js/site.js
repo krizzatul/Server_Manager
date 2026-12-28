@@ -30,6 +30,7 @@ apps.site = {
         await act(() => post("/api/site/restore", { name: rs.dataset.restore }), "Versiune restaurată.").catch(() => {});
         this.refresh();
       }
+      if (e.target.closest("#cd_up")) this.upgradeCaddy();
       if (e.target.closest("[data-openfiles]")) { apps.fisiere.goto = this.ov?.root; if (WM.wins.fisiere) closeWin("fisiere"); openApp("fisiere"); }
       if (e.target.closest("[data-gotab]")) this.switchTab(e.target.closest("[data-gotab]").dataset.gotab);
     });
@@ -57,6 +58,22 @@ apps.site = {
       <div class="box"><h2>Domeniu (DNS)</h2><div id="pdns" class="muted">Se verifică…</div></div></div>`;
     api("/api/site/health").then((h) => this.showHealth(h)).catch((e) => { const el = this.$("#pcert"); if (el) el.textContent = e.message; });
   },
+  caddyBox(c) {
+    if (!c?.version) return "";
+    if (c.running) return `<div class="notice info" style="margin-top:12px">${esc(c.step)}</div>`;
+    const err = c.error ? `<div class="notice" style="margin-top:12px">Actualizarea serverului web nu a reușit: ${esc(c.error)}</div>` : "";
+    return err + (c.update ? `<div class="notice" style="margin-top:12px">Serverul web (Caddy ${esc(c.version)}) are o versiune nouă, ${esc(c.latest)}, cu reparații de securitate. <button class="primary small" id="cd_up" style="margin-left:8px">Actualizează</button></div>` : `<div class="muted" style="margin-top:8px">Caddy ${esc(c.version)}, la zi.</div>`);
+  },
+  async upgradeCaddy() {
+    if (!(await confirmBox("Actualizez serverul web. Site-ul, panoul și aplicațiile din internet se întrerup câteva secunde. Dacă versiunea nouă nu pornește, revine singură cea veche.", "Actualizează"))) return;
+    try { await act(() => post("/api/site/caddy")); } catch { return; }
+    for (let i = 0; i < 100 && this.root.isConnected; i++) {                    // cât se schimbă programul, panoul nu răspunde
+      await new Promise((ok) => setTimeout(ok, 2000));
+      let o; try { o = await api("/api/site/overview"); } catch { continue; }
+      this.ov = o; if (this.tab === "prez") this.refresh_prez();
+      if (!o.caddy.running) return toast(o.caddy.error ? "Actualizarea serverului web nu a reușit." : `Serverul web rulează acum cu Caddy ${o.caddy.version}.`, !!o.caddy.error);
+    }
+  },
   refresh_prez() {
     const o = this.ov;
     const state = !o.installed ? `<span class="pill warn">Neinstalat</span>` : o.running ? `<span class="pill ok">Pornit</span>` : `<span class="pill bad">Oprit</span>`;
@@ -67,6 +84,7 @@ apps.site = {
         <div class="sh-btns">${!o.installed ? `<span class="muted">Rulează <b>instalare-site.ps1</b> pe server.</span>` : o.running
           ? `<button data-ctl="reload">Reîncarcă config.</button><button data-ctl="restart">Repornește</button><button class="danger" data-ctl="stop">Oprește</button>`
           : `<button class="primary" data-ctl="start">Pornește</button>`}</div></div>
+      ${this.caddyBox(o.caddy)}
       ${o.installed && !o.running ? `<div class="notice" style="margin-top:12px">Serverul web este oprit — site-ul nu este accesibil din internet.</div>` : ""}`;
     this.$("#pcards").innerHTML = `
       <div class="card"><div class="label">Vizitatori azi</div><div class="value">${o.today.visitors}</div><div class="sub">${o.today.views} pagini văzute</div></div>

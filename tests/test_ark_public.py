@@ -58,7 +58,7 @@ def test_pornire_si_oprire(srv):
     fp = CONFIG["public"]["ark"]["ca"]
     c = website.caddyfile()
     assert f"\n{DOM} {{\n\treverse_proxy https://127.0.0.1:3737 {{" in c and "tls_server_name localhost" in c
-    assert f'tls_trusted_ca_certs "{(srv.caddy / f"ark-ca-{fp}.crt").as_posix()}"' in c and "header_up" not in c
+    assert f'tls_trusted_ca_certs "{(srv.caddy / f"ark-ca-{fp}.crt").as_posix()}"' in c and c.count("header_up X-") == 1      # cheia merge doar spre panou
     s = arkpublic.status()
     assert s["url"] == f"https://{DOM}/" and s["proxy_ip"] == "127.0.0.1" and s["manager"]["no2fa"] == ["vlad"]
     with pytest.raises(publicaccess.PublicError, match="ARK Manager"):

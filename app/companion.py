@@ -24,7 +24,7 @@ from pathlib import Path
 
 import psutil
 
-from .config import CONFIG, IS_WINDOWS, save_config
+from .config import CONFIG, IS_WINDOWS, save_config, sysexe
 
 MAX_ZIP = 50 * 1024 * 1024
 MAX_UNZIPPED = 200 * 1024 * 1024
@@ -48,10 +48,11 @@ MOVED = """\t@pagina {
 def public_block(domain: str, port: int, https: bool) -> str:
     """Regula Caddy a unei aplicații publice (și a AI Hub-ului): fără port, cu restricțiile panoului, plus trecerea de la
     adresa veche. Dacă restricțiile nu se pot aplica pe 443, rămâne doar adresa cu portul panoului (vezi webguard.py)."""
-    from . import webguard
+    from . import webguard, website
     skip = "\n\t\ttransport http {\n\t\t\ttls_insecure_skip_verify\n\t\t}" if https else ""
     proxy = f"""\treverse_proxy {'https' if https else 'http'}://127.0.0.1:{port} {{
-\t\tflush_interval -1{skip}
+\t\tflush_interval -1
+\t\t{website.KEEP_HOST}{skip}
 \t}}
 }}
 """
@@ -372,7 +373,7 @@ class Companion:
                    + "; exit $LASTEXITCODE")
             env = {**os.environ, f"{self.env}_ADMIN_PASSWORD": "" if update else password, f"{self.env}_ADMIN_NAME": name[:80],
                    "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}     # ieșirea e un pipe: fără asta Python scrie în cp1252
-            p = subprocess.Popen(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", cmd],
+            p = subprocess.Popen([sysexe("powershell.exe"), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", cmd],
                                  cwd=str(self.install_dir), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             t0 = time.time()

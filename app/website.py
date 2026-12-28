@@ -9,6 +9,7 @@ import hmac
 import io
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -80,11 +81,38 @@ def names() -> list:
     return [d for d in [s.get("domain"), *s.get("aliases", []), *s.get("direct", [])] if d]
 
 
+# De la 2.11, Caddy trimite aplicațiilor cu HTTPS numele „127.0.0.1” în loc de cel cerut de browser, iar ele nu ar mai ști că
+# cererea vine din internet (după nume cer codul 2FA). De aceea numele cerut se transmite mereu, explicit.
+KEEP_HOST = "header_up Host {hostport}"
+MODERN = (2, 11)
+
+
+def _modern() -> bool:
+    """Caddy-ul instalat e destul de nou pentru canalul de administrare închis și pentru cheia dintre el și panou?"""
+    if _ver_force["modern"] is not None:
+        return _ver_force["modern"]
+    v = caddy_version()
+    return not v or tuple(int(x) for x in re.findall(r"\d+", v)[:2]) >= MODERN
+
+
+def _admin() -> str:
+    """Prin canalul de administrare se poate schimba toată configurația, iar Caddy rulează ca SYSTEM. Pe portul 2019 îl putea
+    folosi orice program de pe server; ca fișier în data\\, doar SYSTEM și administratorii."""
+    return "unix/" + (DATA_DIR / "caddy.sock").as_posix() if _modern() else "localhost:2019"
+
+
 def _panel_upstream() -> tuple[str, str]:
-    """Adresa internă a panoului și, dacă panoul folosește HTTPS cu certificat propriu, opțiunea de a-l accepta."""
+    """Adresa internă a panoului și opțiunile legăturii: numele cerut, cheia prin care panoul recunoaște serverul web și, dacă
+    panoul folosește HTTPS cu certificat propriu, acceptarea lui."""
+    from .auth import PROXY_KEY_FILE, proxy_key
     panel = f"{'https' if CONFIG['tls'] else 'http'}://127.0.0.1:{CONFIG['port']}"
-    tls_skip = "\n\t\t\ttransport http {\n\t\t\t\ttls_insecure_skip_verify\n\t\t\t}" if CONFIG["tls"] else ""
-    return panel, tls_skip
+    opts = f"\n\t\t\t{KEEP_HOST}"
+    if _modern():
+        proxy_key()
+        opts += f"\n\t\t\theader_up X-SM-Proxy {{file.{PROXY_KEY_FILE.as_posix()}}}"
+    if CONFIG["tls"]:
+        opts += "\n\t\t\ttransport http {\n\t\t\t\ttls_insecure_skip_verify\n\t\t\t}"
+    return panel, opts
 
 
 def _site_block() -> str:
@@ -193,7 +221,7 @@ def caddyfile() -> str:
     return f"""# Generat automat de Server Manager — modificările manuale se pierd la salvarea setărilor din panou.
 {{
 \temail {s['email']}
-{extra}\tadmin localhost:2019
+{extra}\tadmin {_admin()}
 \tlog {{
 \t\toutput file {clog} {{
 \t\t\troll_size 5MiB
@@ -248,15 +276,39 @@ def save_settings(d: dict):
 
 
 # ================================================================ control server web
-CADDY_VERSION = "2.8.4"
+CADDY_VERSION = "2.11.9"
+CADDY_SHA256 = "ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472"  # caddy_2.11.9_windows_amd64.zip
 _caddy_install = {"running": False, "step": "", "error": None}
+_ver = {"key": None, "v": ""}
+_ver_force = {"modern": None}
 
 
 def caddy_install_state() -> dict:
     return dict(_caddy_install, installed=caddy_exe().exists())
 
 
-CADDY_SHA256 = "2631fbe1c4f6fb08783ed6dc6ac238d6655b4c923abe2bce1433dbd7fd079630"  # caddy_2.8.4_windows_amd64.zip
+def caddy_version() -> str:
+    """Versiunea instalată („2.11.9”); gol dacă nu e instalat sau nu răspunde."""
+    p = caddy_exe()
+    try:
+        st = p.stat()
+    except OSError:
+        return ""
+    key = (str(p), st.st_mtime_ns, st.st_size)
+    if _ver["key"] != key:
+        try:
+            m = re.search(r"v?(\d+\.\d+\.\d+)", _run([str(p), "version"], timeout=20))
+        except (SiteError, OSError, subprocess.SubprocessError):
+            return _ver["v"] if _ver["key"] and _ver["key"][0] == str(p) else ""
+        _ver.update(key=key, v=m.group(1) if m else "")
+    return _ver["v"]
+
+
+def caddy_update() -> dict:
+    from .updater import newer
+    v = caddy_version()
+    return {"version": v, "latest": CADDY_VERSION, "update": bool(v and newer(CADDY_VERSION, v)),
+            **{k: _caddy_install[k] for k in ("running", "step", "error")}}
 
 
 def _download_caddy(d) -> bytes:
@@ -287,6 +339,122 @@ Invoke-WebRequest -UseBasicParsing -Uri $env:SM_URL -OutFile $env:SM_OUT -Timeou
     return data
 
 
+def _unpack(data: bytes, to: Path):
+    import zipfile
+    with zipfile.ZipFile(io.BytesIO(data)) as z, z.open("caddy.exe") as src, open(to, "wb") as out:
+        shutil.copyfileobj(src, out)
+
+
+def _wait(cond, sec: float) -> bool:
+    end = time.time() + sec
+    while not cond():
+        if time.time() > end:
+            return False
+        time.sleep(0.5)
+    return True
+
+
+def _listens(port: int) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=2):
+            return True
+    except OSError:
+        return False
+
+
+def _healthy(ports: list) -> bool:
+    """Rulează, ascultă pe toate porturile pe care le avea și primește comenzi."""
+    if not _wait(lambda: is_running() and all(_listens(p) for p in ports), 40):
+        return False
+    try:
+        _run([str(caddy_exe()), "reload", "--config", "Caddyfile", "--adapter", "caddyfile"])
+        return True
+    except (SiteError, OSError, subprocess.SubprocessError):
+        return False
+
+
+def upgrade_caddy(user: str, wait: bool = False):
+    """Trece serverul web la versiunea verificată a panoului. Site-ul și adresele publice se întrerup câteva secunde. Dacă
+    versiunea nouă nu pornește cu configurația de acum, revine singur la cea veche."""
+    if not IS_WINDOWS:
+        raise SiteError("Disponibil doar pe Windows.")
+    if not caddy_update()["update"]:
+        raise SiteError("Serverul web e deja la zi.")
+    with _lock:
+        if _caddy_install["running"]:
+            raise SiteError("Instalarea serverului web rulează deja.")
+        _caddy_install.update(running=True, step=f"Descarc Caddy {CADDY_VERSION}…", error=None)
+    t = threading.Thread(target=_upgrade, args=(user, caddy_version()), daemon=True, name="caddy-upgrade")
+    t.start()
+    if wait:
+        t.join()
+        if _caddy_install["error"]:
+            raise SiteError(_caddy_install["error"])
+
+
+def _upgrade(user: str, old: str):
+    from .auth import audit, forget_proxy
+    exe, new, prev = caddy_exe(), caddy_dir() / "caddy.nou.exe", caddy_dir() / "caddy.vechi.exe"
+    swapped = False
+    try:
+        _unpack(_download_caddy(caddy_dir()), new)
+        _caddy_install["step"] = "Verific configurația cu versiunea nouă…"
+        test = caddy_dir() / "Caddyfile.proba"
+        try:
+            _ver_force["modern"] = True
+            test.write_text(caddyfile(), encoding="utf-8")
+        finally:
+            _ver_force["modern"] = None
+        try:
+            _run([str(new), "validate", "--config", test.name, "--adapter", "caddyfile"])
+        finally:
+            test.unlink(missing_ok=True)
+        was = is_running()
+        ports = [p for p in dict.fromkeys([80, 443, int(CONFIG.get("public", {}).get("port") or 443)]) if was and _listens(p)]
+        _caddy_install["step"] = "Repornesc serverul web cu versiunea nouă… (câteva secunde)"
+        if was:
+            control("stop")
+            if not _wait(lambda: not is_running(), 20):
+                raise SiteError("Serverul web nu s-a oprit.")
+        prev.unlink(missing_ok=True)
+        os.replace(exe, prev)
+        swapped = True
+        os.replace(new, exe)
+        write_caddyfile()
+        if was:
+            control("start")
+            if not _healthy(ports):
+                raise SiteError(f"Versiunea {CADDY_VERSION} nu a pornit cum trebuie.")
+        _caddy_install["step"] = "Gata."
+        audit(user, "site web: server web actualizat", f"Caddy {old} → {CADDY_VERSION}")
+    except Exception as e:  # noqa: BLE001
+        msg = str(e)[:300]
+        try:
+            if swapped:
+                control("stop")
+                _wait(lambda: not is_running(), 20)
+                os.replace(prev, exe)
+                forget_proxy()
+                write_caddyfile()
+                msg += f" Am revenit la {old}."
+            if not is_running():
+                control("start")
+        except Exception as e2:  # noqa: BLE001
+            msg += f" Revenirea nu a reușit: {e2}"[:300]
+        _caddy_install["error"] = msg
+        audit(user, "site web: actualizarea serverului web a eșuat", msg, ok=False)
+    finally:
+        new.unlink(missing_ok=True)
+        _caddy_install["running"] = False
+
+
+def _recover():
+    """Panoul s-a oprit exact cât schimba programul: punem la loc versiunea veche."""
+    prev = caddy_dir() / "caddy.vechi.exe"
+    if not caddy_exe().exists() and prev.exists() and not _caddy_install["running"]:
+        os.replace(prev, caddy_exe())
+
+
 def install_caddy(wait: bool = False):
     """Descarcă și instalează Caddy (serverul web cu HTTPS automat) și sarcina Windows care îl pornește."""
     if not IS_WINDOWS:
@@ -303,9 +471,7 @@ def install_caddy(wait: bool = False):
             (d / "logs").mkdir(parents=True, exist_ok=True)
             if not caddy_exe().exists():
                 data = _download_caddy(d)
-                with zipfile.ZipFile(io.BytesIO(data)) as z:
-                    with z.open("caddy.exe") as src, open(caddy_exe(), "wb") as out:
-                        shutil.copyfileobj(src, out)
+                _unpack(data, caddy_exe())
             _caddy_install["step"] = "Configurez serverul web…"
             write_caddyfile()
             _ensure_404()
@@ -342,6 +508,7 @@ Register-ScheduledTask -TaskName $env:SM_T -Action $a -Trigger $t -Principal $p 
 
 def ensure_running():
     """Pornește Caddy dacă nu rulează, altfel îi reîncarcă configurația."""
+    _recover()
     write_caddyfile()
     if is_running():
         reload()
@@ -724,6 +891,7 @@ def overview() -> dict:
         "windows": IS_WINDOWS,
         "domain": s["domain"], "aliases": s["aliases"], "direct": s.get("direct", []), "email": s["email"], "public_ip_cfg": s.get("public_ip", ""),
         "enabled": bool(s.get("enabled")),
+        "caddy": caddy_update(),
         "root": str(root_dir()),
         "site": _site_files_summary(),
         "today": st["today"], "week": st["week"],

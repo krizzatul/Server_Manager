@@ -6,7 +6,7 @@ import subprocess
 from datetime import datetime, timedelta
 
 from . import alerts
-from .config import DATA_DIR, IS_WINDOWS
+from .config import DATA_DIR, IS_WINDOWS, sysexe
 from .winops import WinOpsError, ps
 
 STATE = DATA_DIR / "power.json"
@@ -25,7 +25,7 @@ $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
 
 def _shutdown(args: list) -> tuple:
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    r = subprocess.run(["shutdown", *args], capture_output=True, timeout=30, creationflags=flags)
+    r = subprocess.run([sysexe("shutdown.exe"), *args], capture_output=True, timeout=30, creationflags=flags)
     return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace").strip()
 
 

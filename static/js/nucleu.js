@@ -42,7 +42,11 @@ async function api(path, opts = {}) {
   if (r.status === 401) { location.href = "/login"; throw new Error("Sesiune expirată"); }
   // 428: acțiunea poate da control asupra serverului, deci se cere parola; apoi cererea se repetă singură
   if (r.status === 428 && !opts.confirmed) {
-    if (!(await confirmPassword())) throw new Error("Anulat: nu ai confirmat parola.");
+    const why = (await r.json().catch(() => ({}))).detail || "", moved = why.startsWith("Adresa ta");
+    if (!(await confirmPassword(moved ? why : ""))) {
+      if (moved) { await fetch("/api/logout", { method: "POST", headers: { "X-SM-Request": "1" } }).catch(() => {}); location.href = "/login"; }
+      throw new Error("Anulat: nu ai confirmat parola.");
+    }
     return api(path, { ...opts, confirmed: true });
   }
   const d = await r.json().catch(() => ({}));
@@ -78,9 +82,9 @@ function confirmBox(text, okLabel = "Confirmă") {
   });
 }
 let pwAsk = null;                    // o singură fereastră, chiar dacă mai multe cereri așteaptă parola
-function confirmPassword() {
+function confirmPassword(why = "") {
   return (pwAsk ??= new Promise((res) => {
-    const m = modal("Confirmă cu parola panoului", `<p style="margin:0 0 12px">Acțiunea aceasta poate schimba cine are control asupra serverului. Parola rămâne valabilă 30 de minute.</p>
+    const m = modal("Confirmă cu parola panoului", `<p style="margin:0 0 12px">${esc(why || "Acțiunea aceasta poate schimba cine are control asupra serverului. Parola rămâne valabilă 30 de minute.")}</p>
       <div class="form-row"><label for="cf_pw">Parola ta</label><input id="cf_pw" type="password" autocomplete="current-password"></div><p class="ps-err" id="cf_err" role="alert"></p>`,
       `<button data-x="no">Anulează</button><button class="primary" data-x="yes">Confirmă</button>`);
     const pw = $("#cf_pw", m), ok = $("[data-x=yes]", m); pw.focus();

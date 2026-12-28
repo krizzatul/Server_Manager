@@ -102,6 +102,7 @@ def test_deschide_in_tab_nou(pub, login, monkeypatch, ip, afara):
     monkeypatch.setattr(auth, "client_ip", lambda r: ip)
     monkeypatch.setattr(hub, "overview", lambda: {"found": True, "url": "https://hub.x.ro:8600/"})
     monkeypatch.setattr(dosare.APP, "overview", lambda: {"found": True, "url": "https://dosare.x.ro:8700/"})
+    auth.allow_ip(login.token, ip)
     assert webguard.from_outside(ip) is afara
     for local, nume, public in (("https://hub.x.ro:8600/", "hub", "https://ai.x.ro/"), ("https://dosare.x.ro:8700/", "dosare", "https://ocpi.x.ro/")):
         assert webguard.open_url(local, pub[nume], ip) == (public if afara else local)

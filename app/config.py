@@ -65,6 +65,14 @@ def _write_json(path: Path, data):
     os.replace(tmp, path)
 
 
+def sysexe(name: str) -> str:
+    """Un program Windows, cu calea completă: numele singur se caută și în alte dosare, unde altcineva ar putea pune unul fals."""
+    if not IS_WINDOWS:
+        return name
+    root = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+    return str(root / "WindowsPowerShell" / "v1.0" / name if name.lower() == "powershell.exe" else root / name)
+
+
 def load_config() -> dict:
     from . import secretbox
     cfg = dict(DEFAULT_CONFIG)

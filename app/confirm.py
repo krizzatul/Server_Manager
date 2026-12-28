@@ -36,11 +36,13 @@ def extend(s: dict):
 
 def unlock(s: dict, password: str, what: str = "confirmarea unei acțiuni"):
     ip, user = s["ip_now"], s["user"]
-    if auth.is_locked(ip) or auth.account_locked(user):
+    # adresa sesiunii e una de pe care s-a intrat deja cu parolă și cod, deci blocarea contului de la alții nu o privește
+    if auth.is_locked(ip) or (ip not in auth.session_ips() and auth.account_locked(user, ip)):
         raise ConfirmError("Prea multe încercări greșite. Încearcă mai târziu.")
-    if not password or not auth.check_password(user, password):
-        auth.register_failure(ip)
+    if password:
+        auth.register_failure(ip)            # înainte de verificare, ca la autentificare
         auth.register_user_failure(user)
+    if not password or not auth.check_password(user, password):
         auth.audit(user, "confirmare cu parola", f"parolă greșită la {what}", ip, ok=False)
         with _lock:
             n = _misses[s["token"]] = _misses.get(s["token"], 0) + 1
@@ -52,4 +54,6 @@ def unlock(s: dict, password: str, what: str = "confirmarea unei acțiuni"):
         raise ConfirmError("Parolă greșită.")
     with _lock:
         _misses.pop(s["token"], None)
+    auth.attempt_ok(user, ip)
+    auth.allow_ip(s["token"], ip)
     extend(s)

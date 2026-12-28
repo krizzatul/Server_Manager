@@ -21,7 +21,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from .config import BASE_DIR, CONFIG, IS_WINDOWS, read_json, save_config, write_json
+from .config import BASE_DIR, CONFIG, IS_WINDOWS, read_json, save_config, sysexe, write_json
 
 SYSTEM_DBS = {"mysql", "information_schema", "performance_schema", "sys"}
 PROTECTED_USERS = {"root", "servermanager", "mariadb.sys", "mysql", "PUBLIC"}
@@ -204,11 +204,10 @@ def adopt(admin_user: str, admin_password: str, port: int = 3306):
 # ============================================================ instalare (Windows)
 _install_state = {"running": False, "step": "", "error": None, "done": False, "root_password": None}
 MARIADB_SERIES = "11.4"           # versiune LTS
-FALLBACK_MSI = "https://archive.mariadb.org/mariadb-11.4.4/winx64-packages/mariadb-11.4.4-winx64.msi"
 
 
-def _find_msi() -> tuple[str, str | None]:
-    """Cea mai nouă versiune 11.4 de pe mariadb.org (cu sha256), altfel o versiune fixă cunoscută."""
+def _find_msi() -> tuple[str, str]:
+    """Cea mai nouă versiune 11.4 de pe mariadb.org, cu suma SHA-256 publicată. Fără sumă nu se instalează nimic."""
     try:
         req = urllib.request.Request(f"https://downloads.mariadb.org/rest-api/mariadb/{MARIADB_SERIES}/latest/",
                                      headers={"User-Agent": "ServerManager"})
@@ -216,11 +215,12 @@ def _find_msi() -> tuple[str, str | None]:
             data = json.loads(r.read())
         for rel in data.get("releases", {}).values():
             for f in rel.get("files", []):
-                if f.get("file_name", "").endswith("winx64.msi"):
-                    return f["file_download_url"], (f.get("checksum") or {}).get("sha256sum")
-    except Exception:
-        pass
-    return FALLBACK_MSI, None
+                sha = str((f.get("checksum") or {}).get("sha256sum") or "")
+                if f.get("file_name", "").endswith("winx64.msi") and re.fullmatch(r"[0-9a-fA-F]{64}", sha):
+                    return f["file_download_url"], sha
+    except Exception as e:  # noqa: BLE001
+        raise DBError(f"Nu pot citi de pe mariadb.org versiunea și suma ei de control: {e}. Încearcă mai târziu.") from None
+    raise DBError("mariadb.org nu a publicat suma SHA-256 a pachetului; nu instalez un fișier neverificat.")
 
 
 def install(data_dir: str):
@@ -253,12 +253,13 @@ def _install_run(data_dir: str):
         msi = tmp / Path(url).name
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "ServerManager"}), timeout=600) as r, open(msi, "wb") as f:
             shutil.copyfileobj(r, f, 1024 * 1024)
-        if sha:
-            h = hashlib.sha256(msi.read_bytes()).hexdigest()
-            if h.lower() != sha.lower():
-                raise DBError("Fișierul descărcat nu corespunde semnăturii publicate — instalarea a fost oprită.")
+        with open(msi, "rb") as f:
+            h = hashlib.file_digest(f, "sha256").hexdigest()
+        if h.lower() != sha.lower():
+            msi.unlink(missing_ok=True)
+            raise DBError("Fișierul descărcat nu corespunde semnăturii publicate — instalarea a fost oprită.")
         st["step"] = "Instalez MariaDB (1–3 minute)…"
-        args = ["msiexec", "/i", str(msi), "/qn", "/norestart", "SERVICENAME=MariaDB", "PORT=3306", "UTF8=1",
+        args = [sysexe("msiexec.exe"), "/i", str(msi), "/qn", "/norestart", "SERVICENAME=MariaDB", "PORT=3306", "UTF8=1",
                 "/l*v", str(tmp / "mariadb-install.log")]
         if data_dir:
             Path(data_dir).mkdir(parents=True, exist_ok=True)

@@ -137,6 +137,7 @@ def test_limite(term):
 def test_textul_vechi_se_taie(term):
     _unlock(term)
     tid = _open(term)
+    _until(term, tid, "PS C:")                              # altfel promptul s-ar putea adăuga după textul de probă
     t = terminal._terms[tid]
     t._add("a" * terminal.KEEP)
     t._add("sfarsit")

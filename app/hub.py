@@ -21,7 +21,7 @@ from pathlib import Path
 
 import psutil
 
-from .config import CONFIG, IS_WINDOWS, save_config
+from .config import CONFIG, IS_WINDOWS, save_config, sysexe
 
 CANDIDATES = [r"C:\eSurveyAIHub", r"D:\eSurveyAIHub", r"C:\ESRV-AI-HUB", r"D:\ESRV-AI-HUB"]
 TASK = "eSurveyAIHub"
@@ -366,7 +366,7 @@ def install(admin: str, password: str, token: str = "", name: str = "", update: 
                    + "; exit $LASTEXITCODE")
             env = {**os.environ, "HUB_ADMIN_PASSWORD": "" if update else password, "HUB_ADMIN_NAME": name[:80],
                    "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}     # ieșirea e un pipe: fără asta Python scrie în cp1252
-            p = subprocess.Popen(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", cmd],
+            p = subprocess.Popen([sysexe("powershell.exe"), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", cmd],
                                  cwd=str(INSTALL_DIR), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             t0 = time.time()

@@ -9,6 +9,7 @@ import base64
 import ctypes
 import logging
 import sys
+import time
 
 PREFIX = "dpapi:"
 _ENTROPY = b"ServerManager/secrets/v1"
@@ -74,14 +75,22 @@ def works() -> bool:
         return False
 
 
+class SecretError(OSError):
+    pass
+
+
 def protect(value, entropy: bytes | None = None):
     if not isinstance(value, str) or not value or value.startswith(PREFIX) or not available():
         return value
-    try:
-        return PREFIX + base64.b64encode(_call(True, value.encode(), entropy)).decode()
-    except Exception as e:  # noqa: BLE001
-        log.warning("nu am putut cripta un secret: %s", e)
-        return value
+    for i in range(3):                        # o defecțiune trecătoare a Windows nu trebuie să oprească salvarea
+        try:
+            return PREFIX + base64.b64encode(_call(True, value.encode(), entropy)).decode()
+        except Exception as e:  # noqa: BLE001
+            err = e
+            time.sleep(0.2 * (i < 2))
+    log.error("nu am putut cripta un secret: %s", err)
+    raise SecretError("Windows nu a putut cripta o parolă (DPAPI), deci nu am salvat nimic: parolele nu se scriu în clar pe disc. "
+                      "Încearcă din nou; dacă se repetă, repornește serverul.")
 
 
 def reveal(value, entropy: bytes | None = None):
@@ -161,9 +170,15 @@ def migrate():
         if isinstance(cur, str) and cur and not cur.startswith(PREFIX):
             plain.append(".".join(p))
     if plain:
-        save_config(CONFIG)
+        try:
+            save_config(CONFIG)
+        except SecretError:
+            return                             # rămân cum sunt, până la următoarea pornire
         log.info("secrete criptate în config.json: %s", ", ".join(plain))
     users = _read_json(USERS_FILE, {})
     if any(isinstance(v, dict) and v.get("totp") and not str(v["totp"]).startswith(PREFIX) for v in users.values()):
-        write_json(USERS_FILE, users_for_disk(users))
+        try:
+            write_json(USERS_FILE, users_for_disk(users))
+        except SecretError:
+            return
         log.info("secretele 2FA din users.json au fost criptate")

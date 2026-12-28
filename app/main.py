@@ -14,8 +14,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import (ai, alerts, arkpublic, auth, database, dosare, fans, geoblock, gpu, hardening, hub, idrac, perflog, publicaccess, ratelimit, reinstall, routes,
-               safecopy, security, trafficlog, updater, webguard, website, winupdate)
+from . import (ai, alerts, arkpublic, auth, database, dosare, fans, geoblock, gpu, hardening, hub, idrac, perflog, publicaccess, ratelimit,
+                   reinstall, routes, safecopy, secretbox, security, trafficlog, updater, webguard, website, winupdate)
 from .auth import get_session
 from .backup import backups
 from .config import CONFIG, STATIC_DIR, load_config, resolve_path
@@ -32,7 +32,6 @@ async def lifespan(_app):
         monitor.start()
         hardening.ensure()
         try:
-            from . import secretbox
             secretbox.migrate()
         except Exception as e:  # noqa: BLE001
             import logging
@@ -174,6 +173,12 @@ def favicon():
 
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+@app.exception_handler(secretbox.SecretError)
+async def _secret_error(request: Request, exc: secretbox.SecretError):
+    auth.audit("-", "parolă nesalvată", str(exc), auth.client_ip(request), ok=False)
+    return JSONResponse({"detail": str(exc)}, status_code=500)
 
 
 @app.exception_handler(KeyError)

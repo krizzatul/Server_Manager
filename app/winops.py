@@ -12,7 +12,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from .config import CONFIG, IS_WINDOWS
+from .config import CONFIG, IS_WINDOWS, sysexe
 
 
 class WinOpsError(Exception):
@@ -38,7 +38,7 @@ def ps(script: str, args: dict | None = None, timeout: int = 60):
     # -EncodedCommand evită orice problemă de ghilimele pe linia de comandă
     encoded = base64.b64encode(full.encode("utf-16-le")).decode("ascii")
     r = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
+        [sysexe("powershell.exe"), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
         capture_output=True, env=env, timeout=timeout, creationflags=flags,
     )
     out = r.stdout.decode("utf-8", errors="replace").strip()

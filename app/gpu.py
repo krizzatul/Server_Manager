@@ -43,8 +43,8 @@ _fields = list(FIELDS)
 
 
 def _smi_path() -> str:
-    for p in (shutil.which("nvidia-smi"), r"C:\Windows\System32\nvidia-smi.exe",
-              r"C:\Program Files\NVIDIA Corporation\NVSMI\nvidia-smi.exe"):
+    for p in (r"C:\Windows\System32\nvidia-smi.exe", r"C:\Program Files\NVIDIA Corporation\NVSMI\nvidia-smi.exe",
+              shutil.which("nvidia-smi")):
         if p and os.path.exists(p):
             return p
     return ""

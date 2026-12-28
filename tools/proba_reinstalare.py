@@ -54,6 +54,7 @@ def login():
     time.sleep(31 - time.time() % 30)                    # un cod 2FA nu poate fi folosit de două ori
     c = Client()
     c("/api/login", {"username": "igm", "password": PASS, "code": pyotp.TOTP(SECRET).now()})
+    c("/api/confirm", {"password": PASS})                # acțiunile critice cer parola încă o dată
     return c
 
 

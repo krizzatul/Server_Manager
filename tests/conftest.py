@@ -27,7 +27,7 @@ def login(monkeypatch):
     auth._code_fails.clear(); auth._used_codes.clear(); web._code_misses.clear()
     monkeypatch.setitem(CONFIG, "security", {**CONFIG.get("security", {}), "step_up_2fa": False})
     token = auth.create_session("audit", "127.0.0.1", "pytest")
-    c = TestClient(main.app, base_url="http://127.0.0.1", raise_server_exceptions=False,
+    c = TestClient(main.app, base_url="http://127.0.0.1", raise_server_exceptions=False, client=("127.0.0.1", 50000),
                    headers={"X-SM-Request": "1"}, cookies={auth.SESSION_COOKIE: token})
     c.token = token
     c.code = lambda: pyotp.TOTP(SECRET).now()

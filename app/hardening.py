@@ -9,7 +9,7 @@ import logging
 import subprocess
 import threading
 
-from .config import BASE_DIR, CONFIG, DATA_DIR, IS_WINDOWS, save_config
+from .config import BASE_DIR, CONFIG, DATA_DIR, IS_WINDOWS, save_config, sysexe
 
 ACL_VERSION = 1
 log = logging.getLogger("servermanager")
@@ -19,7 +19,7 @@ STRANGERS = ["*S-1-1-0", "*S-1-5-11", "*S-1-3-0", "*S-1-5-32-545", "*S-1-5-4", "
 
 
 def _icacls(*args) -> str:
-    r = subprocess.run(["icacls", *args], capture_output=True, text=True, timeout=1800, creationflags=_FLAGS)
+    r = subprocess.run([sysexe("icacls.exe"), *args], capture_output=True, text=True, timeout=1800, creationflags=_FLAGS)
     if r.returncode != 0:
         raise RuntimeError((r.stdout + r.stderr).strip()[-400:])
     return r.stdout

@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 
 from .. import website
-from ..auth import audit, require_user
+from ..auth import audit, from_proxy, require_user
 from ..config import CONFIG
 from ..web import _body, _err
 
@@ -13,6 +13,8 @@ router = APIRouter()
 async def public_offer(request: Request):
     # accesibil doar prin serverul web local (Caddy), care trimite IP-ul real în X-Forwarded-For
     if not request.client or request.client.host not in ("127.0.0.1", "::1"):
+        raise HTTPException(404, "Not Found")
+    if not from_proxy(request):
         raise HTTPException(404, "Not Found")
     ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or "?"
     try:
@@ -60,6 +62,17 @@ async def api_site_control(request: Request, s=Depends(require_user)):
     except website.SiteError as e:
         audit(s["user"], "site web", f"{action}: {e}", s["ip_now"], ok=False)
         _err(e)
+
+
+@router.post("/api/site/caddy")
+async def api_site_caddy(s=Depends(require_user)):
+    """Actualizarea serverului web la versiunea verificată a panoului."""
+    try:
+        website.upgrade_caddy(s["user"])
+    except website.SiteError as e:
+        _err(e)
+    audit(s["user"], "site web", f"actualizarea serverului web la {website.CADDY_VERSION} a pornit", s["ip_now"])
+    return website.caddy_update()
 
 
 @router.post("/api/site/settings")

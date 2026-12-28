@@ -8,7 +8,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from .config import CONFIG, DATA_DIR, IS_WINDOWS, read_json, save_config, write_json
+from .config import CONFIG, DATA_DIR, IS_WINDOWS, read_json, save_config, sysexe, write_json
 from .winops import WinOpsError, _as_list, ps
 
 STATE_FILE = DATA_DIR / "winupdate.json"     # rezultatul ultimei căutări + repornirea programată
@@ -244,7 +244,7 @@ def history() -> list[dict]:
 # ============================================================ repornire
 def _shutdown(args: list[str]):
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    r = subprocess.run(["shutdown", *args], capture_output=True, timeout=30, creationflags=flags)
+    r = subprocess.run([sysexe("shutdown.exe"), *args], capture_output=True, timeout=30, creationflags=flags)
     return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace").strip()
 
 

@@ -1,0 +1,22 @@
+name: Serverul web pe Windows
+# Instalează și actualizează Caddy pe un Windows de unică folosință; rulează doar când se schimbă codul acesta.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [app/website.py, app/webguard.py, tools/proba_caddy_windows.py, .github/workflows/caddy-windows.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  caddy:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --require-hashes --only-binary ":all:" -r requirements.lock
+      - run: python -X utf8 -u tools/proba_caddy_windows.py
+        shell: cmd

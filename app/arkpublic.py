@@ -49,6 +49,7 @@ def caddy_block() -> str:
     return f"""
 {h['domain']} {{
 {guard}\treverse_proxy https://127.0.0.1:{int(h['port'])} {{
+\t\t{website.KEEP_HOST}
 \t\ttransport http {{
 \t\t\ttls_trusted_ca_certs "{_ca_file(h['ca']).as_posix()}"
 \t\t\ttls_server_name localhost
