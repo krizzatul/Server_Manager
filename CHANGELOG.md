@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.69.1 — fără fereastra codului, dacă e oprit
+- Dacă ai debifat cererea codului versiunii, fereastra pentru cod nu mai apare deloc: nici la AI Hub și Dosare, nici la Server Manager. Rămâne doar confirmarea.
+- Fiecare aplicație are bifa ei: AI Hub și Dosare în „Mai multe”, Server Manager în Setări → Actualizări.
+
 ## 1.69.0 — actualizare mai simplă la AI Hub și Dosare
 - Actualizarea eSurvey AI Hub și eSurvey Dosare arată acum ca la Server Manager: versiunea instalată, dacă e una nouă, ce aduce ea și un singur buton, „Actualizează acum”.
 - Cât se instalează, se vede doar pasul curent, fără jurnal. La final apare „Ultima actualizare”, cu versiunile și ora.

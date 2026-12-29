@@ -212,9 +212,7 @@ const appUpdateUi = (k, title, again) => ({
   },
   async goUpd() {
     const d = this.av, text = `${d.update ? `Actualizez <b>${esc(title)}</b> la versiunea <b>${esc(d.available)}</b>` : `Reinstalez <b>${esc(title)} ${esc(d.current)}</b>`}. ${again}`;
-    let vc = "";
-    if (this.needCode !== false) { vc = await askVersionCode(text, true); if (vc === null) return; }
-    else if (!(await confirmBox(text, d.update ? "Actualizează" : "Reinstalează"))) return;
+    const vc = await askVersionCode(text, this.needCode !== false, d.update ? "Actualizează" : "Reinstalează"); if (vc === null) return;
     const code = STEP_UP ? await askCode("Confirmi actualizarea.", { critical: true }) : "-"; if (!code) return;
     try { await act(() => post(`/api/${k}/install`, { update: true, code, version_code: vc })); } catch { return; }
     this.ist = { step: "Descarc versiunea nouă…" }; this.followUpd();
