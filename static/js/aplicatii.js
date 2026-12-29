@@ -163,8 +163,9 @@ apps.ark = {
   },
 };
 
-// Bifa „Cere codul versiunii”, comună ferestrelor aplicațiilor instalate din panou. k = numele din /api/<k>/…
-const needCodeUi = (k, title) => ({
+// Partea de actualizare, comună aplicațiilor instalate din panou și la fel ca la Server Manager (Setări → Actualizări).
+// k = numele din /api/<k>/…; again = ce se întâmplă la actualizare, pentru întrebarea de confirmare.
+const appUpdateUi = (k, title, again) => ({
   needBox() { return `<label class="sw muted" style="margin-top:10px;font-size:12.5px"><input type="checkbox" id="${k}_need" ${this.needCode === false ? "" : "checked"}> Cere codul versiunii la instalare și actualizare</label>`; },
   setNeed(st) { if (st.need_code === undefined) return; this.needCode = st.need_code; const c = this.$(`#${k}_need`); if (c) c.checked = st.need_code; },
   bindNeed() {
@@ -174,10 +175,73 @@ const needCodeUi = (k, title) => ({
       try { this.setNeed(await act(() => post(`/api/${k}/need-code`, { on }), "Salvat.")); } catch { this.setNeed({ need_code: !on }); }
     });
   },
+  // întâi ce știm deja, ca fereastra să nu clipească la reîmprospătare, apoi starea de acum
+  async loadUpd() {
+    this.drawUpd();
+    try { this.ist = await api(`/api/${k}/install`); this.setNeed(this.ist); } catch {}
+    if (this.ist?.running && this.ist.update) return this.followUpd();
+    await this.checkUpd(false);
+  },
+  async checkUpd(force) {
+    try { this.av = await api(`/api/${k}/update` + (force ? "?force=1" : "")); } catch (e) { this.av = { ...this.av, error: e.message }; }
+    this.drawUpd();
+  },
+  drawUpd() {
+    const el = this.$(`#${k}_upd`); if (!el) return;
+    const d = this.av, st = this.ist || {}, l = d?.last;
+    if (this.updBusy) {
+      el.innerHTML = `<div class="sec-head"><div class="upd-prog"><div class="spin"></div><div><b>Se actualizează ${esc(title)}…</b><div class="muted">${esc(st.step || "…")}</div></div></div></div>`;
+      return;
+    }
+    el.innerHTML = `<div class="sec-head"><div class="score ${!d ? "" : d.update ? "warn" : d.error ? "" : "ok"}" style="font-size:16px">${esc(d?.current || "…")}</div>
+        <div style="flex:1"><b>${!d ? "Se verifică…" : d.update ? `Versiune nouă disponibilă: ${esc(d.available)}` : d.error ? "Nu am putut verifica" : `Ai cea mai nouă versiune (${esc(d.current)})`}</b>
+          <div class="muted">${d?.error ? esc(d.error) : d?.checked ? `Verificat la ${new Date(d.checked * 1000).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" })}` : ""}</div></div>
+        <button data-uchk>Verifică acum</button></div>
+      ${st.update && st.error ? `<div class="notice" style="margin-top:10px"><b>Actualizarea nu a reușit:</b> ${esc(st.error)}</div>`
+        : !l ? "" : l.status === "ok" ? `<div class="notice info" style="margin-top:10px">${l.from === l.to ? `Ultima reinstalare: <b>${esc(l.to)}</b>` : `Ultima actualizare: ${esc(l.from || "?")} → <b>${esc(l.to)}</b>`}, la ${fmtTime(l.time)}.</div>`
+        : `<div class="notice" style="margin-top:10px"><b>Actualizarea la ${esc(l.to)} nu a reușit</b> (${fmtTime(l.time)}): ${esc(l.error)}</div>`}
+      ${d?.update ? `<div class="box" style="margin-top:12px"><h2>Ce aduce versiunea ${esc(d.available)}</h2><pre class="chlog">${esc(d.changelog || "—")}</pre>
+        <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" data-ugo>Actualizează acum</button></div></div>` : ""}
+      <details class="upd-more" ${this.updMore ? "open" : ""}><summary>Mai multe</summary>${this.needBox()}
+        ${d && !d.update && d.current ? `<div class="toolbar" style="margin:10px 0 0"><button class="small" data-ugo>Reinstalează ${esc(d.current)}</button><span class="muted" style="font-size:12.5px">dacă aplicația are probleme; datele rămân</span></div>` : ""}
+        ${st.log ? `<pre class="ai-code" style="max-height:240px;font-size:11.5px;white-space:pre-wrap;margin-top:10px">${esc(st.log)}</pre>` : ""}</details>`;
+    this.bindNeed();
+    el.querySelector("details").addEventListener("toggle", (e) => { this.updMore = e.target.open; });
+    el.querySelector("[data-uchk]").addEventListener("click", (e) => { e.target.disabled = true; e.target.textContent = "Se verifică…"; this.checkUpd(true); });
+    el.querySelector("[data-ugo]")?.addEventListener("click", () => this.goUpd());
+  },
+  async goUpd() {
+    const d = this.av, text = `${d.update ? `Actualizez <b>${esc(title)}</b> la versiunea <b>${esc(d.available)}</b>` : `Reinstalez <b>${esc(title)} ${esc(d.current)}</b>`}. ${again}`;
+    let vc = "";
+    if (this.needCode !== false) { vc = await askVersionCode(text, true); if (vc === null) return; }
+    else if (!(await confirmBox(text, d.update ? "Actualizează" : "Reinstalează"))) return;
+    const code = STEP_UP ? await askCode("Confirmi actualizarea.", { critical: true }) : "-"; if (!code) return;
+    try { await act(() => post(`/api/${k}/install`, { update: true, code, version_code: vc })); } catch { return; }
+    this.ist = { step: "Descarc versiunea nouă…" }; this.followUpd();
+  },
+  showUpdating(st) {                        // fereastra deschisă cât aplicația e oprită pentru actualizare
+    if (!st.running || !st.update) return false;
+    this.$("#body").innerHTML = `<div id="${k}_upd"></div>`;
+    this.ist = st; this.followUpd();
+    return true;
+  },
+  followUpd() {                              // cât durează, fereastra nu se redesenează: aplicația repornește și o vreme nu răspunde
+    this.updBusy = true; this.drawUpd();
+    clearInterval(this.updTimer);
+    this.updTimer = setInterval(async () => {
+      if (!this.root.isConnected) { this.updBusy = false; return clearInterval(this.updTimer); }
+      let st; try { st = await api(`/api/${k}/install`); } catch { return; }
+      this.ist = st;
+      if (st.running) return this.drawUpd();
+      clearInterval(this.updTimer); this.updBusy = false;
+      toast(st.done ? `${title} a fost actualizat.` : `Actualizarea ${title} nu a reușit.`, !st.done);
+      this.refresh();
+    }, 2000);
+  },
 });
 
 apps.hub = {
-  ...needCodeUi("hub", "eSurvey AI Hub"),
+  ...appUpdateUi("hub", "eSurvey AI Hub", "Hub-ul repornește; conturile și datele rămân."),
   title: "eSurvey AI Hub", icon: "hub", w: 760, h: 460, every: 10000,
   tick() { return this.refresh(); },
   init() {
@@ -186,7 +250,7 @@ apps.hub = {
   },
   url() { const o = this.ov; return o?.found ? o.open_url || `${o.https ? "https" : "http"}://${location.hostname}:${o.port}/` : null; },
   async refresh() {
-    if (document.activeElement?.id === "hub_dom") return;      // scrie adresa publică: nu redesenăm peste
+    if (this.updBusy || document.activeElement?.id === "hub_dom") return;      // se actualizează sau scrie adresa publică: nu redesenăm peste
     this.ov = await api("/api/hub/overview");
     if (!this.ov.found) return this.showSetup();
     const o = this.ov;
@@ -199,21 +263,10 @@ apps.hub = {
       ${o.running ? "" : `<div class="notice" style="margin-top:10px">Hub-ul nu răspunde pe portul ${o.port}. Verifică sarcina Windows „eSurveyAIHub” (Sistem → Taskuri) sau rulează din nou <span class="mono">instalare.ps1</span> din dosarul Hub-ului.</div>`}
       <p class="muted" style="margin-top:14px">Conturile, conversațiile și setările AI ale firmei se administrează din Hub, cu conturi separate de cele ale acestui panou. Modelele le gestionezi în secțiunea Modele. Dosar: <span class="mono">${esc(o.dir)}</span>${o.auto_restart ? `<br>Panoul a repornit Hub-ul automat ultima dată la ${esc(o.auto_restart)} (se oprise).` : ""}</p>
       <div class="box" style="margin-top:12px"><h2>Acces din internet</h2><div id="hub_pub"><span class="muted">Se încarcă…</span></div></div>
-      <div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Actualizare<button class="small" id="hub_chk" style="margin-left:auto">Verifică acum</button></h2>
-        <div id="hub_av"><span class="muted">Verific versiunea de pe GitHub…</span></div><div id="hub_inst"></div>${this.needBox()}</div>`;
-    this.bindNeed();
+      <h2 style="font-size:14px;margin:18px 0 8px">Actualizare</h2><div id="hub_upd"></div>`;
     this.$("#hub_open")?.addEventListener("click", () => this.url() && window.open(this.url(), "_blank", "noopener"));
-    this.$("#hub_chk").addEventListener("click", () => this.drawAv(true));
-    this.$("#hub_av").addEventListener("click", async (e) => {
-      if (!e.target.closest("#hub_upd")) return;
-      const v = this.av?.available || "ultima versiune";
-      const vc = await askVersionCode(`Actualizezi <b>eSurvey AI Hub</b> la <b>${esc(v)}</b>. Hub-ul repornește; conturile și datele rămân.`, this.needCode !== false); if (vc === null) return;
-      const code = STEP_UP ? await askCode("Confirmi actualizarea.", { critical: true }) : "-"; if (!code) return;
-      try { await post("/api/hub/install", { update: true, code, version_code: vc }); this.drawInst(await api("/api/hub/install")); } catch (err) { toast(err.message, true); }
-    });
-    this.drawAv(false);
+    this.loadUpd();
     this.drawPub();
-    try { const st = await api("/api/hub/install"); this.setNeed(st); if (st.update && (st.running || st.log)) this.drawInst(st); } catch {}
   },
   async drawPub() {
     let d; try { d = await api("/api/hub/public"); } catch (e) { const x = this.$("#hub_pub"); if (x) x.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
@@ -249,21 +302,9 @@ apps.hub = {
       try { await act(() => post("/api/hub/public", { enable: true, domain, code }), "Se cere certificatul…"); this.drawPub(); } catch {}
     });
   },
-  async drawAv(force) {
-    const el = this.$("#hub_av"); if (!el) return;
-    if (force) el.innerHTML = '<span class="muted">Verific versiunea de pe GitHub…</span>';
-    let d; try { d = await api("/api/hub/update" + (force ? "?force=1" : "")); } catch (e) { el.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
-    this.av = d;
-    const el2 = this.$("#hub_av"); if (!el2) return;
-    el2.innerHTML = d.error ? `<div class="notice">${esc(d.error)}</div>`
-      : d.update ? `<div class="notice info" style="margin:0 0 8px">Versiune nouă disponibilă: <b>${esc(d.available)}</b> (instalată: ${esc(d.current)}).</div>
-          ${d.changelog ? `<pre class="chlog">${esc(d.changelog)}</pre>` : ""}
-          <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="hub_upd">Actualizează la ${esc(d.available)}</button></div>`
-      : `<div class="toolbar" style="margin:0"><span class="pill ok">la zi</span><span class="muted">Instalată ${esc(d.current)} · pe GitHub ${esc(d.available || "—")}${d.checked ? ` · verificat la ${new Date(d.checked * 1000).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" })}` : ""}</span>
-          <button class="small" id="hub_upd" style="margin-left:auto" title="Reinstalează aceeași versiune (de exemplu după o problemă)">Reinstalează</button></div>`;
-  },
   async showSetup(o) {
     let st; try { st = await api("/api/hub/install"); } catch { st = {}; }
+    if (this.showUpdating(st)) return;
     if (!!o !== !!this.repair) { this.repair = !!o; this.$("#body").innerHTML = ""; }
     if (!this.$("#hub_dir")) {
       this.$("#body").innerHTML = `<div class="sec-head"><div class="globe">${icon("hub")}</div><div style="flex:1"><b>${o ? "eSurvey AI Hub nu răspunde" : "eSurvey AI Hub nu e instalat"}</b>
@@ -326,13 +367,13 @@ apps.hub = {
 function companionApp(o) {
   const k = o.key, id = (s) => `${k}_${s}`;
   return {
-    ...needCodeUi(k, o.title),
+    ...appUpdateUi(k, o.title, "Aplicația repornește; conturile și datele rămân."),
     title: o.title, icon: o.icon, w: 760, h: 480, every: 10000,
     tick() { return this.refresh(); },
     init() { this.root.innerHTML = `<div class="content" id="body"></div>`; this.refresh(); },
     url() { const v = this.ov; return v?.found ? v.open_url || `${v.https ? "https" : "http"}://${location.hostname}:${v.port}/` : null; },
     async refresh() {
-      if (document.activeElement?.id === id("dom")) return;      // scrie adresa publică: nu redesenăm peste
+      if (this.updBusy || document.activeElement?.id === id("dom")) return;      // se actualizează sau scrie adresa publică: nu redesenăm peste
       this.ov = await api(`/api/${k}/overview`);
       const v = this.ov;
       if (!v.found || !v.running) return this.showSetup(v.found ? v : null);
@@ -343,21 +384,10 @@ function companionApp(o) {
           <button class="primary" id="${id("open")}">Deschide în tab nou ↗</button></div>
         <p class="muted" style="margin-top:14px">${o.about} Conturile se administrează din aplicație (Administrare), separat de cele ale acestui panou. Aplicația își face singură copiile: Administrare → Copii de siguranță. Dosar: <span class="mono">${esc(v.dir)}</span>${v.auto_restart ? `<br>Panoul a repornit aplicația automat ultima dată la ${esc(v.auto_restart)} (se oprise).` : ""}</p>
         <div class="box" style="margin-top:12px"><h2>Acces din internet</h2><div id="${id("pub")}"><span class="muted">Se încarcă…</span></div></div>
-        <div class="box" style="margin-top:12px"><h2 style="display:flex;align-items:center">Actualizare<button class="small" id="${id("chk")}" style="margin-left:auto">Verifică acum</button></h2>
-          <div id="${id("av")}"><span class="muted">Verific versiunea de pe GitHub…</span></div><div id="${id("inst")}"></div>${this.needBox()}</div>`;
-      this.bindNeed();
+        <h2 style="font-size:14px;margin:18px 0 8px">Actualizare</h2><div id="${id("upd")}"></div>`;
       this.$("#" + id("open")).addEventListener("click", () => this.url() && window.open(this.url(), "_blank", "noopener"));
-      this.$("#" + id("chk")).addEventListener("click", () => this.drawAv(true));
-      this.$("#" + id("av")).addEventListener("click", async (e) => {
-        if (!e.target.closest("#" + id("upd"))) return;
-        const ver = this.av?.available || "ultima versiune";
-        const vc = await askVersionCode(`Actualizezi <b>${esc(o.title)}</b> la <b>${esc(ver)}</b>. Aplicația repornește; conturile și datele rămân.`, this.needCode !== false); if (vc === null) return;
-        const code = STEP_UP ? await askCode("Confirmi actualizarea.", { critical: true }) : "-"; if (!code) return;
-        try { await post(`/api/${k}/install`, { update: true, code, version_code: vc }); this.drawInst(await api(`/api/${k}/install`)); } catch (err) { toast(err.message, true); }
-      });
-      this.drawAv(false);
+      this.loadUpd();
       this.drawPub();
-      try { const st = await api(`/api/${k}/install`); this.setNeed(st); if (st.update && (st.running || st.log)) this.drawInst(st); } catch {}
     },
     async drawPub() {
       let d; try { d = await api(`/api/${k}/public`); } catch (e) { const x = this.$("#" + id("pub")); if (x) x.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
@@ -393,21 +423,9 @@ function companionApp(o) {
         try { await act(() => post(`/api/${k}/public`, { enable: true, domain, code }), "Se cere certificatul…"); this.drawPub(); } catch {}
       });
     },
-    async drawAv(force) {
-      const el = this.$("#" + id("av")); if (!el) return;
-      if (force) el.innerHTML = '<span class="muted">Verific versiunea de pe GitHub…</span>';
-      let d; try { d = await api(`/api/${k}/update` + (force ? "?force=1" : "")); } catch (e) { el.innerHTML = `<div class="notice">${esc(e.message)}</div>`; return; }
-      this.av = d;
-      const el2 = this.$("#" + id("av")); if (!el2) return;
-      el2.innerHTML = d.error ? `<div class="notice">${esc(d.error)}</div>`
-        : d.update ? `<div class="notice info" style="margin:0 0 8px">Versiune nouă disponibilă: <b>${esc(d.available)}</b> (instalată: ${esc(d.current)}).</div>
-            ${d.changelog ? `<pre class="chlog">${esc(d.changelog)}</pre>` : ""}
-            <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="${id("upd")}">Actualizează la ${esc(d.available)}</button></div>`
-        : `<div class="toolbar" style="margin:0"><span class="pill ok">la zi</span><span class="muted">Instalată ${esc(d.current)} · pe GitHub ${esc(d.available || "—")}${d.checked ? ` · verificat la ${new Date(d.checked * 1000).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" })}` : ""}</span>
-            <button class="small" id="${id("upd")}" style="margin-left:auto" title="Reinstalează aceeași versiune (de exemplu după o problemă)">Reinstalează</button></div>`;
-    },
     async showSetup(v) {
       let st; try { st = await api(`/api/${k}/install`); } catch { st = {}; }
+      if (this.showUpdating(st)) return;
       if (!!v !== !!this.repair) { this.repair = !!v; this.$("#body").innerHTML = ""; }
       if (!this.$("#" + id("dir"))) {
         const ov = this.ov || {};

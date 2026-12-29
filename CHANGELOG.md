@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.69.0 — actualizare mai simplă la AI Hub și Dosare
+- Actualizarea eSurvey AI Hub și eSurvey Dosare arată acum ca la Server Manager: versiunea instalată, dacă e una nouă, ce aduce ea și un singur buton, „Actualizează acum”.
+- Cât se instalează, se vede doar pasul curent, fără jurnal. La final apare „Ultima actualizare”, cu versiunile și ora.
+- Reinstalarea, cererea codului versiunii și jurnalul instalării sunt în „Mai multe”.
+
 ## 1.68.0 — codul versiunii la eSurvey Dosare
 - **eSurvey Dosare** se instalează și se actualizează doar cu codul versiunii, primit în conversația lui, la fel ca eSurvey AI Hub. Fără cod nu se descarcă nimic.
 - Cererea se poate opri din fereastra eSurvey Dosare, cu parola panoului.

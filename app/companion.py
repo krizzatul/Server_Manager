@@ -24,7 +24,7 @@ from pathlib import Path
 
 import psutil
 
-from . import vercode
+from . import appupdates, vercode
 from .config import CONFIG, IS_WINDOWS, save_config, sysexe
 
 MAX_ZIP = 50 * 1024 * 1024
@@ -312,7 +312,7 @@ class Companion:
         av = self._upd["version"]
         return {"current": cur, "available": av, "update": bool(av and cur and newer(av, cur)),
                 "changelog": _changes_since(self._upd["changelog"], cur) if av and cur else "", "error": self._upd["error"],
-                "checked": int(self._upd["t"]) or None}
+                "checked": int(self._upd["t"]) or None, "last": appupdates.last(self.key)}
 
     def need_code(self) -> bool:
         """Codul versiunii e obligatoriu: instalarea aplicației rulează cu drepturi depline pe server."""
@@ -363,6 +363,8 @@ class Companion:
 
     def _run_install(self, admin, password, name, update, tok, code=""):
         say = lambda line: self._inst["log"].append(line.rstrip())  # noqa: E731
+        old = ver = ""
+        copied = False                       # înainte de copiere nu s-a schimbat nimic: eroarea se arată, dar nu e o actualizare eșuată
         try:
             sha = self._upd["sha"] if update and self._upd["sha"] and time.time() - self._upd["t"] < 3600 else \
                 json.loads(self._gh(f"commits/{self.branch}", tok).decode()).get("sha", "")
@@ -378,6 +380,7 @@ class Companion:
             if update:                               # copia putea începe cât se descărca arhiva
                 self._not_copying()
             self._inst["step"] = "Copiez fișierele…"
+            old, copied = self.version_on_disk(self.install_dir), True
             self.install_dir.mkdir(parents=True, exist_ok=True)
             self.extract(z, prefix, self.install_dir)
             say(f"✔ Fișiere copiate în {self.install_dir}")
@@ -402,12 +405,16 @@ class Companion:
             self.set_dir(str(self.install_dir))
             self._upd["t"] = 0      # versiunea instalată s-a schimbat: verificăm din nou la următoarea afișare
             self.sync()             # o reinstalare păstrează accesul din internet
+            if update:
+                appupdates.record(self.key, old, ver)
             self._inst.update(step="Gata.", done=True)
         except AppError as e:
             self._inst["error"] = str(e)
         except Exception as e:  # noqa: BLE001
             self._inst["error"] = f"Eroare la instalare: {e}"[:400]
         finally:
+            if update and copied and self._inst["error"]:
+                appupdates.record(self.key, old, ver, self._inst["error"])
             self._inst["running"] = False
 
     # ================================================================== supraveghere

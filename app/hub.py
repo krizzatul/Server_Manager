@@ -21,7 +21,7 @@ from pathlib import Path
 
 import psutil
 
-from . import vercode
+from . import appupdates, vercode
 from .config import CONFIG, IS_WINDOWS, save_config, sysexe
 
 CANDIDATES = [r"C:\eSurveyAIHub", r"D:\eSurveyAIHub", r"C:\ESRV-AI-HUB", r"D:\ESRV-AI-HUB"]
@@ -277,6 +277,13 @@ def _token() -> str:
     return CONFIG.get("hub", {}).get("token") or CONFIG.get("update", {}).get("token") or ""
 
 
+def _version(d) -> str:
+    try:
+        return (Path(d) / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
 def check_update(force: bool = False) -> dict:
     """Ce versiune e pe GitHub (ramura main) față de cea instalată, cu noutățile dintre ele. Fixează commit-ul văzut,
     ca actualizarea să instaleze exact ce s-a afișat."""
@@ -296,14 +303,11 @@ def check_update(force: bool = False) -> dict:
         except HubError as e:
             _upd.update(t=time.time(), error=str(e))
     d = find_dir()
-    try:
-        cur = (Path(d) / "VERSION").read_text(encoding="utf-8").strip() if d else ""
-    except OSError:
-        cur = ""
+    cur = _version(d) if d else ""
     av = _upd["version"]
     return {"current": cur, "available": av, "update": bool(av and cur and newer(av, cur)),
             "changelog": _changes_since(_upd["changelog"], cur) if av and cur else "", "error": _upd["error"],
-            "checked": int(_upd["t"]) or None}
+            "checked": int(_upd["t"]) or None, "last": appupdates.last("hub")}
 
 
 def _ps_quote(s: str) -> str:
@@ -358,6 +362,8 @@ def install(admin: str, password: str, token: str = "", name: str = "", update: 
         _inst["log"].append(line.rstrip())
 
     def run():
+        old = ver = ""
+        copied = False                       # înainte de copiere nu s-a schimbat nimic: eroarea se arată, dar nu e o actualizare eșuată
         try:
             sha = _upd["sha"] if update and _upd["sha"] and time.time() - _upd["t"] < 3600 else \
                 json.loads(_gh(f"commits/{BRANCH}", tok).decode()).get("sha", "")
@@ -373,6 +379,7 @@ def install(admin: str, password: str, token: str = "", name: str = "", update: 
             if update and appbackup.HUB.copying():        # a început cât se descărca arhiva
                 raise HubError("eSurvey AI Hub își face acum copia de siguranță; actualizează-l după ce termină.")
             _inst["step"] = "Copiez fișierele…"
+            old, copied = _version(INSTALL_DIR), True
             INSTALL_DIR.mkdir(parents=True, exist_ok=True)
             _extract(z, prefix, INSTALL_DIR)
             say(f"✔ Fișiere copiate în {INSTALL_DIR}")
@@ -396,12 +403,16 @@ def install(admin: str, password: str, token: str = "", name: str = "", update: 
                 raise HubError("Scriptul de instalare a eșuat — vezi jurnalul de mai jos.")
             set_dir(str(INSTALL_DIR))
             _upd["t"] = 0      # versiunea instalată s-a schimbat: verificăm din nou la următoarea afișare
+            if update:
+                appupdates.record("hub", old, ver)
             _inst.update(step="Gata.", done=True)
         except HubError as e:
             _inst["error"] = str(e)
         except Exception as e:  # noqa: BLE001
             _inst["error"] = f"Eroare la instalare: {e}"[:400]
         finally:
+            if update and copied and _inst["error"]:
+                appupdates.record("hub", old, ver, _inst["error"])
             _inst["running"] = False
 
     threading.Thread(target=run, daemon=True, name="hub-install").start()
