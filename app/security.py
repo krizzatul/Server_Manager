@@ -544,7 +544,7 @@ AB_FILE = DATA_DIR / "autoblock.json"
 AB_DEFAULT = {"enabled": False, "threshold": 10, "window_minutes": 15, "block_hours": 24,
               "whitelist": [], "block_private": False}
 _ab_lock = threading.Lock()
-_ab_status = {"last_run": None, "last_error": None, "last_seen": {}}
+_ab_status = {"last_run": None, "last_error": None, "last_seen": {}, "sources": []}
 
 _FAIL_SCRIPT = r"""
 $since = (Get-Date).AddMinutes(-[int]$env:SM_MIN)
@@ -716,7 +716,22 @@ def ab_overview() -> dict:
     blocked.sort(key=lambda x: x["since"], reverse=True)
     return {"config": ab_cfg(), "blocked": blocked, "history": st["history"][:200], "status": {
         "last_run": _ab_status["last_run"], "last_error": _ab_status["last_error"],
-        "watching": sorted(({"ip": k, "count": v} for k, v in _ab_status["last_seen"].items()), key=lambda x: -x["count"])[:20]}}
+        "sources": _ab_status["sources"],
+        "watching": sorted(({"ip": k, "count": sum(v.values()), "where": _where(v)} for k, v in _ab_status["last_seen"].items()),
+                           key=lambda x: -x["count"])[:20]}}
+
+
+def _where(by_src: dict[str, int]) -> str:
+    """{"AI Hub": 3, "Dosare": 2} → „AI Hub 3, Dosare 2”; o singură sursă rămâne fără număr."""
+    if len(by_src) == 1:
+        return next(iter(by_src))
+    return ", ".join(f"{k} {n}" for k, n in sorted(by_src.items(), key=lambda x: -x[1]))
+
+
+def _forgiven(minutes: int) -> set[str]:
+    """IP-urile deblocate de mână de curând: greșelile lor vechi sunt încă în jurnale și i-ar bloca la loc într-un minut."""
+    since = (datetime.now() - timedelta(minutes=minutes)).isoformat(timespec="seconds")
+    return {h["ip"] for h in _state()["history"] if h["action"] == "deblocat" and h.get("by") != "automat" and h["time"] >= since}
 
 
 def _ab_cycle():
@@ -727,23 +742,34 @@ def _ab_cycle():
         if v.get("expires") and datetime.fromisoformat(v["expires"]) < now:
             unblock(ip)
     if not c["enabled"]:
-        _ab_status["last_seen"] = {}
+        _ab_status["last_seen"], _ab_status["sources"] = {}, []
         return
-    # 2) adună eșecurile: Windows (4625 + RDP 140) + panou
-    counts: dict[str, int] = {}
+    # 2) adună eșecurile: Windows (4625 + RDP 140) + panou + AI Hub și Dosare (din jurnalele lor)
+    counts: dict[str, dict[str, int]] = {}
+
+    def add(src: str, ip: str, n: int):
+        by_src = counts.setdefault(ip, {})
+        by_src[src] = by_src.get(src, 0) + n
     for item in _as_list(ps(_FAIL_SCRIPT, {"MIN": c["window_minutes"]}, timeout=120)):
-        counts[item["ip"]] = counts.get(item["ip"], 0) + int(item["count"])
+        add("Windows", item["ip"], int(item["count"]))
     for ip, n in auth.recent_ip_failures(c["window_minutes"] * 60).items():
-        counts[ip] = counts.get(ip, 0) + n
+        add("Server Manager", ip, n)
+    from . import applogins
+    apps, sources = applogins.failures(c["window_minutes"])
+    for name, ips in apps.items():
+        for ip, n in ips.items():
+            add(name, ip, n)
     _ab_status["last_seen"] = counts
-    blocked = _state()["blocked"]
-    for ip, n in counts.items():
-        if n >= c["threshold"] and ip not in blocked:
-            block(ip, f"{n} autentificări eșuate în {c['window_minutes']} min", n)
+    _ab_status["sources"] = [{"name": "Windows", "error": None}, {"name": "Server Manager", "error": None}, *sources]
+    skip = set(_state()["blocked"]) | _forgiven(c["window_minutes"])
+    for ip, by_src in counts.items():
+        n = sum(by_src.values())
+        if n >= c["threshold"] and ip not in skip:
+            block(ip, f"{n} autentificări eșuate în {c['window_minutes']} min ({_where(by_src)})", n)
     # scanere: multe cereri spre adrese inexistente sau protejate ale panoului
     from . import ratelimit
     for ip, n in ratelimit.recent_probes(ratelimit.PROBE_WINDOW).items():
-        if ip not in blocked:
+        if ip not in skip:
             block(ip, f"{n} cereri suspecte spre panou (scanare)", n)
 
 

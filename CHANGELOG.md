@@ -1,5 +1,12 @@
 # Noutăți Server Manager
 
+## 1.70.0 — blocarea în firewall și pentru AI Hub și Dosare
+- Blocarea automată numără acum și autentificările greșite din AI Hub și Dosare, adunate cu cele din panou și din Windows. Cine trece de prag e blocat în firewall, pe toate porturile.
+- Motivul arată unde s-a încercat, de exemplu „5 autentificări eșuate în 15 min (AI Hub 3, Dosare 2)”. La fel și în lista „Sub observație”.
+- Sub „Ultima verificare” vezi de unde se citesc încercările și dacă un jurnal nu se poate citi.
+- După „Deblochează”, adresa nu mai e blocată la loc un minut mai târziu din cauza greșelilor vechi.
+- Reparat: la a doua deschidere a secțiunii „Blocare automată”, setările apăreau goale, iar „Salvează” ar fi oprit blocarea.
+
 ## 1.69.1 — fără fereastra codului, dacă e oprit
 - Dacă ai debifat cererea codului versiunii, fereastra pentru cod nu mai apare deloc: nici la AI Hub și Dosare, nici la Server Manager. Rămâne doar confirmarea.
 - Fiecare aplicație are bifa ei: AI Hub și Dosare în „Mai multe”, Server Manager în Setări → Actualizări.

@@ -104,12 +104,13 @@ apps.securitate = {
 
   // ---------- blocare automată
   init_ab() {
+    this.abLoaded = false;             // câmpurile sunt noi, deci goale: altfel „Salvează” ar opri blocarea
     this.$("#body").innerHTML = `${notWin()}<div class="box"><h2>Setări</h2>
         <div class="form-row"><label>Blocare automată</label><label class="sw"><input type="checkbox" id="ab_en"> activă</label></div>
         <div class="form-row"><label>Blochează după</label><div><input id="ab_th" type="number" min="3" style="width:80px"> autentificări eșuate în <input id="ab_win" type="number" min="1" style="width:80px"> minute</div></div>
         <div class="form-row"><label>Durata blocării</label><div><input id="ab_h" type="number" min="0" style="width:80px"> ore <span class="muted">(0 = permanent)</span></div></div>
         <div class="form-row"><label>Lista albă</label><input id="ab_wl" placeholder="ex: 86.120.10.5, 82.76.0.0/16"></div>
-        <div class="form-row"><span></span><div class="hint">IP-urile din rețeaua locală și cele cu sesiune deschisă în panou nu sunt blocate niciodată.</div></div>
+        <div class="form-row"><span></span><div class="hint">IP-urile din rețeaua locală și cele cu sesiune deschisă în panou nu sunt blocate niciodată. Blocarea e pe toate porturile, deci și pentru AI Hub și Dosare. Un IP deblocat de tine nu mai e blocat automat cât ține fereastra de mai sus.</div></div>
         <div class="toolbar" style="justify-content:flex-end;margin:0"><button class="primary" id="ab_save">Salvează</button></div></div>
       <div class="muted" id="ab_stat" style="margin:10px 2px"></div>
       <h2>IP-uri blocate acum</h2><div class="table-wrap" id="ab_bl"></div>
@@ -142,10 +143,16 @@ apps.securitate = {
       this.abLoaded = true;
     }
     this.$("#ab_stat").innerHTML = d.status.last_error ? `<span style="color:var(--bad)">Eroare la ultima verificare: ${esc(d.status.last_error)}</span>`
-      : d.status.last_run ? `Ultima verificare: ${fmtTime(d.status.last_run)} (se verifică în fiecare minut).` : "";
+      : d.status.last_run ? `Ultima verificare: ${fmtTime(d.status.last_run)} (se verifică în fiecare minut).${this.abSources(d.status.sources)}` : "";
     this.tbl.render(this.$("#ab_bl"), d.blocked);
     this.thi.render(this.$("#ab_hist"), d.history);
-    this.$("#ab_watch").innerHTML = d.status.watching.length ? `<table>${d.status.watching.map((w) => `<tr><td class="mono">${ccTag(w.cc)}${esc(w.ip)}</td><td class="num">${w.count} / ${c.threshold}</td></tr>`).join("")}</table>` : `<div class="empty">Nicio încercare eșuată recentă.</div>`;
+    this.$("#ab_watch").innerHTML = d.status.watching.length ? `<table>${d.status.watching.map((w) => `<tr><td class="mono">${ccTag(w.cc)}${esc(w.ip)}</td><td>${esc(w.where)}</td><td class="num">${w.count} / ${c.threshold}</td></tr>`).join("")}</table>` : `<div class="empty">Nicio încercare eșuată recentă.</div>`;
+  },
+
+  abSources(list) {
+    const ok = list.filter((x) => !x.error), bad = list.filter((x) => x.error);
+    return (ok.length ? `<br>Se numără împreună autentificările greșite din: ${ok.map((x) => esc(x.name)).join(", ")}.` : "")
+      + bad.map((x) => `<br><span style="color:var(--bad)">Jurnalul ${esc(x.name)} nu se poate citi: ${esc(x.error)}</span>`).join("");
   },
 
   // ---------- cont și sesiuni
