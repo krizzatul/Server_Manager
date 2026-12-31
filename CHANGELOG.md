@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.70.1 — fără alarmă falsă la „Porturi deschise spre internet”
+- Verificarea sistemului credea că regulile Windows făcute doar pentru propriile componente (de exemplu „Windows Feature Experience Pack”) deschid toate porturile serverului. Acum le ia în seamă numai pentru programele din acele componente.
+- Lista arată astfel regula care deschide cu adevărat fiecare port.
+
 ## 1.70.0 — blocarea în firewall și pentru AI Hub și Dosare
 - Blocarea automată numără acum și autentificările greșite din AI Hub și Dosare, adunate cu cele din panou și din Windows. Cine trece de prag e blocat în firewall, pe toate porturile.
 - Motivul arată unde s-a încercat, de exemplu „5 autentificări eșuate în 15 min (AI Hub 3, Dosare 2)”. La fel și în lista „Sub observație”.

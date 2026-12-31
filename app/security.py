@@ -80,13 +80,14 @@ $r.listen = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
   $pid0 = $_.OwningProcess; $pr = T { Get-Process -Id $pid0 -ErrorAction Stop }
   @{ addr = [string]$_.LocalAddress; port = [int]$_.LocalPort; proc = $(if ($pr) { $pr.ProcessName } else { '' }); path = $(if ($pr) { [string]$pr.Path } else { '' }) } })
 $rules = @{}
-Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow -ErrorAction SilentlyContinue | ForEach-Object { $rules[$_.InstanceID] = @{ name = $_.Name; display = $_.DisplayName } }
+Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow -ErrorAction SilentlyContinue | ForEach-Object { $rules[$_.InstanceID] = @{ name = $_.Name; display = $_.DisplayName; pfn = [string]$_.PackageFamilyName } }
 $pf = @{}; Get-NetFirewallPortFilter -All -ErrorAction SilentlyContinue | ForEach-Object { if ($rules.ContainsKey($_.InstanceID)) { $pf[$_.InstanceID] = $_ } }
 $af = @{}; Get-NetFirewallAddressFilter -All -ErrorAction SilentlyContinue | ForEach-Object { if ($rules.ContainsKey($_.InstanceID)) { $af[$_.InstanceID] = $_ } }
 $ap = @{}; Get-NetFirewallApplicationFilter -All -ErrorAction SilentlyContinue | ForEach-Object { if ($rules.ContainsKey($_.InstanceID)) { $ap[$_.InstanceID] = $_ } }
 $r.allowRules = @($rules.Keys | ForEach-Object { $k = $_
   @{ name = $rules[$k].name; display = $rules[$k].display; proto = [string]$pf[$k].Protocol; ports = (@($pf[$k].LocalPort) -join ',');
-     remote = (@($af[$k].RemoteAddress) -join ','); program = [string]$ap[$k].Program } })
+     remote = (@($af[$k].RemoteAddress) -join ','); program = [string]$ap[$k].Program;
+     pfn = $rules[$k].pfn; pkg = [string]$ap[$k].Package } })
 [pscustomobject]$r | ConvertTo-Json -Depth 6 -Compress
 """
 
@@ -192,6 +193,19 @@ def _norm_path(p: str) -> str:
     return p
 
 
+def _package_ok(ru: dict, path: str) -> bool:
+    """Windows creează reguli „orice port, orice program” pentru aplicațiile din pachete (ex. „Windows Feature Experience Pack”),
+    dar legate de pachet: PackageFamilyName (Nume_editor) sau SID-ul pachetului. Ele nu deschid nimic pentru celelalte programe."""
+    pfn, pkg = (ru.get("pfn") or "").strip().lower(), (ru.get("pkg") or "").strip().lower()
+    if pfn:
+        name, _, pub = pfn.rpartition("_")
+        # C:\Windows\SystemApps\Nume_editor\… sau C:\Program Files\WindowsApps\Nume_versiune_arhitectură__editor\…
+        return any(d.startswith(name + "_") and d.endswith("_" + pub) for d in path.split("\\")[:-1])
+    if pkg.startswith("s-1-15-"):
+        return "\\windowsapps\\" in path or "\\systemapps\\" in path
+    return True
+
+
 def exposure(r: dict) -> list:
     """Porturile TCP pe care ascultă serverul pe toate interfețele și pe care firewall-ul le permite din internet."""
     rules = r.get("allowRules") or []
@@ -210,7 +224,7 @@ def exposure(r: dict) -> list:
             port_ok = "Any" in ports or str(port) in ports or any("-" in x and x.split("-")[0].isdigit() and int(x.split("-")[0]) <= port <= int(x.split("-")[1]) for x in ports)
             prog = _norm_path(ru.get("program") or "Any")
             prog_ok = prog == "any" or (path and prog == path) or (prog == "system" and l.get("proc") == "System")
-            if port_ok and prog_ok and _remote_is_public(ru.get("remote")):
+            if port_ok and prog_ok and _package_ok(ru, path) and _remote_is_public(ru.get("remote")):
                 seen.add((port, l.get("proc")))
                 out.append({"port": port, "proc": l.get("proc") or "", "rule": ru.get("display") or ru.get("name"), "rule_name": ru.get("name"),
                             "risky": RISKY_PORTS.get(port)})
