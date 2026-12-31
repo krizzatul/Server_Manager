@@ -80,14 +80,16 @@ $r.listen = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
   $pid0 = $_.OwningProcess; $pr = T { Get-Process -Id $pid0 -ErrorAction Stop }
   @{ addr = [string]$_.LocalAddress; port = [int]$_.LocalPort; proc = $(if ($pr) { $pr.ProcessName } else { '' }); path = $(if ($pr) { [string]$pr.Path } else { '' }) } })
 $rules = @{}
-Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow -ErrorAction SilentlyContinue | ForEach-Object { $rules[$_.InstanceID] = @{ name = $_.Name; display = $_.DisplayName; pfn = [string]$_.PackageFamilyName } }
+$fr = Get-Item 'HKLM:\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules' -ErrorAction SilentlyContinue
+Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow -ErrorAction SilentlyContinue | ForEach-Object { $rules[$_.InstanceID] = @{ name = $_.Name; display = $_.DisplayName; pfn = [string]$_.PackageFamilyName;
+  wfd = [bool]($fr -and [string]$fr.GetValue($_.Name) -match '\|TTK\w*=(WFD|WiFiDirect)') } }
 $pf = @{}; Get-NetFirewallPortFilter -All -ErrorAction SilentlyContinue | ForEach-Object { if ($rules.ContainsKey($_.InstanceID)) { $pf[$_.InstanceID] = $_ } }
 $af = @{}; Get-NetFirewallAddressFilter -All -ErrorAction SilentlyContinue | ForEach-Object { if ($rules.ContainsKey($_.InstanceID)) { $af[$_.InstanceID] = $_ } }
 $ap = @{}; Get-NetFirewallApplicationFilter -All -ErrorAction SilentlyContinue | ForEach-Object { if ($rules.ContainsKey($_.InstanceID)) { $ap[$_.InstanceID] = $_ } }
 $r.allowRules = @($rules.Keys | ForEach-Object { $k = $_
   @{ name = $rules[$k].name; display = $rules[$k].display; proto = [string]$pf[$k].Protocol; ports = (@($pf[$k].LocalPort) -join ',');
      remote = (@($af[$k].RemoteAddress) -join ','); program = [string]$ap[$k].Program;
-     pfn = $rules[$k].pfn; pkg = [string]$ap[$k].Package } })
+     pfn = $rules[$k].pfn; wfd = $rules[$k].wfd; pkg = [string]$ap[$k].Package } })
 [pscustomobject]$r | ConvertTo-Json -Depth 6 -Compress
 """
 
@@ -218,6 +220,8 @@ def exposure(r: dict) -> list:
         if (port, l.get("proc")) in seen:
             continue
         for ru in rules:
+            if ru.get("wfd"):          # valabilă doar pentru Wi-Fi Direct (marcajul TTK din registru; Get-NetFirewall… nu-l arată)
+                continue
             if (ru.get("proto") or "Any").upper() not in ("TCP", "ANY"):
                 continue
             ports = [x.strip() for x in (ru.get("ports") or "Any").split(",")]

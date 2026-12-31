@@ -40,13 +40,22 @@ def test_o_regula_deschisa_cu_adevarat_ramane_semnalata():
     assert found([old], listen(445, "System", "")) == [(445, "FPS-SMB-In-TCP")]
 
 
+def test_regula_wifi_direct_nu_deschide_reteaua():
+    wfd = {**SMB, "name": "WiFiDirect-KM-Driver-In-TCP", "display": "WFD Driver-only (TCP-In)", "ports": "Any", "wfd": True}
+    assert found([wfd], listen(139, "System", ""), listen(445, "System", "")) == []
+    assert found([wfd, SMB], listen(445, "System", "")) == [(445, "FPS-SMB-In-TCP")]
+    assert found([{**wfd, "wfd": False}], listen(445, "System", "")) != []       # fără marcaj, numele nu ajunge
+
+
 @pytest.mark.skipif(os.name != "nt" or not os.environ.get("GITHUB_ACTIONS"), reason="Windows curat, din GitHub Actions")
 def test_pe_windows_adevarat():
     from app.winops import ps
     r = security._raw(force=True)
     pk = {x["name"] for x in r["allowRules"] if x["pfn"] or x["pkg"]}
     assert any("Client.CBS" in n for n in pk), "regula Windows nu mai e citită ca regulă de pachet"
-    assert not [x for x in security.exposure(r) if x["rule_name"] in pk]
+    wfd = {x["name"] for x in r["allowRules"] if x["wfd"]}
+    assert "WiFiDirect-KM-Driver-In-TCP" in wfd and not [n for n in wfd if not n.startswith(("WiFiDirect", "WirelessDisplay"))], wfd
+    assert not [x for x in security.exposure(r) if x["rule_name"] in pk | wfd]
     try:
         ps("New-NetFirewallRule -Name SM-Proba -DisplayName SM-Proba -Direction Inbound -Action Allow -Protocol TCP | Out-Null")
         e = security.exposure(security._raw(force=True))

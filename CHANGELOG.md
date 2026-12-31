@@ -1,5 +1,8 @@
 # Noutăți Server Manager
 
+## 1.70.2 — încă o alarmă falsă la „Porturi deschise spre internet”
+- Regula Windows „WFD Driver-only” e valabilă doar pentru Wi-Fi Direct, nu pentru rețeaua obișnuită. Verificarea nu o mai ia drept regulă care deschide porturile serverului.
+
 ## 1.70.1 — fără alarmă falsă la „Porturi deschise spre internet”
 - Verificarea sistemului credea că regulile Windows făcute doar pentru propriile componente (de exemplu „Windows Feature Experience Pack”) deschid toate porturile serverului. Acum le ia în seamă numai pentru programele din acele componente.
 - Lista arată astfel regula care deschide cu adevărat fiecare port.
