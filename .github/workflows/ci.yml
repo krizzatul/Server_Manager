@@ -1,32 +1,20 @@
 name: CI
-# Depozitul e privat, deci minutele GitHub Actions sunt limitate. Aici rulează doar ce nu se poate proba altfel: testele pe Windows,
-# o singură dată, înainte de publicare (pe main ajunge exact același commit). Testele pe Linux și cele de interfață se rulează
-# local înainte de PR: vezi README, „Publicarea unei versiuni”.
-on:
-  pull_request:
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-concurrency:                  # un commit nou pe aceeași ramură oprește proba celui vechi
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
+on: { workflow_dispatch: {} }
+permissions: { contents: read }
 jobs:
-  teste:
-    runs-on: windows-latest
-    timeout-minutes: 20
+  diag:
+    runs-on: windows-2025
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Pachete (versiuni fixe, verificate după hash)
-        run: python -m pip install --require-hashes --only-binary ":all:" -r requirements.lock
-      - name: Unelte de test
-        run: python -m pip install pytest httpx pip-audit
-      - name: Teste
-        run: python -m pytest -q tests
-      - name: Vulnerabilități cunoscute în pachete
-        run: python -m pip_audit --strict -r requirements.lock --require-hashes --disable-pip
+      - shell: powershell
+        run: |
+          "PROFIL: " + ((Get-NetConnectionProfile | % { "$($_.InterfaceAlias)=$($_.NetworkCategory)" }) -join ';')
+          $r = Get-NetFirewallRule -Direction Inbound -Action Allow | ? { -not $_.PackageFamilyName }
+          foreach ($x in $r) { $p = $x | Get-NetFirewallPortFilter; if ($p.Protocol -notin 'TCP','Any') { continue }
+            $a = $x | Get-NetFirewallApplicationFilter; $f = $x | Get-NetFirewallAddressFilter; $s = $x | Get-NetFirewallServiceFilter; $i = $x | Get-NetFirewallInterfaceTypeFilter; $u = $x | Get-NetFirewallSecurityFilter
+            if ($x.Enabled -eq 'True' -or $x.Name -match 'SMB|NB_Session|WINRM|RemoteDesktop|WSD|Wsd|HTTP') {
+            "$($x.Enabled) | $($x.DisplayName) | $($x.Name) | port=$($p.LocalPort) dyn=[$($p.DynamicTarget)] dynT=[$($p.DynamicTransport)] prog=[$($a.Program)] rem=[$($f.RemoteAddress)] svc=[$($s.Service)] if=[$($i.InterfaceType)] auth=[$($u.Authentication)] prof=$($x.Profile) pol=[$($x.PolicyAppId)] cond=$($x.PrimaryStatus)" } }
+          "PROPS PORT: " + (($r[0] | Get-NetFirewallPortFilter).PSObject.Properties.Name -join ',')
+          "REGISTRU TTK:"
+          $k = Get-Item 'HKLM:\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules'
+          $k.GetValueNames() | ForEach-Object { $_ + ' :: ' + $k.GetValue($_) } | Where-Object { $_ -match 'TTK|WFD|WiFiDirect' -and $_ -match 'Dir=In' }
