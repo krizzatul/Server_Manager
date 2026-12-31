@@ -1,5 +1,9 @@
 # Noutăți Server Manager
 
+## 1.71.0 — verificarea „Copii de siguranță” vede toate copiile
+- Securitate → Verificare sistem arată câte un rând pentru fiecare copie: setările panoului, AI Hub, Dosare, ARK Manager, lumile ARK, bazele de date și joburile din Backup. Vezi ultima copie reușită, unde e salvată și ce e de rezolvat.
+- Punctul roșu nu mai apare doar pentru că nu ai joburi în Backup. Apare dacă o copie e oprită, nu a reușit niciodată sau stă pe discul Windows-ului.
+
 ## 1.70.2 — încă o alarmă falsă la „Porturi deschise spre internet”
 - Regula Windows „WFD Driver-only” e valabilă doar pentru Wi-Fi Direct, nu pentru rețeaua obișnuită. Verificarea nu o mai ia drept regulă care deschide porturile serverului.
 

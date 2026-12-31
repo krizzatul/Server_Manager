@@ -362,6 +362,9 @@ img.ico { display: block; object-fit: contain; }
 .ccat { display: flex; justify-content: space-between; align-items: center; margin: 18px 2px 6px; font-size: 14px; }
 .ccat:first-child { margin-top: 4px; }
 .citems { margin-top: 8px; font-size: 12.5px; max-width: 640px; }
+.citems.copies { max-width: none; }
+.citems.copies td { white-space: normal; vertical-align: top; }
+.citems.copies td:nth-child(1), .citems.copies td:nth-child(2) { white-space: nowrap; }
 .wbody.split > .content.flexcol { display: flex; flex-direction: column; min-height: 0; }
 .wbody.split > .content.flexcol > .table-wrap.grow { min-height: 200px; }
 

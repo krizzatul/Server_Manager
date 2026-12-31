@@ -3,10 +3,8 @@ import ipaddress
 import threading
 import time
 from datetime import datetime, timedelta
-from pathlib import Path
 
 from . import auth
-from .backup import backups
 from .config import CONFIG, DATA_DIR, IS_WINDOWS, read_json, save_config, write_json
 from .winops import WinOpsError, _as_list, ps
 
@@ -485,21 +483,12 @@ def checks(force=False) -> dict:
     except Exception:
         pass
 
-    # --- backup
-    jobs = backups.jobs()
-    ok_jobs = [j for j in jobs if j.get("enabled") and j.get("last_status") in ("ok", "warning") and j.get("last_run")
-               and datetime.now() - datetime.fromisoformat(j["last_run"]) < timedelta(days=3)]
-    same_drive = [j for j in jobs if Path(j["source"]).anchor.lower() == Path(j["dest"]).anchor.lower() and not j["dest"].startswith("\\\\")]
-    if not jobs:
-        add("backup", "Backup", "bad", "Niciun job de backup configurat",
-            "Fără backup, un disc defect sau un ransomware înseamnă pierderea definitivă a datelor firmei.")
-    else:
-        st = "ok" if ok_jobs and not same_drive else "warn"
-        det = f"{len(ok_jobs)} din {len(jobs)} joburi reușite în ultimele 3 zile"
-        if same_drive:
-            det += f" · {len(same_drive)} salvează pe același disc cu sursa"
-        add("backup", "Backup", st, det,
-            "Ține cel puțin o copie pe alt disc sau pe un NAS și, ideal, una în afara biroului. Un backup pe același disc nu protejează la defectarea discului sau la ransomware.")
+    # --- backup: și copiile pe care și le fac singure aplicațiile
+    from . import backupcheck
+    b = backupcheck.check()
+    add("backup", "Copii de siguranță", b["status"], b["detail"],
+        "Ține cel puțin o copie pe alt disc sau pe un NAS și, ideal, una în afara biroului. O copie pe același disc nu ajută la defectarea discului sau la ransomware.")
+    out[-1]["copies"] = b["rows"]
 
     # --- blocare automată
     ab = ab_cfg()

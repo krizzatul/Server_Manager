@@ -19,6 +19,15 @@ apps.securitate = {
         await act(() => post("/api/security/fix", { fix: c.fix }), "Aplicat.").catch(() => {});
         this.refresh(true);
       }
+      const cp = e.target.closest("[data-copy]");
+      if (cp) {
+        const a = JSON.parse(cp.dataset.copy);
+        if (a.app) return openApp(a.app);
+        const was = WM.wins.backup;
+        if (!was) apps.backup.tab = a.tab;
+        openApp("backup");
+        return was ? apps.backup.switchTab(a.tab) : undefined;
+      }
       const ub = e.target.closest("[data-unblock]");
       if (ub) {
         if (!(await confirmBox(`Deblochezi IP-ul <b>${esc(ub.dataset.unblock)}</b>?`, "Deblochează"))) return;
@@ -62,9 +71,12 @@ apps.securitate = {
       const ic = { ok: "✓", warn: "!", bad: "✕", info: "i" };
       const items = (c) => c.items && c.items.length ? `<table class="tbl citems"><thead><tr><th>Port</th><th>Program</th><th>Regula din firewall</th><th></th></tr></thead><tbody>${c.items.map((x) =>
         `<tr><td class="mono">${x.port}</td><td>${esc(x.proc)}</td><td>${esc(x.rule)}</td><td>${x.risky ? `<span class="pill bad">${esc(x.risky)}</span>` : ""}</td></tr>`).join("")}</tbody></table>` : "";
+      const st = { ok: '<span class="pill ok">în regulă</span>', warn: '<span class="pill warn">de verificat</span>', bad: '<span class="pill bad">problemă</span>', info: '<span class="pill">de știut</span>' };
+      const copies = (c) => c.copies ? `<table class="tbl citems copies"><tbody>${c.copies.map((r) =>
+        `<tr><td>${st[r.level]}</td><td><b>${esc(r.name)}</b></td><td>${esc(r.text)}</td><td>${r.act ? `<button class="small" data-copy='${esc(JSON.stringify(r.act))}'>${esc(r.act.label)}</button>` : ""}</td></tr>`).join("")}</tbody></table>` : "";
       const one = (c) => `<div class="check ${c.status}">
           <div class="cic">${ic[c.status]}</div>
-          <div class="cmain"><b>${esc(c.title)}</b><div class="cdet">${esc(c.detail)}</div><div class="cwhy">${esc(c.why)}</div>${items(c)}</div>
+          <div class="cmain"><b>${esc(c.title)}</b><div class="cdet">${esc(c.detail)}</div><div class="cwhy">${esc(c.why)}</div>${items(c)}${copies(c)}</div>
           ${c.fix ? `<button class="${c.status === "bad" ? "primary" : ""}" data-fix="${c.fix}">${esc(c.fix_label)}</button>` : ""}</div>`;
       const cats = (d.categories || [""]).filter((k) => d.checks.some((c) => (c.cat || "") === k));
       this.$("#clist").innerHTML = cats.map((k) => {
