@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.73.1 — „Verifică din nou” arată că lucrează
+- Cât se verifică, butonul scrie „Se verifică…”, iar la final apare rezultatul și ora cu secunde. Înainte, dacă nu se schimba nimic, părea că butonul nu merge.
+- În „Porturi deschise spre internet” fiecare port are butonul „Doar rețeaua locală”, fără să mai mergi în Firewall. Porturile panoului și ale site-ului nu îl au.
+- Dacă un port e deschis de mai multe reguli, se vede câte mai sunt.
+
 ## 1.73.0 — restrângerea porturilor și din afara biroului
 - Poți restrânge la rețeaua locală porturile de care panoul nu are nevoie (de exemplu WinRM sau Network Discovery) și când ești conectat din internet. Înainte, panoul refuza orice restrângere din afară.
 - La Remote Desktop apare întâi un avertisment: din afara rețelei nu va mai merge, dar panoul rămâne accesibil.

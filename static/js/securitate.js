@@ -19,6 +19,11 @@ apps.securitate = {
         await act(() => post("/api/security/fix", { fix: c.fix }), "Aplicat.").catch(() => {});
         this.refresh(true);
       }
+      const ln = e.target.closest("[data-lan]");
+      if (ln) {
+        if (await restrictRule(ln.dataset.lan, ln.dataset.rule, ln.dataset.rdp)) await busyBtn(this.$("#rerun"), "Se verifică…", () => this.refresh(true));
+        return;
+      }
       const cp = e.target.closest("[data-copy]");
       if (cp) {
         const a = JSON.parse(cp.dataset.copy);
@@ -56,7 +61,10 @@ apps.securitate = {
   init_check() {
     this.$("#body").innerHTML = `${notWin()}<div class="sec-head"><div class="score" id="score">…</div><div style="flex:1"><b id="stitle">Se verifică sistemul…</b><div class="muted" id="ssub">Poate dura câteva secunde.</div></div>
       <button id="rerun">Verifică din nou</button></div><div id="clist" style="margin-top:12px"></div>`;
-    this.$("#rerun").addEventListener("click", () => this.refresh(true));
+    this.$("#rerun").addEventListener("click", (e) => busyBtn(e.currentTarget, "Se verifică…", async () => {
+      this.$("#ssub").textContent = "Se verifică din nou… durează câteva secunde.";
+      if (await this.refresh(true)) toast(`Verificare terminată: ${this.$("#stitle").textContent.toLowerCase()}.`);
+    }));
   },
   async refresh_check(force) {
     try {
@@ -67,10 +75,10 @@ apps.securitate = {
       this.$("#score").className = "score " + lvl;
       this.$("#score").textContent = d.score;
       this.$("#stitle").textContent = d.bad ? `${d.bad} probleme importante, ${d.warn} recomandări` : d.warn ? `${d.warn} recomandări` : "Totul arată bine";
-      this.$("#ssub").textContent = `Verificat la ${fmtTime(d.time)} · scor din 100`;
+      this.$("#ssub").textContent = `Verificat la ${esc(d.time.slice(0, 10))} ${esc(d.time.slice(11, 19))} · scor din 100`;
       const ic = { ok: "✓", warn: "!", bad: "✕", info: "i" };
-      const items = (c) => c.items && c.items.length ? `<table class="tbl citems"><thead><tr><th>Port</th><th>Program</th><th>Regula din firewall</th><th></th></tr></thead><tbody>${c.items.map((x) =>
-        `<tr><td class="mono">${x.port}</td><td>${esc(x.proc)}</td><td>${esc(x.rule)}</td><td>${x.risky ? `<span class="pill bad">${esc(x.risky)}</span>` : ""}</td></tr>`).join("")}</tbody></table>` : "";
+      const items = (c) => c.items && c.items.length ? `<table class="tbl citems"><thead><tr><th>Port</th><th>Program</th><th>Regula din firewall</th><th></th><th></th></tr></thead><tbody>${c.items.map((x) =>
+        `<tr><td class="mono">${x.port}</td><td>${esc(x.proc)}</td><td>${esc(x.rule)}${moreRules(x)}</td><td>${x.risky ? `<span class="pill bad">${esc(x.risky)}</span>` : ""}</td><td>${x.protected ? "" : `<button class="small" data-lan="${esc(x.rule_name)}" data-rule="${esc(x.rule)}" data-rdp="${x.risky === "Remote Desktop" ? 1 : ""}">Doar rețeaua locală</button>`}</td></tr>`).join("")}</tbody></table>` : "";
       const st = { ok: '<span class="pill ok">în regulă</span>', warn: '<span class="pill warn">de verificat</span>', bad: '<span class="pill bad">problemă</span>', info: '<span class="pill">de știut</span>' };
       const copies = (c) => c.copies ? `<table class="tbl citems copies"><tbody>${c.copies.map((r) =>
         `<tr><td>${st[r.level]}</td><td><b>${esc(r.name)}</b></td><td>${esc(r.text)}</td><td>${r.act ? `<button class="small" data-copy='${esc(JSON.stringify(r.act))}'>${esc(r.act.label)}</button>` : ""}</td></tr>`).join("")}</tbody></table>` : "";
@@ -84,6 +92,7 @@ apps.securitate = {
         const nb = list.filter((c) => c.status === "bad").length, nw = list.filter((c) => c.status === "warn").length;
         return `${k ? `<div class="ccat"><b>${esc(k)}</b><span>${nb ? `<span class="pill bad">${nb} probleme</span> ` : ""}${nw ? `<span class="pill warn">${nw} recomandări</span>` : ""}${!nb && !nw ? '<span class="pill ok">totul în regulă</span>' : ""}</span></div>` : ""}${list.map(one).join("")}`;
       }).join("");
+      return true;
     } catch (e) {
       this.$("#stitle").textContent = "Verificarea nu a putut rula"; this.$("#ssub").textContent = e.message; this.$("#score").textContent = "—";
     }

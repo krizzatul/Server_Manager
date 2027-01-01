@@ -67,6 +67,23 @@ async function act(fn, okMsg) {
   catch (e) { toast(e.message, true); throw e; }
 }
 
+// Un buton care arată că lucrează: altfel, dacă rezultatul e același ca înainte, pare că nu s-a întâmplat nimic.
+async function busyBtn(btn, text, fn) {
+  const old = btn.textContent;
+  btn.disabled = true; btn.textContent = text;
+  try { return await fn(); } finally { btn.disabled = false; btn.textContent = old; }
+}
+
+// Portul mai e deschis și de alte reguli: după restrângerea primeia rămâne în listă, cu următoarea
+const moreRules = (x) => x.more ? ` <span class="muted">și încă ${x.more === 1 ? "o regulă" : x.more + " reguli"}</span>` : "";
+
+// Restrânge o regulă de firewall la rețeaua locală, după confirmare. Întoarce true dacă s-a schimbat.
+async function restrictRule(name, disp, rdp) {
+  const warn = rdp ? `<div class="notice" style="margin:10px 0 0">E regula pentru <b>Remote Desktop</b>: dacă îl folosești din afara rețelei, îl pierzi până ajungi în rețea. Panoul rămâne accesibil.</div>` : "";
+  if (!(await confirmBox(`Regula <b>${esc(disp)}</b> va permite conexiuni doar din rețeaua locală. Din internet portul nu va mai fi accesibil.${warn}`, "Restrânge"))) return false;
+  try { await act(() => post("/api/firewall/rule/restrict", { name, display: disp }), "Regulă restrânsă la rețeaua locală."); return true; } catch { return false; }
+}
+
 function modal(title, body, buttons, cls = "") {
   const bg = document.createElement("div");
   bg.className = "modal-bg";

@@ -61,9 +61,7 @@ apps.firewall = {
         const r = (this.rows || []).find((x) => x.name === rs.dataset.restrict) || (this.exp || []).find((x) => x.rule_name === rs.dataset.restrict) || {};
         const disp = r.display || r.rule || rs.dataset.restrict;
         const rdp = String(r.port || r.localPort || "").split(",").includes(String(this.rdpPort || 3389));
-        const warn = rdp ? `<div class="notice" style="margin:10px 0 0">E regula pentru <b>Remote Desktop</b>: dacă îl folosești din afara rețelei, îl pierzi până ajungi în rețea. Panoul rămâne accesibil.</div>` : "";
-        if (!(await confirmBox(`Regula <b>${esc(disp)}</b> va permite conexiuni doar din rețeaua locală. Din internet portul nu va mai fi accesibil.${warn}`, "Restrânge"))) return;
-        await act(() => post("/api/firewall/rule/restrict", { name: rs.dataset.restrict, display: disp }), "Regulă restrânsă la rețeaua locală.").catch(() => {});
+        if (!(await restrictRule(rs.dataset.restrict, disp, rdp))) return;
         return this.refresh(true);
       }
       const t = e.target.closest("[data-tog]"), d = e.target.closest("[data-del]"), lg = e.target.closest("[data-log]");
@@ -109,7 +107,7 @@ apps.firewall = {
   init_exp() {
     this.$("#fwbody").innerHTML = `${notWin()}<div class="notice info" style="margin-bottom:12px">Lista porturilor pe care serverul ascultă și pe care firewall-ul Windows le permite <b>de la orice adresă</b>. Din internet sunt accesibile dacă routerul le redirecționează spre server. Restrânge-le la rețeaua locală pe cele care nu trebuie să fie publice.</div>
       <div class="toolbar"><button id="ex_rf">Verifică din nou</button><span class="count" id="ex_cnt"></span></div><div class="table-wrap grow" id="ex_t"><div class="empty">Se verifică porturile și regulile (câteva secunde)…</div></div>`;
-    this.$("#ex_rf").addEventListener("click", () => this.refresh_exp(true));
+    this.$("#ex_rf").addEventListener("click", (e) => busyBtn(e.currentTarget, "Se verifică…", () => this.refresh_exp(true)));
     this.refresh_exp();
   },
   async refresh_exp(force = false) {
@@ -122,7 +120,7 @@ apps.firewall = {
       this.$("#ex_t").innerHTML = d.items.length ? `<table><thead><tr><th style="width:80px">Port</th><th>Program</th><th>Ce este</th><th>Regula care îl permite</th><th style="width:150px"></th></tr></thead><tbody>${d.items.map((x) => {
         const prot = d.protected.includes(x.rule_name);
         const what = x.risky ? `<span class="pill bad">${esc(x.risky)}</span>` : esc(known[x.port] || "");
-        return `<tr><td class="mono"><b>${x.port}</b></td><td>${esc(x.proc)}</td><td>${what}</td><td>${esc(x.rule)}</td>
+        return `<tr><td class="mono"><b>${x.port}</b></td><td>${esc(x.proc)}</td><td>${what}</td><td>${esc(x.rule)}${moreRules(x)}</td>
           <td class="actions">${prot ? '<span class="pill warn">panou / site</span>' : `<button class="small${x.risky ? " primary" : ""}" data-restrict="${esc(x.rule_name)}">Doar rețeaua locală</button>`}</td></tr>`; }).join("")}</tbody></table>`
         : `<div class="empty">Niciun port nu e deschis spre internet. 👍</div>`;
     } catch (e) { const el = this.$("#ex_t"); if (el) el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }

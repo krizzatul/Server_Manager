@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 from . import auth
 from .config import CONFIG, DATA_DIR, IS_WINDOWS, read_json, save_config, write_json
-from .winops import WinOpsError, _as_list, ps
+from .winops import WinOpsError, _as_list, protected_rules, ps
 
 
 class SecurityError(Exception):
@@ -217,6 +217,7 @@ def exposure(r: dict) -> list:
         port, path = int(l.get("port") or 0), _norm_path(l.get("path") or "")
         if (port, l.get("proc")) in seen:
             continue
+        item = None
         for ru in rules:
             if ru.get("wfd"):          # valabilă doar pentru Wi-Fi Direct (marcajul TTK din registru; Get-NetFirewall… nu-l arată)
                 continue
@@ -227,10 +228,13 @@ def exposure(r: dict) -> list:
             prog = _norm_path(ru.get("program") or "Any")
             prog_ok = prog == "any" or (path and prog == path) or (prog == "system" and l.get("proc") == "System")
             if port_ok and prog_ok and _package_ok(ru, path) and _remote_is_public(ru.get("remote")):
+                if item:                   # mai multe reguli pentru același port: restrângerea uneia nu ajunge
+                    item["more"] += 1
+                    continue
                 seen.add((port, l.get("proc")))
-                out.append({"port": port, "proc": l.get("proc") or "", "rule": ru.get("display") or ru.get("name"), "rule_name": ru.get("name"),
-                            "risky": RISKY_PORTS.get(port)})
-                break
+                item = {"port": port, "proc": l.get("proc") or "", "rule": ru.get("display") or ru.get("name"), "rule_name": ru.get("name"),
+                        "risky": RISKY_PORTS.get(port), "more": 0}
+                out.append(item)
     out.sort(key=lambda x: (not x["risky"], x["port"]))
     return out
 
@@ -371,7 +375,7 @@ def checks(force=False) -> dict:
         "(sau dacă serverul are IP public direct). Serviciile ca partajarea de fișiere, baza de date, WinRM sau RDP nu trebuie să fie publice.",
         "risky_local" if risky else None,
         "Serviciile respective vor merge doar din rețeaua locală (ex: partajarea de fișiere sau baza de date nu vor mai fi accesibile din afară)." if risky else None,
-        items=exp)
+        items=[{**e, "protected": e["rule_name"] in protected_rules()} for e in exp])
 
     # --- protocoale și servicii de rețea
     if r.get("smbSign") is not None:

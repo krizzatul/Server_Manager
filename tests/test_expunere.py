@@ -47,6 +47,11 @@ def test_regula_wifi_direct_nu_deschide_reteaua():
     assert found([{**wfd, "wfd": False}], listen(445, "System", "")) != []       # fără marcaj, numele nu ajunge
 
 
+def test_mai_multe_reguli_pentru_acelasi_port():
+    e = security.exposure({"allowRules": [SMB, {**SMB, "name": "a doua"}, {**SMB, "name": "locală", "remote": "LocalSubnet"}], "listen": [listen(445, "System", "")] * 2})
+    assert [(x["rule_name"], x["more"]) for x in e] == [("FPS-SMB-In-TCP", 1)]
+
+
 @pytest.mark.skipif(os.name != "nt" or not os.environ.get("GITHUB_ACTIONS"), reason="Windows curat, din GitHub Actions")
 def test_pe_windows_adevarat():
     from app.winops import ps
