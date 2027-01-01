@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app import auth, hardening, website  # noqa: E402
+from app import accessguard, auth, hardening, runtime, website  # noqa: E402
 from app.config import CONFIG, DATA_DIR  # noqa: E402
 
 VECHI = ("2.8.4", "2631fbe1c4f6fb08783ed6dc6ac238d6655b4c923abe2bce1433dbd7fd079630")
@@ -125,6 +125,42 @@ assert "PermissionError" in r and "oprire: 0" not in r and website.is_running()
 cere()
 print("✔ un cont obișnuit nu citește cheia și nu poate opri serverul web")
 
+# serverul web oprit cu forța: paza îl ridică singură
+def omoara():
+    subprocess.run(["taskkill", "/f", "/im", "caddy.exe"], capture_output=True)
+    for _ in range(20):
+        if not website.is_running():
+            return
+        time.sleep(0.5)
+    raise SystemExit("Caddy nu s-a oprit")
+
+
+omoara()
+t0 = time.time()
+while time.time() - t0 < 100 and not website.is_running():
+    time.sleep(2)
+print("Windows singur:", f"repornit după {time.time() - t0:.0f} s" if website.is_running() else "nu l-a repornit în 100 s")
+if website.is_running():
+    omoara()
+ceas = time.monotonic()
+
+
+def paza(pasi):
+    """Pașii pazei, cu ceasul dat înainte; între ei, cât îi trebuie lui Caddy ca să pornească."""
+    global ceas
+    facut = []
+    for _ in range(pasi):
+        ceas += accessguard.EVERY
+        facut.append(accessguard.step(ceas))
+        time.sleep(3 if facut[-1] else 0)
+    return [x for x in facut if x]
+
+
+assert paza(2) == [] and paza(1) == ["repornire"]
+cere()
+assert paza(20) == [] and accessguard._st["tries"] == 0
+print("✔ oprit cu forța, serverul web e repornit de pază, apoi lăsat în pace")
+
 # o versiune care nu pornește: revine singură la cea de dinainte
 website.control("stop")
 time.sleep(2)
@@ -143,3 +179,14 @@ except website.SiteError as e:
     assert "Am revenit" in str(e)
 cere()
 print("✔ versiunea stricată a fost dată la o parte și serverul web merge")
+
+# nu mai pornește deloc: panoul renunță la adresa publică și revine pe portul lui, ca să poți intra
+omoara()
+website.caddy_exe().write_bytes(Path(os.environ["SystemRoot"], "System32", "where.exe").read_bytes())
+repornit = []
+runtime.request_restart = lambda *a, **k: repornit.append(k)
+f = paza(120)
+print(f)
+assert f == ["repornire"] * accessguard.GIVE_UP + ["revenire"] and repornit == [{"full": True}]
+assert "public" not in CONFIG and CONFIG["host"] == "0.0.0.0" and CONFIG["port"] == 8443 and not deschis(8443)
+print("✔ serverul web stricat: panoul revine pe portul 8443, liber pentru el")

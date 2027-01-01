@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
-from .. import auth, confirm, publicaccess, runtime, settings
+from .. import accessguard, auth, confirm, publicaccess, runtime, settings
 from ..auth import audit, require_user
 from ..config import IS_WINDOWS
 from ..web import _body, _err, _need_code
@@ -129,6 +129,11 @@ def api_public(s=Depends(require_user)):
 @router.post("/api/settings/public")
 async def api_public_set(request: Request, s=Depends(require_user)):
     d = await _body(request)
+    if "extra" not in d and not d.get("enable"):
+        try:
+            accessguard.check_public_off(s["ip_now"])
+        except accessguard.WinOpsError as e:
+            _err(e)
     _need_code(s, d, critical=True)
     try:
         if "extra" in d:

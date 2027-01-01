@@ -360,7 +360,8 @@ def _check(st: dict):
             down = not website.is_running()
             st["web_down"] = st.get("web_down", 0) + 1 if down else 0
             _cond(st, "web", st["web_down"] >= 3, "site_down", "Serverul web nu rulează",
-                  "Site-ul și adresa publică a panoului nu sunt accesibile. Pornește-l din aplicația Site web.", "crit",
+                  "Site-ul și adresa publică a panoului nu sunt accesibile. " + ("Panoul încearcă singur să-l repornească." if CONFIG.get("public", {}).get("active")
+                                                                                else "Pornește-l din aplicația Site web."), "crit",
                   resolved="Serverul web rulează din nou.")
     except Exception:
         pass

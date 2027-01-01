@@ -3,7 +3,7 @@ name: Serverul web pe Windows
 on:
   workflow_dispatch:
   pull_request:
-    paths: [app/website.py, app/webguard.py, tools/proba_caddy_windows.py, .github/workflows/caddy-windows.yml]
+    paths: [app/website.py, app/webguard.py, app/accessguard.py, tools/proba_caddy_windows.py, .github/workflows/caddy-windows.yml]
 
 permissions:
   contents: read

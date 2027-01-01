@@ -14,7 +14,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import (ai, alerts, arkpublic, auth, database, dosare, fans, geoblock, gpu, hardening, hub, idrac, perflog, publicaccess, ratelimit,
+from . import (accessguard, ai, alerts, arkpublic, auth, database, dosare, fans, geoblock, gpu, hardening, hub, idrac, perflog, publicaccess, ratelimit,
                    reinstall, routes, safecopy, secretbox, security, trafficlog, updater, webguard, website, winupdate)
 from .auth import get_session
 from .backup import backups
@@ -44,6 +44,7 @@ async def lifespan(_app):
         updater.finish_pending()
         updater.start_auto_check()
         alerts.start()
+        accessguard.start()
         idrac.start_poller()
         geoblock.monthly()
         trafficlog.start()

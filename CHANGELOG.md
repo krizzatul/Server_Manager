@@ -1,5 +1,12 @@
 # Noutăți Server Manager
 
+## 1.74.0 — nu mai poți rămâne din greșeală fără acces la panou
+- Cât e activă adresa publică, panoul verifică serverul web (Caddy) la 20 de secunde și îl repornește singur dacă s-a oprit sau nu mai răspunde. Dacă nu pornește nici după mai multe încercări, panoul revine pe portul lui (ex. 8443) și te anunță.
+- Nu se mai poate crea sau porni o regulă de firewall care blochează porturile panoului pentru toată lumea sau pentru adresa ta.
+- Sarcina și procesele panoului, serverul web și serviciile de care depind rețeaua și firewall-ul nu mai pot fi oprite din Procese, Servicii și Sarcini programate.
+- Din afara rețelei, panoul refuză oprirea serverului și dezactivarea adresei publice. Repornirea merge în continuare.
+- „Panou doar din rețeaua locală” nu mai apare ca recomandare cât e activă adresa publică.
+
 ## 1.73.1 — „Verifică din nou” arată că lucrează
 - Cât se verifică, butonul scrie „Se verifică…”, iar la final apare rezultatul și ora cu secunde. Înainte, dacă nu se schimba nimic, părea că butonul nu merge.
 - În „Porturi deschise spre internet” fiecare port are butonul „Doar rețeaua locală”, fără să mai mergi în Firewall. Porturile panoului și ale site-ului nu îl au.

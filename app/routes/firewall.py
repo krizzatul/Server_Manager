@@ -1,7 +1,8 @@
 """Rute: Regulile de firewall."""
 from fastapi import APIRouter, Depends, Request
+from starlette.concurrency import run_in_threadpool
 
-from .. import security, winops
+from .. import accessguard, security, winops
 from ..auth import audit, require_user
 from ..web import _body, _err
 
@@ -21,6 +22,7 @@ def api_fw_rules(force: bool = False, s=Depends(require_user)):
 async def api_fw_create(request: Request, s=Depends(require_user)):
     d = await _body(request)
     try:
+        accessguard.check_block_rule(d, s["ip_now"])
         name = winops.firewall_rule_create(d)
         audit(s["user"], "firewall: regulă nouă",
               f"{d.get('display')} | {d.get('direction')} {d.get('action')} {d.get('protocol')} port {d.get('localPort')} de la {d.get('remoteAddress')}",
@@ -34,6 +36,8 @@ async def api_fw_create(request: Request, s=Depends(require_user)):
 async def api_fw_toggle(request: Request, s=Depends(require_user)):
     d = await _body(request)
     try:
+        if d["enable"]:
+            await run_in_threadpool(accessguard.check_rule_enable, str(d["name"]), s["ip_now"])
         winops.firewall_rule_toggle(str(d["name"]), bool(d["enable"]))
         audit(s["user"], "firewall: " + ("activare" if d["enable"] else "dezactivare"), str(d.get("display") or d["name"]), s["ip_now"])
         return {"ok": True}

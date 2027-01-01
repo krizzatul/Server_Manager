@@ -4,7 +4,7 @@ import socket
 from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
-from .. import gpu, power
+from .. import accessguard, gpu, power
 from ..auth import audit, require_user
 from ..web import _body, _err, _need_code, _wa
 
@@ -24,6 +24,8 @@ async def api_power_action(request: Request, s=Depends(require_user)):
         await run_in_threadpool(_wa, power.cancel, s["user"])
         audit(s["user"], "alimentare", "repornire/oprire programată anulată", s["ip_now"])
         return {"ok": True}
+    if d.get("action") == "shutdown":
+        _wa(accessguard.check_shutdown, s["ip_now"])
     _need_code(s, d)
     if d.get("action") == "shutdown" and str(d.get("confirm", "")).strip().upper() != socket.gethostname().upper():
         _err(Exception("Pentru oprire scrie numele serverului exact."))

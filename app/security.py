@@ -355,11 +355,17 @@ def checks(force=False) -> dict:
 
     # --- panoul
     pr = r.get("panelRule", "")
-    add("panel", "Accesul la Server Manager", "warn" if _is_any(pr) else "ok",
-        "Panoul este accesibil de oriunde (portul " + str(CONFIG["port"]) + ")" if _is_any(pr) else f"Restrâns la: {pr}",
-        "Panoul controlează complet serverul. Ideal, din internet sunt deschise doar porturile site-ului (80/443), iar panoul se accesează prin VPN.",
-        "panel_local" if _is_any(pr) else None,
-        "Dacă acum ești conectat la panou din afara rețelei locale, vei pierde accesul." if _is_any(pr) else None)
+    pub = CONFIG.get("public", {})
+    if _is_any(pr) and pub.get("active"):        # ales de tine: nu se recomandă o schimbare care ar tăia accesul din afară
+        add("panel", "Accesul la Server Manager", "ok", f"Accesibil din internet pe {pub.get('domain')}, cu parolă și cod 2FA",
+            "Ai activat adresa publică, deci panoul răspunde de oriunde. Dacă vrei să-l limitezi la anumite adrese, folosește „Permis de la” din "
+            "Setări → Acces și securitate; din afara lor nu vei mai putea intra.")
+    else:
+        add("panel", "Accesul la Server Manager", "warn" if _is_any(pr) else "ok",
+            "Panoul este accesibil de oriunde (portul " + str(CONFIG["port"]) + ")" if _is_any(pr) else f"Restrâns la: {pr}",
+            "Panoul controlează complet serverul. Ideal, din internet sunt deschise doar porturile site-ului (80/443), iar panoul se accesează prin VPN.",
+            "panel_local" if _is_any(pr) else None,
+            "Dacă acum ești conectat la panou din afara rețelei locale, vei pierde accesul." if _is_any(pr) else None)
 
     # --- expunere spre internet
     exp = exposure(r)
@@ -542,6 +548,8 @@ def apply_fix(fix_id: str, user_ip: str):
         raise SecurityError("Disponibil doar pe Windows.")
     if fix_id not in FIXES:
         raise SecurityError("Reparație necunoscută.")
+    if fix_id == "panel_local" and CONFIG.get("public", {}).get("active"):
+        raise SecurityError("Adresa publică a panoului e activă: restrângerea ți-ar tăia accesul din afara rețelei. Dacă asta vrei, folosește „Permis de la” din Setări.")
     if fix_id == "panel_local" and not _is_private(user_ip):
         raise SecurityError("Ești conectat din afara rețelei locale — această schimbare te-ar deconecta. Fă-o din birou.")
     if fix_id in ("rdp_local", "risky_local", "winrm_local"):

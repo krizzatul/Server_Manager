@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
-from .. import disks, shares, winadmin
+from .. import accessguard, disks, shares, winadmin
 from ..auth import audit, require_user
 from ..web import _body, _err, _need_code, _wa
 
@@ -20,6 +20,7 @@ def api_tasks(all: bool = False, s=Depends(require_user)):
 @router.post("/api/tasks/action")
 async def api_tasks_action(request: Request, s=Depends(require_user)):
     d = await _body(request)
+    _wa(accessguard.check_task, str(d.get("name", "")), str(d.get("action", "")))
     await run_in_threadpool(_wa, winadmin.task_action, str(d.get("path", "")), str(d.get("name", "")), str(d.get("action", "")))
     audit(s["user"], f"sarcină programată: {d.get('action')}", f"{d.get('path', '')}{d.get('name', '')}", s["ip_now"])
     return {"ok": True}
