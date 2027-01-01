@@ -1,5 +1,11 @@
 # Noutăți Server Manager
 
+## 1.72.0 — alertele se deosebesc prin culoare, după gravitate
+- Pe Discord sunt acum șase culori: 🔴 critic, 🟠 avertizare, 🟡 de știut (rezolvat singur), 🔵 informativ, 🟢 rezolvat, ⚪ obișnuit.
+- „Atacator blocat” e galben, iar conectarea la panou de pe un IP cunoscut e gri. Conectarea de pe un IP nou rămâne portocalie.
+- AI Hub, Dosare și Ollama oprite vin pe roșu, ca ARK Manager și site-ul.
+- Același semn colorat apare în subiectul emailurilor și în istoricul alertelor din Setări.
+
 ## 1.71.0 — verificarea „Copii de siguranță” vede toate copiile
 - Securitate → Verificare sistem arată câte un rând pentru fiecare copie: setările panoului, AI Hub, Dosare, ARK Manager, lumile ARK, bazele de date și joburile din Backup. Vezi ultima copie reușită, unde e salvată și ce e de rezolvat.
 - Punctul roșu nu mai apare doar pentru că nu ai joburi în Backup. Apare dacă o copie e oprită, nu a reușit niciodată sau stă pe discul Windows-ului.

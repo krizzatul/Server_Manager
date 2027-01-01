@@ -60,8 +60,15 @@ EVENTS = {
     "ip_changed": ("IP-ul public s-a schimbat", True, "Furnizorul de internet ți-a dat altă adresă; domeniile trebuie actualizate în DNS."),
     "idrac_down": ("iDRAC nu răspunde", False, "Panoul nu se mai poate conecta la iDRAC de peste 10 minute."),
 }
-SEV_COLOR = {"crit": 0xEF4444, "warn": 0xF59E0B, "info": 0x3B82F6, "ok": 0x22C55E}
-SEV_ICON = {"crit": "🔴", "warn": "🟠", "info": "🔵", "ok": "🟢"}
+# gravitatea: culoarea de pe Discord, semnul (Discord, subiectul emailului, istoricul din panou) și înțelesul ei
+SEV = {
+    "crit": (0xEF4444, "🔴", "Critic: trebuie făcut ceva acum"),
+    "warn": (0xF97316, "🟠", "Avertizare: poate deveni o problemă"),
+    "notice": (0xFACC15, "🟡", "De știut: s-a rezolvat singur"),
+    "info": (0x3B82F6, "🔵", "Informativ"),
+    "ok": (0x22C55E, "🟢", "Rezolvat: a revenit la normal"),
+    "routine": (0x6B7280, "⚪", "Obișnuit"),
+}
 
 _q: "queue.Queue" = queue.Queue()
 _lock = threading.Lock()
@@ -178,7 +185,8 @@ def _host() -> str:
 
 
 def _discord(c: dict, title: str, text: str, sev: str, fields: list | None = None):
-    emb = {"title": f"{SEV_ICON.get(sev, '')} {title}"[:250], "description": text[:3900], "color": SEV_COLOR.get(sev, 0x3B82F6),
+    color, sign, _ = SEV.get(sev, SEV["info"])
+    emb = {"title": f"{sign} {title}"[:250], "description": text[:3900], "color": color,
            "timestamp": datetime.utcnow().isoformat() + "Z", "footer": {"text": f"Server Manager · {_host()}"}}
     if fields:
         emb["fields"] = [{"name": str(n)[:250], "value": str(v)[:1000] or "—", "inline": True} for n, v in fields[:20]]
@@ -197,7 +205,7 @@ def _discord(c: dict, title: str, text: str, sev: str, fields: list | None = Non
 def _email(c: dict, title: str, text: str, sev: str, fields: list | None = None):
     e = c["email"]
     msg = EmailMessage()
-    msg["Subject"] = f"[{_host()}] {title}"
+    msg["Subject"] = f"{SEV.get(sev, SEV['info'])[1]} [{_host()}] {title}"
     msg["From"] = e["from"] or e["user"]
     msg["To"] = e["to"]
     msg["Date"] = formatdate(localtime=True)
@@ -296,7 +304,11 @@ def test(channel: str) -> dict:
 
 
 def history() -> list:
-    return read_json(HISTORY_FILE, [])[:100]
+    out = []
+    for h in read_json(HISTORY_FILE, [])[:100]:
+        _, sign, label = SEV.get(h.get("sev"), SEV["info"])
+        out.append({**h, "sign": sign, "label": label})
+    return out
 
 
 # ----------------------------------------------------------------- verificări periodice
@@ -634,8 +646,8 @@ def on_login(user: str, ip: str):
                    f"Utilizatorul {user} s-a conectat la panou de pe {ip}. Dacă nu ai fost tu, schimbă parola și închide sesiunile din Securitate.",
                    "warn", [["Utilizator", user], ["IP", ip]])
             return
-    notify("login", f"Conectare la panou: {user}", f"De pe {ip}.", "info", [["Utilizator", user], ["IP", ip]])
+    notify("login", f"Conectare la panou: {user}", f"De pe {ip}.", "routine" if ip in known else "info", [["Utilizator", user], ["IP", ip]])
 
 
 def on_block(ip: str, reason: str):
-    notify("attack_block", f"Atacator blocat: {ip}", f"Motiv: {reason}. IP-ul a fost blocat în firewall.", "info", [["IP", ip]])
+    notify("attack_block", f"Atacator blocat: {ip}", f"Motiv: {reason}. IP-ul a fost blocat în firewall.", "notice", [["IP", ip]])

@@ -106,7 +106,7 @@ def ai_hub(st: dict, cond):
         return
     cond(st, "hub", _count(st, "hub_down", not o.get("running"), 6), "hub_down", "eSurvey AI Hub nu răspunde",
          "Hub-ul nu răspunde de peste 5 minute, deși panoul încearcă să-l repornească. Motivul e de obicei la finalul "
-         f"jurnalului {o.get('dir')}\\data\\hub.log.", resolved="eSurvey AI Hub răspunde din nou.")
+         f"jurnalului {o.get('dir')}\\data\\hub.log.", "crit", resolved="eSurvey AI Hub răspunde din nou.")
 
 
 def dosare_app(st: dict, cond):
@@ -118,7 +118,7 @@ def dosare_app(st: dict, cond):
         return
     cond(st, "dosare", _count(st, "dosare_down", not o.get("running"), 6), "dosare_down", "eSurvey Dosare nu răspunde",
          "Tracker-ul dosarelor nu răspunde de peste 5 minute, deși panoul încearcă să-l repornească. Motivul e de obicei la "
-         f"finalul jurnalului {o.get('dir')}\\data\\dosare.log.", resolved="eSurvey Dosare răspunde din nou.")
+         f"finalul jurnalului {o.get('dir')}\\data\\dosare.log.", "crit", resolved="eSurvey Dosare răspunde din nou.")
 
 
 def ollama(st: dict, cond):
@@ -128,7 +128,7 @@ def ollama(st: dict, cond):
     up = ai.running()
     cond(st, "ollama", _count(st, "ollama_down", not up, 6), "ollama", "Ollama nu rulează",
          "Modelele AI nu sunt disponibile (nici în eSurvey AI Hub). Pornește-l din eSurvey AI Hub → Ollama.",
-         resolved="Ollama rulează din nou.")
+         "crit", resolved="Ollama rulează din nou.")
     cpu = up and ai.driver_ok() and ai.compute_info().get("compute_gpu") is False
     cond(st, "ollama_cpu", _count(st, "ollama_on_cpu", bool(cpu), 10), "ollama", "Ollama rulează pe procesor, nu pe placa video",
          "Răspunsurile AI vor fi de zeci de ori mai lente. Cauza și butoanele de reparare sunt în eSurvey AI Hub → Ollama.",

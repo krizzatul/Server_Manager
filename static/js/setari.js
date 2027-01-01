@@ -422,7 +422,7 @@ apps.setari = {
     $("#n_ev").innerHTML = d.catalog.map((x) => `<label class="ev"><input type="checkbox" data-ev="${x.id}" ${d.events[x.id] ? "checked" : ""}><span><b>${esc(x.title)}</b><small>${esc(x.desc)}</small></span></label>`).join("");
     const res = (r) => Object.entries(r || {}).map(([k, v]) => `<span class="pill ${v === "ok" ? "ok" : "bad"}" title="${esc(v)}">${esc(k)}${v === "ok" ? "" : ": eroare"}</span>`).join(" ");
     $("#n_hist").innerHTML = d.history.length ? `<table class="tbl"><thead><tr><th style="width:140px">Ora</th><th>Alertă</th><th style="width:200px">Trimisă pe</th></tr></thead><tbody>${d.history.slice(0, 40).map((h) =>
-      `<tr><td class="mono">${fmtTime(h.time)}</td><td><b>${esc(h.title)}</b><div class="muted" style="font-size:12px">${esc(h.text.slice(0, 160))}</div></td><td>${res(h.result)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">Nicio alertă trimisă încă.</p>`;
+      `<tr><td class="mono">${fmtTime(h.time)}</td><td><b><span title="${esc(h.label)}">${h.sign}</span> ${esc(h.title)}</b><div class="muted" style="font-size:12px">${esc(h.text.slice(0, 160))}</div></td><td>${res(h.result)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">Nicio alertă trimisă încă.</p>`;
   },
 
   // ---------- sistem
