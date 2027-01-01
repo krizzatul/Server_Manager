@@ -60,7 +60,9 @@ apps.firewall = {
       if (rs) {
         const r = (this.rows || []).find((x) => x.name === rs.dataset.restrict) || (this.exp || []).find((x) => x.rule_name === rs.dataset.restrict) || {};
         const disp = r.display || r.rule || rs.dataset.restrict;
-        if (!(await confirmBox(`Regula <b>${esc(disp)}</b> va permite conexiuni doar din rețeaua locală. Din internet portul nu va mai fi accesibil.`, "Restrânge"))) return;
+        const rdp = String(r.port || r.localPort || "").split(",").includes(String(this.rdpPort || 3389));
+        const warn = rdp ? `<div class="notice" style="margin:10px 0 0">E regula pentru <b>Remote Desktop</b>: dacă îl folosești din afara rețelei, îl pierzi până ajungi în rețea. Panoul rămâne accesibil.</div>` : "";
+        if (!(await confirmBox(`Regula <b>${esc(disp)}</b> va permite conexiuni doar din rețeaua locală. Din internet portul nu va mai fi accesibil.${warn}`, "Restrânge"))) return;
         await act(() => post("/api/firewall/rule/restrict", { name: rs.dataset.restrict, display: disp }), "Regulă restrânsă la rețeaua locală.").catch(() => {});
         return this.refresh(true);
       }
@@ -114,7 +116,7 @@ apps.firewall = {
     try {
       const d = await api("/api/firewall/exposure" + (force ? "?force=true" : ""));
       if (this.tab !== "exp") return;
-      this.exp = d.items;
+      this.exp = d.items; this.rdpPort = d.rdp_port;
       const known = { 80: "Site web (HTTP)", 443: "Site web (HTTPS)", [d.rdp_port]: "Remote Desktop" };
       this.$("#ex_cnt").textContent = `${d.items.length} porturi deschise spre internet`;
       this.$("#ex_t").innerHTML = d.items.length ? `<table><thead><tr><th style="width:80px">Port</th><th>Program</th><th>Ce este</th><th>Regula care îl permite</th><th style="width:150px"></th></tr></thead><tbody>${d.items.map((x) => {

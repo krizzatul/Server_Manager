@@ -309,7 +309,7 @@ def checks(force=False) -> dict:
             "RDP deschis spre internet e ținta nr. 1 a atacurilor cu parole. Dacă routerul nu redirecționează portul, riscul e doar în rețeaua locală; "
             "altfel restrânge-l sau folosește VPN.",
             "rdp_local" if exposed else None,
-            "Dacă te conectezi la server prin Remote Desktop din afara rețelei locale, vei pierde accesul." if exposed else None)
+            "Remote Desktop va merge doar din rețeaua locală: dacă îl folosești din afară, îl pierzi până ajungi în rețea. Panoul rămâne accesibil." if exposed else None)
     else:
         add("rdp", "Remote Desktop", "ok", "Dezactivat", "RDP nu este pornit, deci nu poate fi atacat.")
 
@@ -504,13 +504,48 @@ def checks(force=False) -> dict:
             "warn": sum(c["status"] == "warn" for c in out), "time": datetime.now().isoformat(timespec="seconds")}
 
 
+def _panel_ports() -> set[int]:
+    """Porturile prin care se ajunge la panou: al lui, cel public și cele ale serverului web."""
+    return {int(CONFIG["port"]), int(CONFIG.get("public", {}).get("port") or 0), 80, 443} - {0}
+
+
+def _opens_panel(ports: str) -> bool:
+    for x in (ports or "Any").replace(" ", "").split(","):
+        a, _, b = x.partition("-")
+        if x.lower() in ("any", "*", "") or a.isdigit() and any(int(a) <= p <= int(b if b.isdigit() else a) for p in _panel_ports()):
+            return True
+    return False
+
+
+def guard_remote(user_ip: str, rule: str = "", ports: list[str] | None = None):
+    """Cine e conectat din afara rețelei locale poate restrânge doar reguli de care panoul nu are nevoie, ca să nu-și taie accesul.
+    Se dă numele regulii sau porturile ale căror reguli urmează să fie schimbate."""
+    if _is_private(user_ip):
+        return
+    want = {str(p) for p in ports or []}
+    hit = [x for x in _as_list(_raw(True).get("allowRules"))
+           if (x["name"].lower() == rule.lower() if rule else want & set((x.get("ports") or "").split(",")))]
+    if rule and not hit:
+        raise SecurityError("Nu am găsit regula printre cele pornite care permit intrarea. Apasă „Verifică din nou”.")
+    for x in hit:
+        if _opens_panel(x.get("ports")):
+            raise SecurityError(f"Ești conectat din afara rețelei locale, iar regula „{x.get('display') or x['name']}” acoperă și porturile panoului: "
+                                "ai putea pierde accesul. Fă această schimbare din birou.")
+
+
 def apply_fix(fix_id: str, user_ip: str):
     if not IS_WINDOWS:
         raise SecurityError("Disponibil doar pe Windows.")
     if fix_id not in FIXES:
         raise SecurityError("Reparație necunoscută.")
-    if fix_id in ("panel_local", "rdp_local", "risky_local", "winrm_local") and not _is_private(user_ip):
+    if fix_id == "panel_local" and not _is_private(user_ip):
         raise SecurityError("Ești conectat din afara rețelei locale — această schimbare te-ar deconecta. Fă-o din birou.")
+    if fix_id in ("rdp_local", "risky_local", "winrm_local"):
+        try:
+            guard_remote(user_ip, ports={"rdp_local": [_cache.get("raw", (0, {}))[1].get("rdpPort", 3389)], "winrm_local": ["5985", "5986"],
+                                         "risky_local": _cache.get("risky_ports", [])}[fix_id])
+        except WinOpsError as e:
+            raise SecurityError(str(e))
     if fix_id == "panel_acl":
         from . import hardening
         try:

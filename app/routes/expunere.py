@@ -27,11 +27,11 @@ def api_fw_exposure(force: bool = False, s=Depends(require_user)):
 async def api_fw_restrict(request: Request, s=Depends(require_user)):
     d = await _body(request)
     name = str(d.get("name", ""))
-    if not security._is_private(s["ip_now"]):
-        _err(Exception("Ești conectat din afara rețelei locale — fă această schimbare din birou, ca să nu-ți tai singur accesul."))
     try:
-        winops.firewall_rule_restrict(name)
-    except winops.WinOpsError as e:
+        winops.check_rule(name)
+        await run_in_threadpool(security.guard_remote, s["ip_now"], name)
+        await run_in_threadpool(winops.firewall_rule_restrict, name)
+    except (winops.WinOpsError, security.SecurityError) as e:
         _err(e)
     security._cache.pop("raw", None)
     audit(s["user"], "firewall: regulă restrânsă la rețeaua locală", str(d.get("display") or name), s["ip_now"])

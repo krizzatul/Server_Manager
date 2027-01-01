@@ -1,5 +1,10 @@
 # Noutăți Server Manager
 
+## 1.73.0 — restrângerea porturilor și din afara biroului
+- Poți restrânge la rețeaua locală porturile de care panoul nu are nevoie (de exemplu WinRM sau Network Discovery) și când ești conectat din internet. Înainte, panoul refuza orice restrângere din afară.
+- La Remote Desktop apare întâi un avertisment: din afara rețelei nu va mai merge, dar panoul rămâne accesibil.
+- Regulile care deschid și porturile panoului sau ale site-ului se pot restrânge în continuare doar din rețeaua locală.
+
 ## 1.72.0 — alertele se deosebesc prin culoare, după gravitate
 - Pe Discord sunt acum șase culori: 🔴 critic, 🟠 avertizare, 🟡 de știut (rezolvat singur), 🔵 informativ, 🟢 rezolvat, ⚪ obișnuit.
 - „Atacator blocat” e galben, iar conectarea la panou de pe un IP cunoscut e gri. Conectarea de pe un IP nou rămâne portocalie.

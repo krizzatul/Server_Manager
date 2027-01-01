@@ -189,6 +189,11 @@ def _protect(name: str):
         raise WinOpsError("Regula serverului web se administrează din aplicația „Site web” (pornire/oprire).")
 
 
+def check_rule(name: str):
+    """Regula poate fi modificată din panou? (nume exact, nu e a panoului sau a serverului web)"""
+    _protect(name)
+
+
 def firewall_rule_toggle(name: str, enable: bool):
     _protect(name)
     ps(("Enable" if enable else "Disable") + "-NetFirewallRule -Name $env:SM_NAME", {"NAME": name})
